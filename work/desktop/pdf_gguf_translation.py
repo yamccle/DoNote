@@ -396,10 +396,27 @@ def azure_translate_batch(config, texts, source="en", target="zh", timeout=25):
     for start in range(0, len(texts), 20):
         chunk = texts[start:start + 20]
         body = json.dumps([{"Text": str(t or "")} for t in chunk], ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            rows = json.loads(resp.read().decode("utf-8", errors="replace"))
-        for offset, row in enumerate(rows):
+        rows = None
+        last_err = None
+        for attempt in range(4):
+            try:
+                req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    rows = json.loads(resp.read().decode("utf-8", errors="replace"))
+                break
+            except urllib.error.HTTPError as err:
+                last_err = err
+                if err.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                    raise
+                time.sleep(0.55 * (2 ** attempt))
+            except urllib.error.URLError as err:
+                last_err = err
+                if attempt == 3:
+                    raise
+                time.sleep(0.55 * (2 ** attempt))
+        if rows is None and last_err is not None:
+            raise last_err
+        for offset, row in enumerate(rows or ()):
             trans = row.get("translations") or []
             if trans:
                 outputs[start + offset] = str(trans[0].get("text") or "").strip()

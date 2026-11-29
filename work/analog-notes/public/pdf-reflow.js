@@ -159,12 +159,16 @@ function installPdfReflow(session,originalBar,tools,layout){
       for(let p=pageNumber+1;p<=windowEnd;p++){
        const prefetched=mineru.pageBlocks(p);
        if(prefetched&&!pageLayouts.has(p)&&(prefetched.length||mineru.pageIsBlank(p))){
-        pageLayouts.set(p,Promise.resolve({blocks:prefetched,warning:'',engine:'智能版面'}));
+        const pWarn=mineru.pageWarning?.(p)||'';
+        pageLayouts.set(p,Promise.resolve({blocks:prefetched,warning:pWarn,engine:pWarn?'纯文本降级':'智能版面'}));
        }
       }
      }
      const blocks=mineru.pageBlocks(pageNumber);
-     if(blocks&&(blocks.length||mineru.pageIsBlank(pageNumber)))return {blocks,warning,engine:'智能版面'};
+     const degradedWarn=mineru.pageWarning?.(pageNumber)||'';
+     if(blocks&&(blocks.length||mineru.pageIsBlank(pageNumber))){
+      return {blocks,warning:degradedWarn,engine:degradedWarn?'纯文本降级':'智能版面'};
+     }
      warning='版面服务未提取到结构，已回退至基础文本层。';
     }catch(error){
      if(sessionSignal.aborted)throw error;
@@ -175,7 +179,7 @@ function installPdfReflow(session,originalBar,tools,layout){
    return {blocks:await getBasic(),warning,engine:'PDF 文本层'};
   })();
   pageLayouts.set(pageNumber,task);
-  task.then(result=>{if(result.warning)pageLayouts.delete(pageNumber)},()=>pageLayouts.delete(pageNumber));
+  task.then(result=>{if(result.warning&&result.engine==='PDF 文本层')pageLayouts.delete(pageNumber)},()=>pageLayouts.delete(pageNumber));
   return task;
  }
 

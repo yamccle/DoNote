@@ -30,6 +30,8 @@ internal sealed partial class WorkspaceWindow
     private int mineruPdfNextChunk;
     private Process mineruProcess;
     private string mineruRequestId;
+    private string mineruCancelFile;
+    private CancellationTokenSource mineruKillFallback;
 
     private async Task<bool> HandleMinerUReflowMessage(CoreWebView2 web, string requestJson)
     {
@@ -118,7 +120,7 @@ internal sealed partial class WorkspaceWindow
             if (type == "mineru-close" || type == "mineru-cancel")
             {
                 if (id == mineruDocumentId) StopMinerUReflow();
-                else if (type == "mineru-cancel" && id == mineruRequestId) StopMinerUWorker();
+                else if (type == "mineru-cancel" && id == mineruRequestId) RequestCancelMinerUParse();
                 return true;
             }
         }
@@ -129,6 +131,33 @@ internal sealed partial class WorkspaceWindow
             PostWorkspaceMessage(web, new { type = "mineru-reflow-error", id, error = message });
         }
         return true;
+    }
+
+    private void RequestCancelMinerUParse()
+    {
+        var cancelPath = mineruCancelFile;
+        if (!string.IsNullOrEmpty(cancelPath))
+        {
+            try { File.WriteAllBytes(cancelPath, new byte[0]); } catch { }
+        }
+        ClearMinerUKillFallback();
+        var fallback = new CancellationTokenSource();
+        mineruKillFallback = fallback;
+        var token = fallback.Token;
+        Task.Delay(5000, token).ContinueWith(delegate(Task t)
+        {
+            if (t.IsCanceled) return;
+            try { BeginInvoke((Action)delegate { if (mineruKillFallback == fallback) StopMinerUWorker(); }); }
+            catch { }
+        });
+    }
+
+    private void ClearMinerUKillFallback()
+    {
+        var fallback = mineruKillFallback;
+        mineruKillFallback = null;
+        if (fallback == null) return;
+        try { fallback.Cancel(); fallback.Dispose(); } catch { }
     }
 
     private async Task ParseMinerUPages(CoreWebView2 web, string id, int start, int end, string tier)
@@ -146,13 +175,15 @@ internal sealed partial class WorkspaceWindow
         if (result == null || !result.ContainsKey("pages"))
         {
             var process = GetMinerUWorker();
+            var cancelPath = Path.Combine(mineruPdfDirectory, "cancel-" + id + ".flag");
             mineruRequestId = id;
+            mineruCancelFile = cancelPath;
             try
             {
                 var range = start == end ? start.ToString() : start + "–" + end;
                 PostWorkspaceMessage(web, new { type = "mineru-reflow-progress", id,
                     status = "正在智能识别第 " + range + " 页版面与公式…" });
-                await process.StandardInput.WriteLineAsync(mineruJson.Serialize(new { start, end, tier }));
+                await process.StandardInput.WriteLineAsync(mineruJson.Serialize(new { start, end, tier, cancelFile = cancelPath }));
                 string text = null;
                 using (var timeout = new CancellationTokenSource())
                 {
@@ -173,25 +204,30 @@ internal sealed partial class WorkspaceWindow
                     }
                     timeout.Cancel();
                 }
+                ClearMinerUKillFallback();
                 if (mineruProcess != process) return;
                 if (String.IsNullOrEmpty(text))
                     throw new InvalidOperationException("MinerU 进程已退出，请重试。");
                 try { result = mineruJson.Deserialize<Dictionary<string, object>>(text); }
                 catch { throw new InvalidOperationException("MinerU 返回了无法识别的结果。"); }
+                if (result != null && result.ContainsKey("cancelled")) return;
                 if (result == null || (!result.ContainsKey("pages") && !result.ContainsKey("error")))
                     throw new InvalidOperationException("MinerU 返回了无法识别的结果。");
-                if (result.ContainsKey("pages") && !result.ContainsKey("error"))
+                if (result.ContainsKey("pages") && !result.ContainsKey("error") && !result.ContainsKey("layoutDegraded"))
                     SaveMinerUCache(cachePath, result);
             }
             catch
             {
+                ClearMinerUKillFallback();
                 if (mineruProcess != process) return;
                 StopMinerUWorker();
                 throw;
             }
             finally
             {
-                if (mineruRequestId == id) mineruRequestId = null;
+                ClearMinerUKillFallback();
+                if (mineruRequestId == id) { mineruRequestId = null; mineruCancelFile = null; }
+                try { if (File.Exists(cancelPath)) File.Delete(cancelPath); } catch { }
                 if (mineruProcess != process) process.Dispose();
             }
         }

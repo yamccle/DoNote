@@ -420,10 +420,10 @@ async function openSavedWebpage(record){
     setWebReadLabel(session);
    }catch(error){toast(error.message)}finally{session.readButton.disabled=false}
   };
-  const size=get('[data-web-size]'),width=get('[data-web-width]'),theme=get('[data-web-theme]'),sizeLabel=get('output');
+  const size=get('[data-web-size]'),width=get('[data-web-width]'),theme=get('[data-web-theme]'),sizeOutput=get('output');
   size.value=session.prefs.size;width.value=session.prefs.width;theme.value=session.prefs.theme;
-  sizeLabel.textContent=session.prefs.size+' px';
-  size.oninput=()=>{session.prefs.size=Number(size.value);sizeLabel.textContent=size.value+' px';setWebReaderPrefs(session)};
+  sizeOutput.textContent=session.prefs.size+' px';
+  size.oninput=()=>{session.prefs.size=Number(size.value);sizeOutput.textContent=size.value+' px';setWebReaderPrefs(session)};
   width.onchange=()=>{session.prefs.width=width.value;setWebReaderPrefs(session)};
   theme.onchange=()=>{session.prefs.theme=theme.value;setWebReaderPrefs(session)};
   setWebReaderPrefs(session);

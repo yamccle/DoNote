@@ -75,7 +75,7 @@
     close();
     throw error;
    }
-   const pages=new Map(),blankPages=new Set(),windows=new Map();
+   const pages=new Map(),blankPages=new Set(),pageWarnings=new Map(),windows=new Map();
    let parseQueue=Promise.resolve();
    async function parseWindow(start,end,tier='flash',onProgress){
     const cacheKey=start+':'+end+':'+tier;
@@ -87,10 +87,13 @@
      try{
       const value=await request({type:'mineru-parse',id,documentId,start,end,tier},'result',22*60*1000,signal);
       if(!Array.isArray(value.pages))throw new Error('MinerU 没有返回页面结构。');
+      const warnText=typeof value.warning==='string'?value.warning:'';
       for(const page of value.pages){
        const number=Number(page.page);
        pages.set(number,Array.isArray(page.blocks)?page.blocks.map(cleanBlock):[]);
        if(page.blank)blankPages.add(number);
+       if(warnText)pageWarnings.set(number,warnText);
+       else pageWarnings.delete(number);
       }
       return value;
      }catch(error){
@@ -103,7 +106,14 @@
     task.catch(()=>windows.delete(cacheKey));
     return task;
    }
-   return {documentId,parseWindow,pageBlocks:page=>pages.get(Number(page))||null,pageIsBlank:page=>blankPages.has(page),close};
+   return {
+    documentId,
+    parseWindow,
+    pageBlocks:page=>pages.get(Number(page))||null,
+    pageIsBlank:page=>blankPages.has(page),
+    pageWarning:page=>pageWarnings.get(Number(page))||'',
+    close
+   };
   }
  };
 })();

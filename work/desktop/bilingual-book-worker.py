@@ -50,6 +50,17 @@ GGUF = PdfGgufTranslation()
 OFFLINE = None
 
 
+class _CancelledRun(Exception):
+    pass
+
+
+def _make_canceller(cancel_file):
+    if not cancel_file:
+        return lambda: False
+    path = Path(str(cancel_file))
+    return lambda: path.exists()
+
+
 def clean_unicode(value):
     def replace_surrogate(match):
         pair = match.group()
@@ -116,17 +127,25 @@ def main(request):
         })
 
 
-    if translate_missing and pairs:
-        if engine == "offline":
-            translate_offline_pairs(pairs)
-        elif engine in ("baidu", "azure"):
-            src_short = clean_unicode(request.get("source") or "en")
-            tgt_short = clean_unicode(request.get("target") or "zh")
-            translate_dedicated_api_pairs(pairs, engine, api_config, src_short, tgt_short, test_translator, glossary)
-        elif engine == "openai":
-            translate_openai_pairs(pairs, source_language, target_language, openai_config, test_translator, glossary)
-        else:
-            translate_pairs(pairs, source_language, target_language, model_path, test_translator, glossary)
+    cancel_check = _make_canceller(request.get("cancelFile"))
+    try:
+        if translate_missing and pairs:
+            if engine == "offline":
+                translate_offline_pairs(pairs, cancel_check)
+            elif engine in ("baidu", "azure"):
+                src_short = clean_unicode(request.get("source") or "en")
+                tgt_short = clean_unicode(request.get("target") or "zh")
+                translate_dedicated_api_pairs(pairs, engine, api_config, src_short, tgt_short, test_translator, glossary, cancel_check)
+            elif engine == "openai":
+                translate_openai_pairs(pairs, source_language, target_language, openai_config, test_translator, glossary, cancel_check)
+            else:
+                translate_pairs(pairs, source_language, target_language, model_path, test_translator, glossary, cancel_check)
+    except _CancelledRun:
+        emit({"type": "bilingual-pair-result", "cancelled": True, "pairs": []})
+        return
+    if cancel_check():
+        emit({"type": "bilingual-pair-result", "cancelled": True, "pairs": []})
+        return
     emit({
         "type": "bilingual-pair-result",
         "engine": "bilingual_book_maker",
@@ -134,7 +153,7 @@ def main(request):
     })
 
 
-def translate_offline_pairs(pairs):
+def translate_offline_pairs(pairs, is_cancelled=lambda: False):
     global OFFLINE
     GGUF.close()
     if OFFLINE is None:
@@ -181,10 +200,14 @@ def translate_offline_pairs(pairs):
             emit({"type": "bilingual-pair-progress", "pair": {"id": pair["id"], "translation": pair["translation"]}})
 
     for offset in range(0, len(pending), 24):
+        if is_cancelled():
+            raise _CancelledRun()
         translate_group(pending[offset:offset + 24])
 
 
-def translate_dedicated_api_pairs(pairs, engine, api_config, src_short, tgt_short, test_translator, glossary=None):
+def translate_dedicated_api_pairs(pairs, engine, api_config, src_short, tgt_short, test_translator, glossary=None, is_cancelled=lambda: False):
+    if is_cancelled():
+        raise _CancelledRun()
     pending = [pair for pair in pairs if pair["type"] in TRANSLATABLE_TYPES and not pair["translation"]]
     if not pending:
         return
@@ -240,9 +263,11 @@ def clean_llm_markdown_answer(content):
     return answer
 
 
-def translate_openai_pairs(pairs, source_language, target_language, openai_config, test_translator, glossary=None):
+def translate_openai_pairs(pairs, source_language, target_language, openai_config, test_translator, glossary=None, is_cancelled=lambda: False):
     global OFFLINE
     OFFLINE = None
+    if is_cancelled():
+        raise _CancelledRun()
     pending = []
     for pair in pairs:
         if pair["type"] not in TRANSLATABLE_TYPES or pair["translation"]:
@@ -305,7 +330,7 @@ def translate_openai_pairs(pairs, source_language, target_language, openai_confi
         raise first_error
 
 
-def translate_pairs(pairs, source_language, target_language, model_path, test_translator, glossary=None):
+def translate_pairs(pairs, source_language, target_language, model_path, test_translator, glossary=None, is_cancelled=lambda: False):
     global OFFLINE
     OFFLINE = None
     use_glossary = glossary if (source_language, target_language) == ("English", "Simplified Chinese") else None
@@ -487,6 +512,8 @@ def translate_pairs(pairs, source_language, target_language, model_path, test_tr
             current_group = []
             current_chars = 0
             for item in pending_items:
+                if is_cancelled():
+                    raise _CancelledRun()
                 item_len = len(item[1])
                 if current_group and (len(current_group) >= 14 or current_chars + item_len > 3200):
                     flush_gguf_group(current_group)
@@ -495,6 +522,8 @@ def translate_pairs(pairs, source_language, target_language, model_path, test_tr
                 current_group.append(item)
                 current_chars += item_len
             if current_group:
+                if is_cancelled():
+                    raise _CancelledRun()
                 flush_gguf_group(current_group)
             if failures:
                 raise failures[0]

@@ -54,6 +54,9 @@ function publicIp(address) {
 async function resolvePublicAddresses(host, signal) {
   const entries = await lookup(host, { all: true });
   if (!entries.length || !entries.every(entry => /^198\.(?:18|19)\./.test(entry.address))) return entries;
+  if (process.env.DONOTE_ALLOW_DOH_FALLBACK !== '1') {
+    throw new Error('检测到系统代理返回虚拟内网地址（Fake-IP），为保护隐私未向第三方 DNS 发送域名；请关闭代理 TUN Fake-IP 模式后重试。');
+  }
   const dnsSignal = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
   for (const [type, family] of [[1, 4], [28, 6]]) {
     const query = new URLSearchParams({ name: host, type: String(type), edns_client_subnet: '0.0.0.0/0' });

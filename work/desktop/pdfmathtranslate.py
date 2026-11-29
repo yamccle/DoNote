@@ -312,8 +312,7 @@ def main(request):
                         return self._translate_many_openai(texts)
                     return self._translate_many_gguf_cascade(texts)
 
-                def _translate_many_dedicated_api(self, texts):
-                    nonlocal model_error, skipped_paragraphs
+                def _collect_pending_paragraphs(self, texts):
                     results = []
                     pending = []
                     cache_enabled = not (self.ignore_cache or self.no_cache)
@@ -331,6 +330,11 @@ def main(request):
                             results[index] = cached
                             continue
                         pending.append((index, source, words, expected))
+                    return results, pending, cache_enabled
+
+                def _translate_many_dedicated_api(self, texts):
+                    nonlocal model_error, skipped_paragraphs
+                    results, pending, cache_enabled = self._collect_pending_paragraphs(texts)
                     if not pending:
                         return results
                     try:
@@ -338,28 +342,13 @@ def main(request):
                         aligned_inputs = [apply_glossary_to_text(item[1], glossary) for item in pending]
                         raw_outs = call_api(aligned_inputs)
                         answers = [normalise_formula_tokens(clean_unicode(t)) for t in raw_outs]
-                        frag_jobs = []
-                        frag_texts = []
-                        for local_idx, (_, src, words, expected) in enumerate(pending):
-                            if valid_translation(src, answers[local_idx], words, expected) or not expected:
-                                continue
-                            parts = FORMULA_OR_TEXT.findall(src)
-                            reps = []
-                            for p_idx, part in enumerate(parts):
-                                if FORMULA.fullmatch(part) or not LATIN_WORD.search(part):
-                                    continue
-                                pfx, bdy, sfx = re.fullmatch(r"([\s,;:!?()\[\]]*)(.*?)([\s,;:!?()\[\]]*)", part, re.S).groups()
-                                reps.append((p_idx, pfx, sfx))
-                                frag_texts.append(apply_glossary_to_text(bdy, glossary))
-                            frag_jobs.append((local_idx, parts, reps, len(frag_texts) - len(reps)))
-                        if frag_texts and not is_cancelled():
-                            frag_outs = call_api(frag_texts)
-                            for local_idx, parts, reps, offset in frag_jobs:
-                                segs = frag_outs[offset:offset + len(reps)]
-                                if all(segs):
-                                    for (p_idx, pfx, sfx), seg in zip(reps, segs):
-                                        parts[p_idx] = pfx + seg + sfx
-                                    answers[local_idx] = normalise_formula_tokens(clean_unicode("".join(parts)))
+                        if not is_cancelled():
+                            retranslate_formula_fragments(
+                                [(src, words, expected) for _, src, words, expected in pending],
+                                answers,
+                                call_api,
+                                lambda body: apply_glossary_to_text(body, glossary),
+                            )
                         for (index, src, words, expected), ans in zip(pending, answers):
                             if valid_translation(src, ans, words, expected):
                                 if cache_enabled:
@@ -405,19 +394,8 @@ def main(request):
                         finally:
                             pending.clear()
 
-                    for text in texts:
-                        source = normalise_formula_tokens(clean_unicode(text))
-                        index = len(results)
-                        results.append(source)
-                        words = LATIN_WORD.findall(FORMULA.sub("", source))
-                        if not words:
-                            continue
-                        expected = Counter(FORMULA.findall(source))
-                        cached = self.cached(source, words, expected) if cache_enabled else None
-                        if cached:
-                            emit({"type": "pdf2zh-paragraph", "text": cached})
-                            results[index] = cached
-                            continue
+                    results, all_pending, cache_enabled = self._collect_pending_paragraphs(texts)
+                    for index, words, expected in ((i, w, e) for i, _, w, e in all_pending):
                         pending.append((index, words, expected))
                         if len(pending) >= 24:
                             flush_pending()
@@ -427,24 +405,10 @@ def main(request):
                 def _translate_many_gguf_cascade(self, texts):
                     global OFFLINE
                     nonlocal model_error, skipped_paragraphs
-                    results = []
+                    results, all_pending, cache_enabled = self._collect_pending_paragraphs(texts)
                     fast_items = []
                     llm_items = []
-                    cache_enabled = not (self.ignore_cache or self.no_cache)
-
-                    for text in texts:
-                        source = normalise_formula_tokens(clean_unicode(text))
-                        index = len(results)
-                        results.append(source)
-                        words = LATIN_WORD.findall(FORMULA.sub("", source))
-                        if not words:
-                            continue
-                        expected = Counter(FORMULA.findall(source))
-                        cached = self.cached(source, words, expected) if cache_enabled else None
-                        if cached:
-                            emit({"type": "pdf2zh-paragraph", "text": cached})
-                            results[index] = cached
-                            continue
+                    for index, source, words, expected in all_pending:
                         # Only cascade trivial short labels/headings (<=6 words, no formulas) to preserve 100% LLM domain terminology
                         if cascade_enabled and not expected and len(words) <= 6 and (RUNTIME / "translation-en-zh").is_dir():
                             fast_items.append((index, source, words, expected))
@@ -518,24 +482,7 @@ def main(request):
 
                 def _translate_many_openai(self, texts):
                     nonlocal model_error, skipped_paragraphs
-                    results = []
-                    pending = []
-                    cache_enabled = not (self.ignore_cache or self.no_cache)
-                    for text in texts:
-                        source = normalise_formula_tokens(clean_unicode(text))
-                        index = len(results)
-                        results.append(source)
-                        words = LATIN_WORD.findall(FORMULA.sub("", source))
-                        if not words:
-                            continue
-                        expected = Counter(FORMULA.findall(source))
-                        cached = self.cached(source, words, expected) if cache_enabled else None
-                        if cached:
-                            emit({"type": "pdf2zh-paragraph", "text": cached})
-                            results[index] = cached
-                            continue
-                        pending.append((index, source, words, expected))
-
+                    results, pending, cache_enabled = self._collect_pending_paragraphs(texts)
                     if not pending:
                         return results
                     concurrency = max(1, min(16, int((openai_config or {}).get("concurrency") or 8)))
@@ -706,22 +653,16 @@ def valid_translation(source, answer, words, expected):
     )
 
 
-def offline_answers(translator, batch):
-    sources = [source for source, _, _ in batch]
-    primary = translator.translate(sources, beam_size=1, guarded=True)
-    answers = [normalise_formula_tokens(clean_unicode(text)) for text in primary]
-    retry = []
-    formula_jobs = []
-    formula_text = []
-
+def retranslate_formula_fragments(batch, answers, translate_fn, preprocess_fn=None):
+    jobs = []
+    frag_texts = []
+    retry_indices = []
     for index, (source, words, expected) in enumerate(batch):
         if valid_translation(source, answers[index], words, expected):
             continue
         if not expected:
-            retry.append(index)
+            retry_indices.append(index)
             continue
-        # Decode formula-adjacent fragments in one batch while preserving the
-        # exact placeholder sequence and its punctuation in every paragraph.
         parts = FORMULA_OR_TEXT.findall(source)
         replacements = []
         for part_index, part in enumerate(parts):
@@ -729,17 +670,29 @@ def offline_answers(translator, batch):
                 continue
             prefix, body, suffix = re.fullmatch(r"([\s,;:!?()\[\]]*)(.*?)([\s,;:!?()\[\]]*)", part, re.S).groups()
             replacements.append((part_index, prefix, suffix))
-            formula_text.append(body)
-        formula_jobs.append((index, parts, replacements, len(formula_text) - len(replacements)))
+            frag_texts.append(preprocess_fn(body) if preprocess_fn else body)
+        jobs.append((index, parts, replacements, len(frag_texts) - len(replacements)))
 
-    if formula_text:
-        translated = translator.translate(formula_text, beam_size=1, guarded=True)
-        for index, parts, replacements, offset in formula_jobs:
+    if frag_texts:
+        translated = translate_fn(frag_texts)
+        for index, parts, replacements, offset in jobs:
             fragments = translated[offset:offset + len(replacements)]
             if all(fragments):
                 for (part_index, prefix, suffix), text in zip(replacements, fragments):
                     parts[part_index] = prefix + text + suffix
                 answers[index] = normalise_formula_tokens(clean_unicode("".join(parts)))
+    return retry_indices
+
+
+def offline_answers(translator, batch):
+    sources = [source for source, _, _ in batch]
+    primary = translator.translate(sources, beam_size=1, guarded=True)
+    answers = [normalise_formula_tokens(clean_unicode(text)) for text in primary]
+    retry = retranslate_formula_fragments(
+        batch,
+        answers,
+        lambda frags: translator.translate(frags, beam_size=1, guarded=True),
+    )
     if retry:
         translated = translator.translate([sources[index] for index in retry], beam_size=3, guarded=True)
         for index, text in zip(retry, translated):

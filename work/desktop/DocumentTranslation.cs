@@ -15,6 +15,8 @@ internal sealed partial class WorkspaceWindow
     private readonly Dictionary<string, CancellationTokenSource> bilingualPairRequests = new Dictionary<string, CancellationTokenSource>();
     private Process bilingualPairWorker;
     private string bilingualPairRequestId;
+    private string bilingualPairCancelFile;
+    private CancellationTokenSource bilingualPairKillFallback;
     private readonly JavaScriptSerializer documentTranslationJson =
         new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024, RecursionLimit = 24 };
     private FileStream pdf2zhStream;
@@ -50,7 +52,7 @@ internal sealed partial class WorkspaceWindow
                 bilingualPairRequests.TryGetValue((string)value, out cancel))
             {
                 cancel.Cancel();
-                if (bilingualPairRequestId == (string)value) StopBilingualPairWorker();
+                if (bilingualPairRequestId == (string)value) RequestCancelBilingualPair();
             }
             return true;
         }
@@ -265,6 +267,7 @@ internal sealed partial class WorkspaceWindow
             Dictionary<string, object> openaiConfig = null;
             Dictionary<string, object> apiConfig = null;
             var engine = translate ? ResolveDocumentTranslationEngine(preference, out model, out openaiConfig, out apiConfig) : "gguf";
+            var cancelFile = Path.Combine(Path.GetTempPath(), "donote-bilingual-" + requestId + ".cancel");
             var payload = documentTranslationJson.Serialize(CleanDocumentTranslationValue(new Dictionary<string, object>
             {
                 { "blocks", blocks },
@@ -273,6 +276,7 @@ internal sealed partial class WorkspaceWindow
                 { "engine", engine },
                 { "openai", openaiConfig },
                 { "api", apiConfig },
+                { "cancelFile", cancelFile },
                 { "glossary", request.TryGetValue("glossary", out value) ? value as System.Collections.IList : null },
                 { "source", request.TryGetValue("source", out value) ? value : "en" },
                 { "target", request.TryGetValue("target", out value) ? value : "zh" }
@@ -292,6 +296,7 @@ internal sealed partial class WorkspaceWindow
                         var process = EnsureDocumentWorker(ref bilingualPairWorker, "bilingual-book-worker.py",
                             "bilingual-book-maker-src", "bilingual_book_maker");
                         bilingualPairRequestId = requestId;
+                        bilingualPairCancelFile = cancelFile;
                         try
                         {
                             var result = await RunDocumentWorker(process, payload, "bilingual-pair-result",
@@ -301,18 +306,23 @@ internal sealed partial class WorkspaceWindow
                                         PostDocumentWorkerMessage(web, new { type = "bilingual-pair-progress",
                                             id = requestId, pair = message["pair"] });
                                 });
-                            cancel.Token.ThrowIfCancellationRequested();
+                            ClearBilingualCancelKillFallback();
+                            if (result.ContainsKey("cancelled") || cancel.IsCancellationRequested) return true;
                             result["id"] = requestId;
                             PostDocumentWorkerMessage(web, result);
                         }
                         catch
                         {
+                            ClearBilingualCancelKillFallback();
                             if (process == bilingualPairWorker) StopBilingualPairWorker();
                             throw;
                         }
                         finally
                         {
+                            ClearBilingualCancelKillFallback();
                             bilingualPairRequestId = null;
+                            bilingualPairCancelFile = null;
+                            try { if (File.Exists(cancelFile)) File.Delete(cancelFile); } catch { }
                             if (process != bilingualPairWorker) process.Dispose();
                         }
                     }
@@ -534,6 +544,33 @@ internal sealed partial class WorkspaceWindow
     {
         var fallback = pdf2zhKillFallback;
         pdf2zhKillFallback = null;
+        if (fallback == null) return;
+        try { fallback.Cancel(); fallback.Dispose(); } catch { }
+    }
+
+    private void RequestCancelBilingualPair()
+    {
+        var cancelFile = bilingualPairCancelFile;
+        if (!String.IsNullOrEmpty(cancelFile))
+        {
+            try { File.WriteAllBytes(cancelFile, new byte[0]); } catch { }
+        }
+        ClearBilingualCancelKillFallback();
+        var fallback = new CancellationTokenSource();
+        bilingualPairKillFallback = fallback;
+        var token = fallback.Token;
+        Task.Delay(6000, token).ContinueWith(delegate(Task t)
+        {
+            if (t.IsCanceled) return;
+            try { BeginInvoke((Action)delegate { if (bilingualPairKillFallback == fallback) StopBilingualPairWorker(); }); }
+            catch { }
+        });
+    }
+
+    private void ClearBilingualCancelKillFallback()
+    {
+        var fallback = bilingualPairKillFallback;
+        bilingualPairKillFallback = null;
         if (fallback == null) return;
         try { fallback.Cancel(); fallback.Dispose(); } catch { }
     }

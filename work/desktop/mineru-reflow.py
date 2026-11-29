@@ -196,7 +196,7 @@ class HybridReflowEngine:
         self.pdf_path = str(pdf_path)
         self.doc = fitz.open(self.pdf_path)
         self.decoder = PdfFontDecoder(self.doc)
-        self.layout_model = self._load_onnx_model()
+        self.layout_model, self.model_error = self._load_onnx_model()
 
     @staticmethod
     def _load_onnx_model():
@@ -228,9 +228,10 @@ class HybridReflowEngine:
             instance._stride = stride
             instance._names = names
             instance.model = onnxruntime.InferenceSession(model_path, opts, providers=["CPUExecutionProvider"])
-            return instance
-        except Exception:
-            return None
+            return instance, ""
+        except Exception as exc:
+            print(f"[DoNote-Reflow] ONNX DocLayout model unavailable, degrading to text-only reflow: {exc}", file=sys.stderr)
+            return None, str(exc)[:240]
 
     def close(self):
         try:
@@ -675,7 +676,7 @@ class HybridReflowEngine:
             item.pop("rect", None)
         return {"page": page_number, "blocks": ordered}
 
-    def parse_range(self, start_page, end_page, tier):
+    def parse_range(self, start_page, end_page, tier, cancel_file=""):
         if tier not in ("flash", "basic", "standard", "advanced"):
             raise ValueError("排版解析档位无效。")
         start_page, end_page = int(start_page), int(end_page)
@@ -685,12 +686,22 @@ class HybridReflowEngine:
         if start_page > total:
             raise ValueError("页码超出 PDF 范围。")
         end_page = min(end_page, total)
-        return {
+        cancel_path = Path(cancel_file) if cancel_file else None
+        parsed_pages = []
+        for p in range(start_page, end_page + 1):
+            if cancel_path is not None and cancel_path.exists():
+                return {"type": "mineru-reflow-result", "cancelled": True, "pages": []}
+            parsed_pages.append(self.parse_page(p))
+        out = {
             "type": "mineru-reflow-result",
-            "pages": [self.parse_page(p) for p in range(start_page, end_page + 1)],
+            "pages": parsed_pages,
             "tier": tier,
-            "source": "HybridLayout",
+            "source": "HybridLayout" if self.layout_model is not None else "TextFallback",
         }
+        if self.layout_model is None:
+            out["layoutDegraded"] = True
+            out["warning"] = "智能版面模型不可用，已降级为纯文本重排（公式与图表未启用视觉保护）。"
+        return out
 
 
 def parse_pages(pdf, start_page, end_page, tier):
@@ -710,7 +721,12 @@ def serve(pdf):
                 continue
             try:
                 request = json.loads(line)
-                result = engine.parse_range(request["start"], request["end"], request.get("tier", "flash"))
+                result = engine.parse_range(
+                    request["start"],
+                    request["end"],
+                    request.get("tier", "flash"),
+                    request.get("cancelFile") or "",
+                )
             except Exception as error:
                 result = {"type": "mineru-reflow-result", "error": str(error)[:600]}
             emit(result)
