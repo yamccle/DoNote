@@ -108,15 +108,29 @@ async function capturePdfChart(session,box,[x,y,w,h],page){
  return {page,rects:[[x,y,w,h]],image};
 }
 
+const PDF_EXCERPT_PRIORITY_RE=/实验|验证|实测|调研|复盘|案例|分析|仿真/;
+
 function pdfExcerptTarget(note){
- if(!note)return false;
- if(note.type==='issue')return true;
- if(!['journal','study'].includes(note.type))return false;
- return /实验|验证|实测|调研|复盘|案例|分析|仿真/.test([note.title,...(note.tags||[]),note.body].filter(Boolean).join('\n'));
+ if(!note||note.flashcardKind||note.acceptsEvidence===false)return false;
+ if(note.acceptsEvidence===true)return true;
+ return note.type==='issue'||note.type==='journal'||note.type==='study';
+}
+
+function pdfExcerptTargetScore(note){
+ let score=0;
+ if(note.acceptsEvidence===true)score+=8;
+ if(note.type==='issue')score+=4;
+ if(note.pdfEvidence?.length)score+=2;
+ if(PDF_EXCERPT_PRIORITY_RE.test([note.title,...(note.tags||[]),note.body].filter(Boolean).join('\n')))score+=2;
+ return score;
 }
 
 function pdfExcerptTargets(){
- return records.filter(pdfExcerptTarget).slice(0,100);
+ return records.filter(pdfExcerptTarget).sort((a,b)=>{
+  const diff=pdfExcerptTargetScore(b)-pdfExcerptTargetScore(a);
+  if(diff!==0)return diff;
+  return String(b.updatedAt||b.date||'').localeCompare(String(a.updatedAt||a.date||''));
+ }).slice(0,100);
 }
 
 function pdfExcerptSource(session,picked){

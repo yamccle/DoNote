@@ -75,8 +75,11 @@ export async function testAppendPdfExcerpt(page) {
     const base = { date: today(), pinned: false, attachments: [], author: '', reference: '', url: '' };
     await put({ ...base, id: issueId, type: 'issue', title: '比较器失调', body: '待查', tags: [], status: '待排查' });
     await put({ ...base, id: dailyId, type: 'journal', title: '普通日志', body: '今天开会', tags: [], status: '已记录', journalKind: 'daily' });
-    if (pdfExcerptTargets().some(item => item.id === dailyId)) throw new Error('plain journal was offered');
-    if (!pdfExcerptTargets().some(item => item.id === issueId)) throw new Error('issue was hidden');
+    const offeredIds = pdfExcerptTargets().map(item => item.id);
+    if (!offeredIds.includes(issueId) || !offeredIds.includes(dailyId)) throw new Error('issue or journal target was hidden');
+    if (offeredIds.indexOf(issueId) > offeredIds.indexOf(dailyId)) throw new Error('issue target should rank ahead of plain journal');
+    await put({ ...base, id: dailyId, type: 'journal', title: '普通日志', body: '今天开会', tags: [], status: '已记录', journalKind: 'daily', acceptsEvidence: false });
+    if (pdfExcerptTargets().some(item => item.id === dailyId)) throw new Error('acceptsEvidence=false should exclude target');
     const session = { file: { id: fileId, name: 'sar-adc.pdf' }, profileId: appState.activeId };
     const picked = { page: 3, rects: [[0.1, 0.2, 0.4, 0.15]], quote: '图 4', image };
     await appendPdfExcerpt(session, picked, issueId);

@@ -20,6 +20,43 @@ async function fileDigest(blob,onProgress){
  return digest.hex();
 }
 function draftStorageKey(profileId){return 'draft/'+profileId}
+function emergencyDraftKey(profileId){return 'donote-emergency-draft/'+profileId}
+function writeEmergencyDraftSync(snapshot){
+ if(!snapshot||!snapshot.profileId)return false;
+ if(typeof snapshot.bodyHtml==='string'&&snapshot.bodyHtml.length>450000)return false;
+ try{
+  const slim={
+   profileId:snapshot.profileId,
+   editing:snapshot.editing||null,
+   baseUpdatedAt:snapshot.baseUpdatedAt||null,
+   fields:snapshot.fields,
+   bodyHtml:snapshot.bodyHtml||'',
+   pinned:Boolean(snapshot.pinned),
+   attachments:snapshot.attachments||[],
+   relatedResources:snapshot.relatedResources||[],
+   savedAt:snapshot.savedAt||new Date().toISOString()
+  };
+  localStorage.setItem(emergencyDraftKey(snapshot.profileId),JSON.stringify(slim));
+  return true;
+ }catch{return false}
+}
+function readEmergencyDraftSync(profileId){
+ try{
+  const raw=localStorage.getItem(emergencyDraftKey(profileId));
+  if(!raw)return null;
+  const parsed=JSON.parse(raw);
+  if(!parsed||parsed.profileId!==profileId||!parsed.fields||typeof parsed.savedAt!=='string')return null;
+  return {...parsed,files:[]};
+ }catch{return null}
+}
+function clearEmergencyDraftSync(profileId,maxSavedAt){
+ try{
+  const keyName=emergencyDraftKey(profileId);
+  if(!maxSavedAt){localStorage.removeItem(keyName);return}
+  const existing=readEmergencyDraftSync(profileId);
+  if(existing&&existing.savedAt<=maxSavedAt)localStorage.removeItem(keyName);
+ }catch{}
+}
 function captureEditorDraft(){
  const fields={};
  for(const id of ['type','date','status','title','reference','url','tagsInput','author','journalKind','issueTrack',
@@ -46,6 +83,7 @@ function saveDraftNow(){
   };
   await done;
   if(!exists)throw new Error('当前用户已删除，草稿未写入。');
+  clearEmergencyDraftSync(snapshot.profileId,snapshot.savedAt);
   if(generation===draftGeneration&&!draftSnapshot){draftDirty=false;$('saveHint').textContent='草稿已暂存 '+new Date(snapshot.savedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});}
  }).catch(error=>{if(generation!==draftGeneration)return;draftDirty=true;if(!draftSnapshot)draftSnapshot=snapshot;$('saveHint').textContent='草稿暂存失败，请保存记录或保留页面';toast(storageError(error).message)});
  return draftQueue;
@@ -56,13 +94,22 @@ async function flushEditorDraft(){
  return !draftDirty;
 }
 async function clearSavedDraft(){
- draftGeneration++;clearTimeout(draftTimer);draftSnapshot=null;draftDirty=false;await draftQueue;
+ draftGeneration++;clearTimeout(draftTimer);draftSnapshot=null;draftDirty=false;clearEmergencyDraftSync(appState.activeId);await draftQueue;
  try{const tx=database.transaction('workspace','readwrite'),done=transactionDone(tx);tx.objectStore('workspace').delete(draftStorageKey(appState.activeId));await done}catch(e){toast('记录已保存；旧草稿清理失败，可忽略旧草稿')}
+}
+async function loadLatestCombinedDraft(profileId){
+ const idbDraft=database?await reqResult(database.transaction('workspace').objectStore('workspace').get(draftStorageKey(profileId))):null;
+ const emergency=readEmergencyDraftSync(profileId);
+ if(emergency&&(!idbDraft||emergency.savedAt>=idbDraft.savedAt)){
+  const mergedFiles=idbDraft&&idbDraft.editing===emergency.editing&&Array.isArray(idbDraft.files)?idbDraft.files:[];
+  return {...emergency,files:mergedFiles};
+ }
+ return idbDraft||null;
 }
 async function restoreLatestDraft(){
  if(!ensureReady())return;
  try{
-  const d=await reqResult(database.transaction('workspace').objectStore('workspace').get(draftStorageKey(appState.activeId)));if(!d){toast('当前用户没有可恢复的草稿。');return}
+  const d=await loadLatestCombinedDraft(appState.activeId);if(!d){toast('当前用户没有可恢复的草稿。');return}
   const existing=records.find(n=>n.id===d.editing),conflict=!!d.editing&&(!existing||existing.updatedAt!==d.baseUpdatedAt);
   if(!confirm('恢复 '+new Date(d.savedAt).toLocaleString('zh-CN')+' 的最近草稿？'+(conflict?'原记录已变化，将恢复成新记录，保留现有内容。':'')))return;
   $('backup').close();restoringDraft=true;
@@ -73,11 +120,11 @@ async function restoreLatestDraft(){
    note.planStart=d.fields.planStart??existing?.planStart;
    note.planEnd=d.fields.planEnd??existing?.planEnd;
   }
-  const restoredFiles=new Map(d.files.map(f=>[f.id,f.blob]));
+  const restoredFiles=new Map((d.files||[]).map(f=>[f.id,f.blob]));
   if(conflict){const ids=new Map(),files=new Map();for(const a of note.attachments){const blob=restoredFiles.get(a.id)||await readBlob(a.id);const id=crypto.randomUUID();ids.set(a.id,id);a.id=id;files.set(id,blob)}restoredFiles.clear();for(const pair of files)restoredFiles.set(...pair);const body=document.createElement('template');body.innerHTML=note.bodyHtml;for(const n of body.content.querySelectorAll('[data-image-id]'))if(ids.has(n.dataset.imageId))n.dataset.imageId=ids.get(n.dataset.imageId);note.bodyHtml=body.innerHTML}
   openEditor(note.type,note);
   if(note.type==='plan'&&['week','month','custom'].includes(d.fields.planPeriod))$('planPeriod').value=d.fields.planPeriod;
-  stagedFiles=restoredFiles;renderDraftAttachments();await hydrateDocumentImages(richEditor,note,true);syncRichBody();setEditorMode(true);restoringDraft=false;beginDraftSession();$('saveHint').textContent='草稿已恢复，保存后写入记录';
+  stagedFiles=restoredFiles;renderDraftAttachments();await hydrateDocumentImages(richEditor,note,true);syncRichBody();setEditorMode(true);restoringDraft=false;clearEmergencyDraftSync(appState.activeId,d.savedAt);beginDraftSession();$('saveHint').textContent='草稿已恢复，保存后写入记录';
  }catch(error){restoringDraft=false;toast('草稿恢复失败：'+error.message)}
 }
 function markBackupExport(){try{localStorage.setItem('analog-last-export/'+appState.activeId,new Date().toISOString())}catch{}}
@@ -123,7 +170,7 @@ async function refreshStorageSummary(){
  const draftHint=$('draftStatusHint');
  if(draftHint&&database){
   try{
-   const d=await reqResult(database.transaction('workspace').objectStore('workspace').get(draftStorageKey(p.id)));
+   const d=await loadLatestCombinedDraft(p.id);
    draftHint.textContent=d
     ?'检测到暂存草稿（'+new Date(d.savedAt).toLocaleString('zh-CN')+(d.fields?.title?' · '+d.fields.title.slice(0,22):'')+'）'
     :'当前没有未提交的暂存草稿（草稿仅暂存在应用内，不等同于外部备份）';
@@ -146,10 +193,27 @@ function syncBackupLiveBanner(){
   }else bar.hidden=true;
  }
 }
+function captureEmergencyDraftOnUnload(){
+ if(ready&&$('editor').open&&!busy&&!restoringDraft){
+  const snap=draftSnapshot||captureEditorDraft();
+  if(draftDirty||draftSignature(snap)!==draftBaseline){
+   draftSnapshot=snap;
+   draftDirty=true;
+   writeEmergencyDraftSync(snap);
+   saveDraftNow();
+   return true;
+  }
+ }else if(draftDirty&&draftSnapshot){
+  writeEmergencyDraftSync(draftSnapshot);
+  saveDraftNow();
+  return true;
+ }
+ return false;
+}
 function initializeReliability(){
  if(!ready)return;
- window.addEventListener('beforeunload',e=>{if(draftDirty){saveDraftNow();e.preventDefault();e.returnValue=''}});
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveDraftNow()});
+ window.addEventListener('beforeunload',e=>{if(captureEmergencyDraftOnUnload()){e.preventDefault();e.returnValue=''}});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')captureEmergencyDraftOnUnload()});
  $('restoreDraft').onclick=restoreLatestDraft;
  const dataDirBtn=$('backupOpenDataDir'),hostWeb=location.origin==='https://yams-one.example'?window.chrome?.webview:null;
  if(dataDirBtn&&hostWeb){

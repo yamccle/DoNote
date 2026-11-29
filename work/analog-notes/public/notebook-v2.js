@@ -346,10 +346,6 @@ async function deleteWorkspaceRecords(ids){
  await removeWorkspaceRecords(targetIds);
  toast('已移入回收站 · '+targets.length+label,{label:'撤销',run:undoLastTrash});return true;
 }
-async function removeWorkspaceRecords(targetIds,aiTask){
- // Moved to trash.js: deletion lands in the recycle bin (attachments kept).
- throw new Error('回收站模块未加载，请重新打开页面。');
-}
 $('deleteBtn').onclick=async()=>{
  $('deleteBtn').disabled=true;$('detailDeleteError').textContent='';
  try{if(await deleteWorkspaceRecords([current])){$('detail').close();render()}}
