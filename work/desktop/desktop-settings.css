@@ -294,6 +294,19 @@ button.settings-row:disabled {
   background: var(--surface-soft);
   border-color: var(--line);
 }
+.settings-experimental-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--warn, #9a6700);
+  background: color-mix(in srgb, var(--warn, #9a6700) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn, #9a6700) 28%, transparent);
+  vertical-align: middle;
+}
 .settings-e2ee-badge.is-enabled {
   color: #28785a;
   background: color-mix(in srgb, #28785a 12%, var(--surface));

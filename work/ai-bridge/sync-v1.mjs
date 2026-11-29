@@ -12,7 +12,29 @@ import { pipeline } from 'node:stream/promises';
 
 const PROTOCOL_VERSION = 'donote-sync-v1';
 const MAX_SYNC_BLOB = 2 * 1024 * 1024 * 1024; // 2 GiB per content-addressed attachment
+const DEFAULT_ACCOUNT_BLOB_QUOTA = 10 * 1024 * 1024 * 1024; // 10 GiB per account
 const SHA_RE = /^[a-f0-9]{64}$/;
+
+function resolveBlobOwnerKey(who) {
+  return who?.accountId ? 'acct:' + who.accountId : 'local-owner';
+}
+
+function hasBlobOwnerAccess(meta, ownerKey) {
+  if (!meta) return false;
+  if (meta.owners && typeof meta.owners === 'object') {
+    return Boolean(meta.owners[ownerKey]);
+  }
+  return ownerKey === 'local-owner';
+}
+
+function computeAccountBlobBytes(syncBlobs, ownerKey, excludeSha = '') {
+  let total = 0;
+  for (const [sha, meta] of Object.entries(syncBlobs || {})) {
+    if (sha === excludeSha || !meta) continue;
+    if (hasBlobOwnerAccess(meta, ownerKey)) total += Number(meta.size) || 0;
+  }
+  return total;
+}
 
 export async function createSyncStore(rootDir) {
   const syncDir = path.join(rootDir, 'sync-v1');
@@ -164,6 +186,11 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     return true;
   }
 
+  const ownerKey = resolveBlobOwnerKey(who);
+  const maxAccountQuota = Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES) > 0
+    ? Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES)
+    : DEFAULT_ACCOUNT_BLOB_QUOTA;
+
   if (route === '/api/sync/v1/blobs/check' && req.method === 'POST') {
     const body = await jsonBody(req, 2 * 1024 * 1024);
     if (!Array.isArray(body.hashes) || body.hashes.length > 5000) {
@@ -175,7 +202,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     for (const raw of body.hashes) {
       const sha = String(raw || '').toLowerCase();
       if (!SHA_RE.test(sha)) throw fail('无效的 SHA-256 指纹：' + raw);
-      if (!known[sha]) missing.push(sha);
+      if (!known[sha] || !hasBlobOwnerAccess(known[sha], ownerKey)) missing.push(sha);
     }
     reply({ missing });
     return true;
@@ -184,6 +211,11 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
   const blobMatch = route.match(/^\/api\/sync\/v1\/blobs\/([a-fA-F0-9]{64})$/);
   if (blobMatch && req.method === 'PUT') {
     const expectedSha = blobMatch[1].toLowerCase();
+    const declaredLen = Number(req.headers['content-length'] || 0);
+    const currentUsed = computeAccountBlobBytes(getState().syncBlobs, ownerKey, expectedSha);
+    if (declaredLen > 0 && currentUsed + declaredLen > maxAccountQuota) {
+      throw fail('当前账号同步附件存储配额不足。', 413);
+    }
     const targetPath = path.join(blobsDir, expectedSha + '.blob');
     const tempPath = targetPath + '.' + crypto.randomUUID() + '.tmp';
     const hasher = crypto.createHash('sha256');
@@ -195,6 +227,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
           transform(chunk, _enc, cb) {
             size += chunk.length;
             if (size > MAX_SYNC_BLOB) return cb(fail('单个同步附件超过 2 GiB 上限。', 413));
+            if (currentUsed + size > maxAccountQuota) return cb(fail('当前账号同步附件存储配额不足。', 413));
             hasher.update(chunk);
             cb(null, chunk);
           }
@@ -212,8 +245,16 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       const mime = bounded(req.headers['content-type'], 150) ? req.headers['content-type'] : 'application/octet-stream';
       await transact(s => {
         s.syncBlobs ??= {};
-        s.syncBlobs[expectedSha] = { sha256: expectedSha, size, mime, storedAt: new Date().toISOString() };
-        log(s, 'owner', 'sync-blob-stored', { sha256: expectedSha.slice(0, 16), size });
+        const prev = s.syncBlobs[expectedSha];
+        const owners = { ...(prev?.owners || {}), [ownerKey]: true };
+        s.syncBlobs[expectedSha] = {
+          sha256: expectedSha,
+          size,
+          mime: prev?.mime || mime,
+          storedAt: prev?.storedAt || new Date().toISOString(),
+          owners
+        };
+        log(s, 'owner', 'sync-blob-stored', { sha256: expectedSha.slice(0, 16), size, ownerKey });
       });
       reply({ ok: true, sha256: expectedSha, size }, 201);
     } catch (error) {
@@ -228,6 +269,9 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     const meta = getState().syncBlobs?.[sha];
     const targetPath = path.join(blobsDir, sha + '.blob');
     if (!meta) throw fail('远端不存在该 SHA-256 附件。', 404);
+    if (!hasBlobOwnerAccess(meta, ownerKey)) {
+      throw fail('无权访问其他账号的同步附件。', 403);
+    }
     try {
       await fs.access(targetPath);
     } catch {

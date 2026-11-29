@@ -44,12 +44,47 @@ async function commitState(next,writes=[],deletions=[],workspaceDeletions=[]){
  appState=next;records=activeProfile().records;
  document.dispatchEvent(new CustomEvent('workspace-records-changed'));
 }
-async function putWorkspaceForFile(profileId,fileId,key,value){
+const workspaceRevKey=key=>'workspace-rev/'+key;
+async function readWorkspaceKeyWithRev(key){
+ const tx=database.transaction('workspace');
+ const store=tx.objectStore('workspace');
+ const [value,rev]=await Promise.all([reqResult(store.get(key)),reqResult(store.get(workspaceRevKey(key)))]);
+ return {value,rev:Number.isInteger(rev)&&rev>=0?rev:0};
+}
+async function putWorkspaceForFile(profileId,fileId,key,value,options={}){
+ const expectedRev=Number.isInteger(options?.expectedRev)?options.expectedRev:undefined;
+ const mergeConcurrent=typeof options?.mergeConcurrent==='function'?options.mergeConcurrent:null;
  const tx=database.transaction(['workspace','files'],'readwrite'),done=transactionDone(tx);
+ const workspace=tx.objectStore('workspace');
  const check=tx.objectStore('files').getKey(fileKey(profileId,fileId));
- check.onsuccess=()=>{if(check.result!==undefined)tx.objectStore('workspace').put(value,key)};
+ let savedValue=value,nextRev=1,merged=false;
+ check.onsuccess=()=>{
+  if(check.result===undefined)return;
+  const revReq=workspace.get(workspaceRevKey(key));
+  revReq.onsuccess=()=>{
+   const storedRev=Number.isInteger(revReq.result)&&revReq.result>=0?revReq.result:0;
+   nextRev=storedRev+1;
+   if(expectedRev!==undefined&&storedRev!==expectedRev&&mergeConcurrent){
+    const curReq=workspace.get(key);
+    curReq.onsuccess=()=>{
+     savedValue=mergeConcurrent(curReq.result,value);
+     merged=true;
+     workspace.put(savedValue,key);
+     workspace.put(nextRev,workspaceRevKey(key));
+    };
+    return;
+   }
+   workspace.put(savedValue,key);
+   workspace.put(nextRev,workspaceRevKey(key));
+  };
+ };
  await done;
  if(check.result===undefined)return false;
+ if(options?.outResult&&typeof options.outResult==='object'){
+  options.outResult.rev=nextRev;
+  options.outResult.value=savedValue;
+  options.outResult.merged=merged;
+ }
  if(key.startsWith('pdf-index-v3/')||key.startsWith('video-frame-notes/')||key.startsWith('pdf-marks/')){
   document.dispatchEvent(new CustomEvent('workspace-search-file-updated',{detail:{profileId,fileId,key}}));
  }

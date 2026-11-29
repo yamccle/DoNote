@@ -54,7 +54,7 @@
 - `achievement-cards.js` 记录每日打开/使用活跃足迹与专注分钟数 (`DoNoteUsage`)，驱动成就殿宇 10 张里程碑卡牌、3D 翻面预览及设置页显隐开关 (`isEnabled` / `setEnabled`)。
 - `task-center.js` 在工作台标题动作栏和阅读器左下角（视频全屏时自动移至左上角，避开右侧 AI 发送按钮与底部播控栏）汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
 - `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持入库前一键清洗标题、选择栏目或合并附件、即时新建子文件夹与套用研究标签。
-- `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现 PDF / PPT 批注元素级无冲突 CRDT 合并（含同页幻灯片离线并发批注无损归并）与 `PBKDF2-HKDF-AES256GCM` 端到端加解密。
+- `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并（含同页幻灯片离线并发批注无损归并）及底层加解密协议原语（桌面 UI 当前暂未挂载口令面板）。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。
 - `workspace-evolution.css` 和 `workspace-polish.css` 定义侧边栏微层次、精简版 AI 管理页、后台任务中心、胶囊分页器、研究方向治理弹窗及全站低饱和莫兰迪类型色相样式。

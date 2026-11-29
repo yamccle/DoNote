@@ -102,36 +102,53 @@
       surviving.push(mark);
     }
 
-    // 若两台设备离线在同一页 PPT 新建了不同 ID 的页级批注，自动无损拼接正文并收敛为单条记录
-    const slideByPage = new Map();
+    // 若两台设备离线在同一页 PPT 新建了不同 ID 的页级批注，按确定性序（时间戳 + ID，零墙钟依赖）无损归并，保证交换律与幂等性
+    const compareSlideCommentOrder = (a, b) => {
+      const ta = markTimestamp(a);
+      const tb = markTimestamp(b);
+      if (ta !== tb) return ta.localeCompare(tb);
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    };
+    const slideGroups = new Map();
     const finalMarks = [];
     for (const mark of surviving) {
       if (!isPptSlideLevelComment(mark)) {
         finalMarks.push(mark);
         continue;
       }
-      const existing = slideByPage.get(mark.page);
-      if (!existing) {
-        slideByPage.set(mark.page, mark);
-        finalMarks.push(mark);
-      } else {
-        const primary = markTimestamp(mark) >= markTimestamp(existing) ? mark : existing;
-        const secondary = primary === mark ? existing : mark;
+      let group = slideGroups.get(mark.page);
+      if (!group) {
+        group = [];
+        slideGroups.set(mark.page, group);
+      }
+      group.push(mark);
+    }
+    for (const group of slideGroups.values()) {
+      group.sort((a, b) => compareSlideCommentOrder(b, a));
+      const primary = structuredClone(group[0]);
+      let maxStamp = markTimestamp(primary) || '1970-01-01T00:00:00.000Z';
+      for (let i = 1; i < group.length; i++) {
+        const secondary = group[i];
+        const secStamp = markTimestamp(secondary);
+        if (secStamp > maxStamp) maxStamp = secStamp;
         const pNote = String(primary.note || '').trim();
         const sNote = String(secondary.note || '').trim();
         if (sNote && !pNote.includes(sNote)) {
           primary.note = (pNote ? pNote + '\n\n---\n' + sNote : sNote).slice(0, 29000);
-          primary.updatedAt = new Date().toISOString();
+          primary.updatedAt = maxStamp;
         }
-        const idx = finalMarks.indexOf(existing);
-        if (idx >= 0) finalMarks[idx] = primary;
-        slideByPage.set(mark.page, primary);
-        tombMap.set(secondary.id, { id: secondary.id, deletedAt: primary.updatedAt || new Date().toISOString() });
+        const prevTomb = tombMap.get(secondary.id);
+        if (!prevTomb || maxStamp > String(prevTomb.deletedAt)) {
+          tombMap.set(secondary.id, { id: secondary.id, deletedAt: maxStamp });
+        }
       }
+      finalMarks.push(primary);
     }
 
     finalMarks.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
-    const mergedTombs = [...tombMap.values()].slice(-MAX_MARK_TOMBS);
+    const mergedTombs = [...tombMap.values()]
+      .sort((a, b) => String(a.deletedAt || '').localeCompare(String(b.deletedAt || '')) || String(a.id).localeCompare(String(b.id)))
+      .slice(-MAX_MARK_TOMBS);
     const localJson = JSON.stringify(localMarks);
     const mergedJson = JSON.stringify(finalMarks);
     const remoteJson = JSON.stringify(remoteMarks);

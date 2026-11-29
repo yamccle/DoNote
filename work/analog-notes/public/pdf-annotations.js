@@ -54,20 +54,52 @@ function checkedAnnotations(value) {
  });
 }
 const annotationRecoveryKey=(profile,file)=>'donote-recover/'+annotationKey(profile,file);
+function tagAnnotationRev(items,rev){
+ if(Array.isArray(items)&&Number.isInteger(rev)){
+  Object.defineProperty(items,'__rev',{value:rev,writable:true,configurable:true,enumerable:false});
+ }
+ return items;
+}
+function mergeConcurrentPdfMarks(profileId,fileId,storedRaw,incomingRaw){
+ const stored=Array.isArray(storedRaw)?storedRaw:[];
+ const incoming=Array.isArray(incomingRaw)?incomingRaw:[];
+ const cryptoApi=window.DoNoteSyncCrypto;
+ if(cryptoApi?.mergeAnnotationBundle){
+  const tombs=cryptoApi.readMarkTombstones?.(profileId,fileId)||[];
+  const merged=cryptoApi.mergeAnnotationBundle({marks:stored,tombstones:tombs},{marks:incoming,tombstones:tombs});
+  cryptoApi.writeMarkTombstones?.(profileId,fileId,merged.tombstones);
+  return checkedAnnotations(merged.marks);
+ }
+ const byId=new Map();
+ for(const item of [...stored,...incoming]){if(item?.id)byId.set(item.id,item)}
+ return checkedAnnotations([...byId.values()]);
+}
 async function fileAnnotations(profileId,file){
- const stored=await reqResult(database.transaction('workspace').objectStore('workspace').get(annotationKey(profileId,file.id)));
+ const storeKey=annotationKey(profileId,file.id);
+ const {value:stored,rev}=typeof readWorkspaceKeyWithRev==='function'
+  ?await readWorkspaceKeyWithRev(storeKey)
+  :{value:await reqResult(database.transaction('workspace').objectStore('workspace').get(storeKey)),rev:0};
  let pending;
  try{const raw=localStorage.getItem(annotationRecoveryKey(profileId,file.id));if(raw)pending=checkedAnnotations(JSON.parse(raw));}catch{}
- if(!pending)return checkedAnnotations(stored??file.annotations??[]);
+ if(!pending)return tagAnnotationRev(checkedAnnotations(stored??file.annotations??[]),rev);
+ const outResult={};
  try{
-  if(await putWorkspaceForFile(profileId,file.id,annotationKey(profileId,file.id),pending)){
+  if(await putWorkspaceForFile(profileId,file.id,storeKey,pending,{
+   expectedRev:rev,
+   mergeConcurrent:(cur,inc)=>mergeConcurrentPdfMarks(profileId,file.id,cur,inc),
+   outResult
+  })){
    localStorage.removeItem(annotationRecoveryKey(profileId,file.id));
    toast('已恢复上次未保存的批注。');
+   return tagAnnotationRev(outResult.value||pending,outResult.rev);
   }
  }catch{}
- return pending;
+ return tagAnnotationRev(pending,rev);
 }
 function savePdfMarks(session){
+ const expectedRev=Number.isInteger(session.annotationStorageRev)
+  ?session.annotationStorageRev
+  :(Number.isInteger(session.annotations?.__rev)?session.annotations.__rev:undefined);
  const snapshot=structuredClone(session.annotations),profile=session.profileId,id=session.file.id;
  const key=annotationRecoveryKey(profile,id),revision=Symbol();
  session.annotationSaveRevision=revision;
@@ -75,7 +107,21 @@ function savePdfMarks(session){
  let recovery;
  try{recovery=JSON.stringify(snapshot);localStorage.setItem(key,recovery);}catch{recovery=null;}
  annotationQueue=annotationQueue.catch(()=>{}).then(async()=>{
-  if(!await putWorkspaceForFile(profile,id,annotationKey(profile,id),snapshot))throw new Error('原资料已删除。');
+  const outResult={};
+  if(!await putWorkspaceForFile(profile,id,annotationKey(profile,id),snapshot,{
+   expectedRev,
+   mergeConcurrent:(cur,inc)=>mergeConcurrentPdfMarks(profile,id,cur,inc),
+   outResult
+  }))throw new Error('原资料已删除。');
+  session.annotationStorageRev=outResult.rev;
+  tagAnnotationRev(session.annotations,outResult.rev);
+  if(outResult.merged&&session.annotationSaveRevision===revision){
+   session.annotations=tagAnnotationRev(structuredClone(outResult.value),outResult.rev);
+   if(readingSession===session){
+    if(typeof renderPdfSidebar==='function')renderPdfSidebar(session);
+    if(typeof renderPdfMarks==='function')renderPdfMarks(session);
+   }
+  }
   try{if(recovery&&localStorage.getItem(key)===recovery)localStorage.removeItem(key);}catch{}
   if(session.annotationSaveRevision===revision&&readingSession===session&&$('markSaveStatus'))$('markSaveStatus').textContent='批注已保存到本机';
  }).catch(error=>{
