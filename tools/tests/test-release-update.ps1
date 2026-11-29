@@ -1,4 +1,4 @@
-<#
+﻿<#
 [INPUT] 读取旧版完整 ZIP、新版更新 ZIP 和桌面更新器源码。
 [OUTPUT] 验证真实版本更新、失败回退与用户文件完整性。
 [POS] 只在独立临时目录执行更新，供发布前运行。
@@ -102,6 +102,7 @@ try {
                 $PSNativeCommandUseErrorActionPreference = $false
                 & $probe $update $program $data $failAfter
                 if ($LASTEXITCODE -eq 0) { throw '模拟中断没有触发回退。' }
+                $global:LASTEXITCODE = 0
                 Assert-Hash $oldInstalledManifest $oldManifestHash
                 foreach ($file in $newManifest.files) {
                     $target = Join-Path $program $file.path
