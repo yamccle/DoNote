@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -20,6 +21,7 @@ internal sealed partial class WorkspaceWindow
     private const int FolderSyncTextLimit = 700000;
     private readonly JavaScriptSerializer folderSyncJson = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
     private readonly object folderSyncGate = new object();
+    private readonly SemaphoreSlim folderSyncIoLock = new SemaphoreSlim(1, 1);
     private readonly Dictionary<string, DateTime> folderSyncQuietUntil = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
     private FileSystemWatcher folderSyncWatcher;
     private System.Threading.Timer folderSyncDebounce;
@@ -273,7 +275,7 @@ internal sealed partial class WorkspaceWindow
         folderSyncPutFinal = null;
     }
 
-    private bool HandleFolderSyncMessage(CoreWebView2 web, string requestJson)
+    private async Task<bool> HandleFolderSyncMessage(CoreWebView2 web, string requestJson)
     {
         if (requestJson.IndexOf("folder-sync", StringComparison.Ordinal) < 0) return false;
         Dictionary<string, object> request;
@@ -284,28 +286,50 @@ internal sealed partial class WorkspaceWindow
         if (!Guid.TryParse(CloudValue(request, "id"), out requestId)) return true;
         var id = requestId.ToString("D");
         var action = CloudValue(request, "action");
+        if (action == "choose")
+        {
+            try
+            {
+                await folderSyncIoLock.WaitAsync();
+                try { CancelFolderSyncTransfer(); }
+                finally { folderSyncIoLock.Release(); }
+                var chosen = ChooseCloudFolder("选择云盘客户端已经在同步的文件夹");
+                if (chosen != null)
+                {
+                    await folderSyncIoLock.WaitAsync();
+                    try { await Task.Run(delegate { RememberFolderSyncDirectory(chosen); }); }
+                    finally { folderSyncIoLock.Release(); }
+                }
+                PostFolderSync(web, new { type = "folder-sync-result", id, folder = chosen ?? "", cancelled = chosen == null });
+            }
+            catch (Exception chooseErr)
+            {
+                PostFolderSync(web, new { type = "folder-sync-result", id, error = chooseErr.Message });
+            }
+            return true;
+        }
+        await folderSyncIoLock.WaitAsync();
         try
         {
             if (action == "status")
             {
-                var folder = ReadFolderSyncDirectory();
+                var folder = await Task.Run(delegate { return ReadFolderSyncDirectory(); });
                 if (folder.Length > 0) StartFolderSyncWatch(folder);
                 PostFolderSync(web, new { type = "folder-sync-result", id, folder });
             }
-            else if (action == "choose")
-            {
-                CancelFolderSyncTransfer();
-                var chosen = ChooseCloudFolder("选择云盘客户端已经在同步的文件夹");
-                if (chosen != null) RememberFolderSyncDirectory(chosen);
-                PostFolderSync(web, new { type = "folder-sync-result", id, folder = chosen ?? "", cancelled = chosen == null });
-            }
             else if (action == "list")
             {
-                var folder = ReadFolderSyncDirectory();
+                var folder = await Task.Run(delegate { return ReadFolderSyncDirectory(); });
                 if (folder.Length == 0) throw new InvalidOperationException("请先选择同步文件夹。");
                 if (String.IsNullOrEmpty(folderSyncDirectory)) StartFolderSyncWatch(folder);
-                bool conflicts;
-                var files = SnapshotFolderSync(out conflicts);
+                var snap = await Task.Run(delegate
+                {
+                    bool hasConflict;
+                    var all = SnapshotFolderSync(out hasConflict);
+                    return Tuple.Create(all, hasConflict);
+                });
+                var files = snap.Item1;
+                var conflicts = snap.Item2;
                 var cursor = (int)FolderSyncLong(request, "cursor");
                 if (cursor < 0) cursor = 0;
                 var page = new List<object>();
@@ -316,32 +340,45 @@ internal sealed partial class WorkspaceWindow
             }
             else if (action == "read")
             {
-                var full = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), false);
-                if (!File.Exists(full)) PostFolderSync(web, new { type = "folder-sync-result", id, body = "" });
-                else
+                var kind = CloudValue(request, "kind");
+                var name = CloudValue(request, "name");
+                var body = await Task.Run(delegate
                 {
+                    var full = FolderSyncChild(kind, name, false);
+                    if (!File.Exists(full)) return "";
                     var info = new FileInfo(full);
                     if (info.Length > FolderSyncTextLimit) throw new InvalidDataException("这条记录过大，请改用分块读取。");
-                    PostFolderSync(web, new { type = "folder-sync-result", id, body = File.ReadAllText(full, Encoding.UTF8) });
-                }
+                    return File.ReadAllText(full, Encoding.UTF8);
+                });
+                PostFolderSync(web, new { type = "folder-sync-result", id, body });
             }
             else if (action == "write")
             {
                 var body = CloudValue(request, "body") ?? "";
                 if (body.Length > FolderSyncTextLimit) throw new InvalidDataException("这条记录过大，请改用分块写入。");
-                var full = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), true);
-                var pending = full + "." + Guid.NewGuid().ToString("N") + ".partial";
-                File.WriteAllText(pending, body, new UTF8Encoding(false));
-                NoteFolderSyncWrite(full);
-                if (File.Exists(full)) File.Replace(pending, full, null);
-                else File.Move(pending, full);
+                var kind = CloudValue(request, "kind");
+                var name = CloudValue(request, "name");
+                await Task.Run(delegate
+                {
+                    var full = FolderSyncChild(kind, name, true);
+                    var pending = full + "." + Guid.NewGuid().ToString("N") + ".partial";
+                    File.WriteAllText(pending, body, new UTF8Encoding(false));
+                    NoteFolderSyncWrite(full);
+                    if (File.Exists(full)) File.Replace(pending, full, null);
+                    else File.Move(pending, full);
+                });
                 PostFolderSync(web, new { type = "folder-sync-result", id, written = true });
             }
             else if (action == "remove")
             {
-                var full = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), false);
-                NoteFolderSyncWrite(full);
-                if (File.Exists(full)) File.Delete(full);
+                var kind = CloudValue(request, "kind");
+                var name = CloudValue(request, "name");
+                await Task.Run(delegate
+                {
+                    var full = FolderSyncChild(kind, name, false);
+                    NoteFolderSyncWrite(full);
+                    if (File.Exists(full)) File.Delete(full);
+                });
                 PostFolderSync(web, new { type = "folder-sync-result", id, removed = true });
             }
             else if (action == "put-start")
@@ -349,12 +386,15 @@ internal sealed partial class WorkspaceWindow
                 CancelFolderSyncTransfer();
                 var size = FolderSyncLong(request, "size");
                 if (size < 0 || size > 2L * 1024 * 1024 * 1024) throw new InvalidDataException("同步文件大小无效。");
-                folderSyncPutFinal = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), true);
+                var kind = CloudValue(request, "kind");
+                var name = CloudValue(request, "name");
+                folderSyncPutFinal = await Task.Run(delegate { return FolderSyncChild(kind, name, true); });
                 folderSyncPutPending = folderSyncPutFinal + "." + Guid.NewGuid().ToString("N") + ".partial";
                 folderSyncPutExpected = size;
                 folderSyncPutWritten = 0;
                 folderSyncPutSeq = 0;
-                folderSyncPutStream = new FileStream(folderSyncPutPending, FileMode.CreateNew, FileAccess.Write, FileShare.None, FolderSyncChunkBytes, FileOptions.SequentialScan);
+                folderSyncPutStream = new FileStream(folderSyncPutPending, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    FolderSyncChunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 PostFolderSync(web, new { type = "folder-sync-result", id, started = true });
             }
             else if (action == "put-chunk")
@@ -364,17 +404,17 @@ internal sealed partial class WorkspaceWindow
                 if (seq != folderSyncPutSeq) throw new InvalidDataException("同步数据顺序错误。");
                 var encoded = CloudValue(request, "data");
                 if (String.IsNullOrEmpty(encoded) || encoded.Length > 900000) throw new InvalidDataException("同步数据块无效。");
-                var bytes = Convert.FromBase64String(encoded);
+                var bytes = await Task.Run(delegate { return Convert.FromBase64String(encoded); });
                 if (bytes.Length <= 0 || bytes.Length > FolderSyncChunkBytes || folderSyncPutWritten + bytes.Length > folderSyncPutExpected)
                     throw new InvalidDataException("同步数据大小错误。");
-                folderSyncPutStream.Write(bytes, 0, bytes.Length);
+                await folderSyncPutStream.WriteAsync(bytes, 0, bytes.Length);
                 folderSyncPutWritten += bytes.Length;
                 folderSyncPutSeq++;
                 PostFolderSync(web, new { type = "folder-sync-result", id, seq });
             }
             else if (action == "put-finish")
             {
-                FinishFolderSyncPut();
+                await Task.Run(delegate { FinishFolderSyncPut(); });
                 PostFolderSync(web, new { type = "folder-sync-result", id, written = true });
             }
             else if (action == "get-start")
@@ -384,9 +424,16 @@ internal sealed partial class WorkspaceWindow
                     folderSyncGetStream.Dispose();
                     folderSyncGetStream = null;
                 }
-                var full = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), false);
-                if (!File.Exists(full)) throw new FileNotFoundException("同步文件不存在。");
-                folderSyncGetStream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, FolderSyncChunkBytes, FileOptions.SequentialScan);
+                var kind = CloudValue(request, "kind");
+                var name = CloudValue(request, "name");
+                var full = await Task.Run(delegate
+                {
+                    var p = FolderSyncChild(kind, name, false);
+                    if (!File.Exists(p)) throw new FileNotFoundException("同步文件不存在。");
+                    return p;
+                });
+                folderSyncGetStream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                    FolderSyncChunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 folderSyncGetSeq = 0;
                 PostFolderSync(web, new { type = "folder-sync-result", id, size = folderSyncGetStream.Length });
             }
@@ -396,10 +443,10 @@ internal sealed partial class WorkspaceWindow
                 var seq = (int)FolderSyncLong(request, "seq");
                 if (seq != folderSyncGetSeq) throw new InvalidDataException("同步数据顺序错误。");
                 var buffer = new byte[FolderSyncChunkBytes];
-                var count = folderSyncGetStream.Read(buffer, 0, buffer.Length);
+                var count = await folderSyncGetStream.ReadAsync(buffer, 0, buffer.Length);
                 folderSyncGetSeq++;
                 var done = folderSyncGetStream.Position >= folderSyncGetStream.Length;
-                var data = count == 0 ? "" : Convert.ToBase64String(buffer, 0, count);
+                var data = count == 0 ? "" : await Task.Run(delegate { return Convert.ToBase64String(buffer, 0, count); });
                 if (done)
                 {
                     folderSyncGetStream.Dispose();
@@ -421,6 +468,10 @@ internal sealed partial class WorkspaceWindow
                 ? error.Message : "文件夹同步失败，请重试。";
             if (error is IOException) message = "同步文件暂时无法读写。请等云盘客户端完成当前同步后再试。";
             PostFolderSync(web, new { type = "folder-sync-result", id, error = message });
+        }
+        finally
+        {
+            folderSyncIoLock.Release();
         }
         return true;
     }

@@ -8,6 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using Microsoft.Web.WebView2.Core;
 
@@ -15,6 +17,7 @@ internal sealed partial class WorkspaceWindow
 {
     private const int NativeBackupChunkBytes = 1024 * 1024;
     private readonly JavaScriptSerializer nativeBackupJson = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
+    private readonly SemaphoreSlim nativeBackupIoLock = new SemaphoreSlim(1, 1);
     private string nativeBackupChosenRoot;
     private string nativeBackupTarget;
     private string nativeBackupRelative;
@@ -23,8 +26,9 @@ internal sealed partial class WorkspaceWindow
     private long nativeBackupWritten;
     private int nativeBackupNextChunk;
 
-    private bool HandleLargeBackupMessage(CoreWebView2 web, string requestJson)
+    private async Task<bool> HandleLargeBackupMessage(CoreWebView2 web, string requestJson)
     {
+        if (requestJson.IndexOf("native-", StringComparison.Ordinal) < 0) return false;
         Dictionary<string, object> request;
         try { request = nativeBackupJson.Deserialize<Dictionary<string, object>>(requestJson); }
         catch { return false; }
@@ -45,16 +49,13 @@ internal sealed partial class WorkspaceWindow
             PostWorkspaceMessage(web, new { type = "native-backup-result", id, error = "云备份进行中，请等待或取消该任务。" });
             return true;
         }
-        try
+        if (type == "native-backup-choose")
         {
-            if (type == "native-storage-space")
+            try
             {
-                PostWorkspaceMessage(web, new { type = "native-backup-result", id, freeBytes = AvailableBytes(dataRoot) });
-                return true;
-            }
-            if (type == "native-backup-choose")
-            {
-                StopNativeBackup(false);
+                await nativeBackupIoLock.WaitAsync();
+                try { StopNativeBackup(false); }
+                finally { nativeBackupIoLock.Release(); }
                 using (var picker = new System.Windows.Forms.FolderBrowserDialog
                 {
                     Description = "选择大文件备份的目标文件夹",
@@ -66,20 +67,40 @@ internal sealed partial class WorkspaceWindow
                         PostWorkspaceMessage(web, new { type = "native-backup-result", id, cancelled = true });
                         return true;
                     }
-                    nativeBackupChosenRoot = Path.GetFullPath(picker.SelectedPath).TrimEnd('\\');
+                    var selected = Path.GetFullPath(picker.SelectedPath).TrimEnd('\\');
+                    var free = await Task.Run(delegate { return AvailableBytes(selected); });
+                    nativeBackupChosenRoot = selected;
                     PostWorkspaceMessage(web, new
                     {
                         type = "native-backup-result",
                         id,
                         path = nativeBackupChosenRoot,
-                        freeBytes = AvailableBytes(nativeBackupChosenRoot)
+                        freeBytes = free
                     });
                 }
+            }
+            catch (Exception chooseErr)
+            {
+                PostWorkspaceMessage(web, new { type = "native-backup-result", id, error = chooseErr.Message });
+            }
+            return true;
+        }
+        await nativeBackupIoLock.WaitAsync();
+        try
+        {
+            Exception caughtError = null;
+            try
+            {
+                if (type == "native-storage-space")
+            {
+                var rootPath = dataRoot;
+                var free = await Task.Run(delegate { return AvailableBytes(rootPath); });
+                PostWorkspaceMessage(web, new { type = "native-backup-result", id, freeBytes = free });
                 return true;
             }
             if (type == "native-backup-cancel")
             {
-                StopNativeBackup(true);
+                await Task.Run(delegate { StopNativeBackup(true); });
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, cancelled = true });
                 return true;
             }
@@ -96,17 +117,20 @@ internal sealed partial class WorkspaceWindow
                 var expected = request.TryGetValue("estimatedBytes", out value) ? Convert.ToInt64(value) : 0;
                 if (expected <= 0) throw new InvalidDataException("无法估算备份大小。");
                 var reserve = 512L * 1024 * 1024;
-                var free = AvailableBytes(nativeBackupChosenRoot);
+                var chosenRoot = nativeBackupChosenRoot;
+                var free = await Task.Run(delegate { return AvailableBytes(chosenRoot); });
                 var required = checked(expected * (cloud ? 2L : 1L) + reserve);
                 if (free >= 0 && free < required)
                     throw new InvalidOperationException("目标磁盘空间不足。预计需要 " + SizeText(required)
                         + "，当前可用 " + SizeText(free) + "。");
-                var chosenRoot = nativeBackupChosenRoot;
                 StopNativeBackup(false);
                 nativeBackupChosenRoot = chosenRoot;
                 var candidate = Path.Combine(chosenRoot, folderName);
-                if (Directory.Exists(candidate)) throw new IOException("备份文件夹已存在，请重试以生成新的独立快照。");
-                Directory.CreateDirectory(candidate);
+                await Task.Run(delegate
+                {
+                    if (Directory.Exists(candidate)) throw new IOException("备份文件夹已存在，请重试以生成新的独立快照。");
+                    Directory.CreateDirectory(candidate);
+                });
                 nativeBackupTarget = candidate;
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, path = nativeBackupTarget, freeBytes = free });
                 return true;
@@ -124,9 +148,9 @@ internal sealed partial class WorkspaceWindow
                 var target = Path.GetFullPath(Path.Combine(nativeBackupTarget, safe));
                 if (!target.StartsWith(nativeBackupTarget + "\\", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("备份文件路径无效。");
-                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                await Task.Run(delegate { Directory.CreateDirectory(Path.GetDirectoryName(target)); });
                 nativeBackupStream = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                    NativeBackupChunkBytes, FileOptions.SequentialScan);
+                    NativeBackupChunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 nativeBackupWritten = 0;
                 nativeBackupNextChunk = 0;
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, started = true });
@@ -139,10 +163,10 @@ internal sealed partial class WorkspaceWindow
                 if (seq != nativeBackupNextChunk) throw new InvalidDataException("备份数据顺序错误。");
                 var encoded = request.TryGetValue("data", out value) ? Convert.ToString(value) : "";
                 if (String.IsNullOrEmpty(encoded) || encoded.Length > 1500000) throw new InvalidDataException("备份数据块无效。");
-                var bytes = Convert.FromBase64String(encoded);
+                var bytes = await Task.Run(delegate { return Convert.FromBase64String(encoded); });
                 if (bytes.Length <= 0 || bytes.Length > NativeBackupChunkBytes || nativeBackupWritten + bytes.Length > nativeBackupExpected)
                     throw new InvalidDataException("备份数据大小错误。");
-                nativeBackupStream.Write(bytes, 0, bytes.Length);
+                await nativeBackupStream.WriteAsync(bytes, 0, bytes.Length);
                 nativeBackupWritten += bytes.Length;
                 nativeBackupNextChunk++;
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, seq });
@@ -152,9 +176,13 @@ internal sealed partial class WorkspaceWindow
             {
                 if (nativeBackupStream == null || nativeBackupWritten != nativeBackupExpected)
                     throw new InvalidDataException("备份文件不完整。");
-                nativeBackupStream.Flush(true);
-                nativeBackupStream.Dispose();
+                var closingStream = nativeBackupStream;
                 nativeBackupStream = null;
+                await Task.Run(delegate
+                {
+                    closingStream.Flush(true);
+                    closingStream.Dispose();
+                });
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, path = nativeBackupRelative });
                 return true;
             }
@@ -168,17 +196,26 @@ internal sealed partial class WorkspaceWindow
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, path = result });
                 return true;
             }
-        }
-        catch (Exception error)
-        {
-            StopNativeBackup(true);
-            PostWorkspaceMessage(web, new
+            }
+            catch (Exception error)
             {
-                type = "native-backup-result",
-                id,
-                error = error is InvalidOperationException || error is InvalidDataException || error is IOException
-                    ? error.Message : "大文件备份失败，请重试。"
-            });
+                caughtError = error;
+            }
+            if (caughtError != null)
+            {
+                await Task.Run(delegate { StopNativeBackup(true); });
+                PostWorkspaceMessage(web, new
+                {
+                    type = "native-backup-result",
+                    id,
+                    error = caughtError is InvalidOperationException || caughtError is InvalidDataException || caughtError is IOException
+                        ? caughtError.Message : "大文件备份失败，请重试。"
+                });
+            }
+        }
+        finally
+        {
+            nativeBackupIoLock.Release();
         }
         return true;
     }

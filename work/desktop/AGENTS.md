@@ -14,7 +14,9 @@
 - `SetupPackage.cs` 读取 `DNSETUP1` 自解压尾部并流式校验内嵌完整包，执行用户级安装/覆盖升级、写出纯卸载器、创建快捷方式、注册 `HKCU` 卸载项以及默认保留 `Data`/`models` 的安全卸载。
 - `SetupHost.cs` 提供中文用户级安装向导与安全卸载 WinForms 界面，同时支持 `--verify-only`、`--silent`、`--uninstall` 命令行模式。
 - `make-installer.ps1` 编译 `SetupHost.cs` + `SetupPackage.cs` + `UpdatePackage.cs` 为纯壳，流式拼接便携完整包与 `DNSETUP1` 校验尾，生成并自检 `DoNote-Setup-x64-*.exe`。
-- `Program.cs` 为已验证来源的工作台消息选择 Windows 宿主服务。
+- `Program.cs` 为已验证来源的工作台消息选择 Windows 宿主服务，捕获消息循环异常并支持 WebView2 渲染进程崩溃自动退避恢复。
+- `DesktopDiagnostics.cs` 安装宿主全局异常钩子并将崩溃与审计日志写入 `%LOCALAPPDATA%\DoNote\logs`，同时提供公网 IP 分类与真实 DNS 解析防 SSRF 校验。
+- `WebPageWindow.cs` 承载受限外部网页阅读窗口，在打开与每次资源请求前执行真实 DNS 公网地址核验并禁止下载与存储持久化。
 
 ## 云备份
 

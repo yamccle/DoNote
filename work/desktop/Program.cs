@@ -25,6 +25,7 @@ internal static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        DesktopDiagnostics.InstallGlobalHandlers();
         bool first;
         using (var instance = new Mutex(true, "Local\\YamsOne.Desktop", out first))
         {
@@ -55,6 +56,8 @@ internal sealed partial class WorkspaceWindow : Form
     private bool startupSplashPending;
     private System.Windows.Forms.Timer startupSplashDeadline;
     private bool pdfInvertEnabled;
+    private int webProcessRetryCount;
+    private long lastWebProcessFailureTicks;
 
     public WorkspaceWindow()
     {
@@ -291,7 +294,18 @@ internal sealed partial class WorkspaceWindow : Form
                 e.Cancel = true;
                 if (e.IsUserInitiated) OpenExternalLink(e.Uri);
             };
-            web.ProcessFailed += (s, e) => EndStartupSplash();
+            DesktopDiagnostics.OnRecoverableError = (errMessage, logPath) =>
+            {
+                if (IsDisposed || Disposing) return;
+                Action notify = () =>
+                {
+                    if (!IsDisposed && !Disposing && browser.CoreWebView2 != null)
+                        PostWorkspaceMessage(browser.CoreWebView2, new { type = "donote-error", message = errMessage, logPath });
+                };
+                if (InvokeRequired) BeginInvoke(notify);
+                else notify();
+            };
+            web.ProcessFailed += (s, e) => HandleWebProcessFailed(web, e);
             web.NewWindowRequested += (s, e) => OpenRequestedWindow(environment, e);
             web.WebMessageReceived += HandleWorkspaceMessage;
             web.Navigate(WorkspaceUrl);
@@ -308,22 +322,84 @@ internal sealed partial class WorkspaceWindow : Form
         }
     }
 
+    private async void HandleWebProcessFailed(CoreWebView2 web, CoreWebView2ProcessFailedEventArgs args)
+    {
+        EndStartupSplash();
+        var logPath = DesktopDiagnostics.WriteCrashLog("WebView2ProcessFailed:" + args.ProcessFailedKind, null);
+        if (IsDisposed || Disposing) return;
+        if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+        {
+            MessageBox.Show(this, "阅读器内核已退出，请重新打开 DoNote。" + (string.IsNullOrEmpty(logPath) ? "" : "\n日志：" + logPath), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (args.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited &&
+            args.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessUnresponsive &&
+            args.ProcessFailedKind != CoreWebView2ProcessFailedKind.FrameRenderProcessExited)
+            return;
+
+        var now = DateTime.UtcNow.Ticks;
+        if (now - lastWebProcessFailureTicks > TimeSpan.FromSeconds(30).Ticks)
+            webProcessRetryCount = 0;
+        lastWebProcessFailureTicks = now;
+
+        if (webProcessRetryCount < 2)
+        {
+            int attempt = ++webProcessRetryCount;
+            await Task.Delay(attempt == 1 ? 600 : 1800);
+            if (IsDisposed || Disposing) return;
+            try
+            {
+                startupHandled = false;
+                web.Reload();
+                return;
+            }
+            catch (Exception reloadErr)
+            {
+                DesktopDiagnostics.WriteCrashLog("WebView2ReloadFailed", reloadErr);
+            }
+        }
+        MessageBox.Show(this, "工作台渲染进程已崩溃且自动恢复未成功，暂存草稿已受保护，请重新打开 DoNote。" +
+            (string.IsNullOrEmpty(logPath) ? "" : "\n诊断日志：" + logPath), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
     private async void HandleWorkspaceMessage(object sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
         var web = (CoreWebView2)sender;
+        try
+        {
+            await HandleWorkspaceMessageCore(web, args);
+        }
+        catch (Exception error)
+        {
+            var logPath = DesktopDiagnostics.WriteCrashLog("HandleWorkspaceMessage", error);
+            try
+            {
+                PostWorkspaceMessage(web, new
+                {
+                    type = "donote-error",
+                    message = "桌面服务处理异常：" + error.Message,
+                    logPath
+                });
+            }
+            catch { }
+        }
+    }
+
+    private async Task HandleWorkspaceMessageCore(CoreWebView2 web, CoreWebView2WebMessageReceivedEventArgs args)
+    {
         if (!string.Equals(args.Source, WorkspaceUrl, StringComparison.Ordinal))
             return;
-        if (HandleLivePageCommand(web, args)) return;
+        if (await HandleLivePageCommand(web, args)) return;
         if (args.WebMessageAsJson.StartsWith("{", StringComparison.Ordinal))
         {
             string objectMessage = args.WebMessageAsJson;
             if (await HandleVideoTranscribe(web, objectMessage)) return;
             if (await HandleDocumentTranslationMessage(web, objectMessage)) return;
             if (await HandleMinerUReflowMessage(web, objectMessage)) return;
-            if (HandleFolderSyncMessage(web, objectMessage)) return;
+            if (await HandleFolderSyncMessage(web, objectMessage)) return;
             if (await HandleCloudBackupMessage(web, objectMessage)) return;
             if (await HandleOnlineUpdateMessage(web, objectMessage)) return;
-            if (HandleLargeBackupMessage(web, objectMessage)) return;
+            if (await HandleLargeBackupMessage(web, objectMessage)) return;
             if (await HandleAiHubMessage(web, objectMessage)) return;
             if (HandleAiModelMessage(web, args.WebMessageAsJson)) return;
             if (await HandleAiCredentialMessage(web, args.WebMessageAsJson)) return;
@@ -334,6 +410,8 @@ internal sealed partial class WorkspaceWindow : Form
         try { command = args.TryGetWebMessageAsString(); }
         catch (ArgumentException) { return; }
         catch (InvalidOperationException) { return; }
+        if (command == "__qa_fault_probe" && Environment.GetEnvironmentVariable("DONOTE_ENABLE_FAULT_PROBE") == "1")
+            throw new InvalidOperationException("受控故障注入探针异常");
         if (TryApplyChromeMessage(command)) return;
         if (command != null && command.StartsWith(LocalSubtitlePrefix, StringComparison.Ordinal))
         {
@@ -408,15 +486,7 @@ internal sealed partial class WorkspaceWindow : Form
 
     private static bool IsPublicWebAddress(string value, out Uri uri)
     {
-        uri = null;
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 2048 || !Uri.TryCreate(value, UriKind.Absolute, out uri) ||
-            (uri.Scheme != "https" && uri.Scheme != "http") || uri.HostNameType != UriHostNameType.Dns ||
-            !uri.IsDefaultPort || uri.UserInfo.Length != 0) return false;
-        string host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
-        string suffix = host.Substring(host.LastIndexOf('.') + 1);
-        return host.Contains(".") && host != WorkspaceHost && !host.EndsWith(".home.arpa", StringComparison.Ordinal) &&
-            suffix != "localhost" && suffix != "local" && suffix != "internal" && suffix != "lan" &&
-            suffix != "test" && suffix != "onion" && suffix != "invalid";
+        return DesktopDiagnostics.IsPublicWebAddressSyntax(value, out uri);
     }
 
     private async Task HandleWebCapture(CoreWebView2 web, string requestJson)

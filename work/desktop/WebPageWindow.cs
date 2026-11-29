@@ -1,14 +1,21 @@
+/**
+ * [INPUT]: 接收来自工作台的 open-live-webpage 命令、目标 URL 及记录/账户标识。
+ * [OUTPUT]: 在通过真实 DNS 公网 IP 校验后创建受限无痕 WebView2 原网页摘录窗口，拦截任何内网子资源请求并回传选中摘录。
+ * [POS]: WorkspaceWindow 的原网页阅读与划线摘录分部类，与 DesktopDiagnostics 防 SSRF 校验协同工作。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 internal sealed partial class WorkspaceWindow
 {
-    private bool HandleLivePageCommand(CoreWebView2 web, CoreWebView2WebMessageReceivedEventArgs args)
+    private async Task<bool> HandleLivePageCommand(CoreWebView2 web, CoreWebView2WebMessageReceivedEventArgs args)
     {
         string command;
         try { command = args.TryGetWebMessageAsString(); }
@@ -20,15 +27,20 @@ internal sealed partial class WorkspaceWindow
         try
         {
             var request = json.Deserialize<Dictionary<string, string>>(command.Substring(prefix.Length));
-            Uri source;
             string url, recordId, profileId;
-            if (request == null || !request.TryGetValue("url", out url) || !IsPublicWebAddress(url, out source)
+            if (request == null || !request.TryGetValue("url", out url)
                 || !request.TryGetValue("recordId", out recordId) || !IsValidWebRecordId(recordId)
                 || !request.TryGetValue("profileId", out profileId) || !IsValidWebRecordId(profileId))
                 throw new ArgumentException("网页地址或记录编号无效。");
+            var source = await DesktopDiagnostics.VerifyPublicWebAddressAsync(url);
+            if (IsDisposed || Disposing) return true;
             OpenLivePage(web, source, recordId, profileId);
         }
-        catch (Exception error) { MessageBox.Show(this, "无法打开原网页。\n" + error.Message, Text); }
+        catch (Exception error)
+        {
+            if (!IsDisposed && !Disposing)
+                MessageBox.Show(this, "无法打开原网页。\n" + error.Message, Text);
+        }
         return true;
     }
 
@@ -82,14 +94,14 @@ internal sealed partial class WorkspaceWindow
             {
                 Uri address;
                 if (!IsPublicWebAddress(args.Uri, out address)
-                    || Uri.Compare(address, source, UriComponents.HttpRequestUrl, UriFormat.UriEscaped, StringComparison.Ordinal) != 0)
+                    || Uri.Compare(address, source, UriComponents.HttpRequestUrl, UriFormat.UriEscaped, StringComparison.Ordinal) != 0
+                    || !DesktopDiagnostics.CheckPublicHostCachedOrResolve(args.Uri))
                     args.Cancel = true;
             };
             live.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             live.WebResourceRequested += (sender, args) =>
             {
-                Uri address;
-                if (!IsPublicWebAddress(args.Request.Uri, out address))
+                if (!DesktopDiagnostics.CheckPublicHostCachedOrResolve(args.Request.Uri))
                     args.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", "");
             };
             live.NavigationCompleted += (sender, args) =>
@@ -123,6 +135,7 @@ internal sealed partial class WorkspaceWindow
         }
         catch (Exception error)
         {
+            DesktopDiagnostics.WriteCrashLog("OpenLivePage", error);
             if (!window.IsDisposed)
             {
                 MessageBox.Show(window, "无法加载原网页。可以返回工作台阅读已存快照。\n" + error.Message, Text);
