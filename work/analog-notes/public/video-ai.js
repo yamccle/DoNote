@@ -142,7 +142,11 @@
     aiPane.innerHTML =
       '<div class="video-ai-head">' +
         '<button type="button" class="ai-model-pill" data-video-ai-settings title="配置问答模型地址与密钥"><span class="ai-model-dot" aria-hidden="true"></span><span data-video-ai-model>配置问答模型</span></button>' +
-        '<button type="button" class="link-button" data-video-ai-clear>清空</button>' +
+        '<div style="display:inline-flex;gap:6px;align-items:center">' +
+          '<button type="button" class="link-button" data-video-ai-snap-studio title="截取当前视频帧并送入研究工坊提问框">截帧入工坊</button>' +
+          '<button type="button" class="link-button" data-video-ai-studio title="将本视频带入课题研究工坊">研究工坊 ↗</button>' +
+          '<button type="button" class="link-button" data-video-ai-clear>清空</button>' +
+        '</div>' +
       '</div>' +
       '<div class="video-ai-context">' +
         '<div class="video-ai-context-row">' +
@@ -223,6 +227,12 @@
     });
 
     modelBtn.onclick = () => openAiModelSettings(activeVideoScene());
+    aiPane.querySelector('[data-video-ai-snap-studio]')?.addEventListener('click', () => {
+      void window.DoNoteStudioInspector?.openStudioFromActiveReader?.({ captureCurrent: true });
+    });
+    aiPane.querySelector('[data-video-ai-studio]')?.addEventListener('click', () => {
+      void window.DoNoteStudioInspector?.openStudioFromActiveReader?.({ captureCurrent: false });
+    });
     document.getElementById('aiModelDialog')?.addEventListener('close', refreshModelBadge);
 
     for (const [label, prompt] of VIDEO_AI_PROMPTS) {

@@ -1,0 +1,270 @@
+/**
+ * [INPUT]: 承接 design-system.css 与 research-studio.css 的视觉令牌与三栏容器基准。
+ * [OUTPUT]: 定义研究工坊多图提问输入区、右侧五大产出工坊面板、阅读器双向返回联动浮条、高清图片灯箱及窄屏自适应样式。
+ * [POS]: 研究工坊输入栏与附属面板样式表，与 research-studio.css 骨架样式按单一职责解耦。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+/* ── 多模态图片条 + 提问输入区 ── */
+.studio-composer-wrap {
+  flex: none;
+  position: relative;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+}
+.studio-composer-wrap.is-dragover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+.studio-image-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.studio-img-thumb {
+  position: relative;
+  width: 64px;
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: var(--surface-soft);
+}
+.studio-img-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+.studio-img-index {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+}
+.studio-img-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.studio-composer-wrap textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  max-height: 160px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  resize: vertical;
+}
+.studio-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.studio-composer-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.studio-add-img-btn { min-height: 30px; padding: 4px 10px; font-size: 12px; flex: none; }
+.studio-status { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-send-btns { display: inline-flex; gap: 6px; flex: none; }
+.studio-suggest-popup {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  left: 16px;
+  right: 16px;
+  max-width: 460px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  display: grid;
+  gap: 2px;
+  z-index: 8;
+}
+.studio-suggest-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.studio-suggest-popup button:hover { background: var(--surface-hover); }
+.studio-suggest-popup span { color: var(--muted); font-size: 12px; }
+
+/* ── 右栏：四大研究产出工坊与草稿箱 ── */
+.studio-tools {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.studio-tool-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  overflow-x: auto;
+}
+.studio-tool-tabs button {
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 5px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.studio-tool-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+}
+.studio-tool-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+}
+.studio-tool-box {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+.studio-tool-box label { font-size: 12px; font-weight: 600; color: var(--text-soft); }
+.studio-tool-box :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.studio-muted-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.studio-tool-pane > div { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.studio-matrix-wrap { min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.studio-matrix-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.studio-matrix-table input { min-width: 112px; padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+.studio-matrix-table :is(th, td) { padding: 6px 7px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.studio-matrix-table th { background: var(--surface-soft); font-weight: 650; }
+.studio-map-lane { display: grid; gap: 6px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.studio-map-lane h4 { margin: 0; font-size: 12.5px; color: var(--ink); }
+.studio-map-node { display: grid; gap: 5px; padding: 7px 9px; border-radius: 8px; background: var(--surface-soft); font-size: 12.5px; }
+.studio-audit-claim { display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 12.5px; }
+.studio-audit-claim[data-audit-state="missing"] {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn) 6%, var(--surface));
+}
+.studio-flashcard { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.studio-flashcard.is-mastered { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.studio-draft-card { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.studio-draft-card h4 { margin: 0; font-size: 13px; }
+.studio-draft-preview { max-height: 96px; overflow: hidden; margin: 0; font-size: 12px; color: var(--text-soft); white-space: pre-wrap; }
+
+/* ── 全屏阅读器返回工坊联动浮条 + 图片灯箱 ── */
+.studio-reader-bridge {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-float);
+}
+.studio-bridge-tag { font-size: 12px; font-weight: 650; color: var(--accent); padding-inline: 4px; }
+.studio-reader-bridge button:not(.icon-button) { min-height: 28px; padding: 3px 10px; font-size: 12px; border-radius: 999px; }
+
+.studio-img-lightbox {
+  max-width: min(92vw, 1280px);
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.studio-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+}
+.studio-lightbox-body { padding: 12px; display: grid; place-items: center; background: var(--paper); }
+.studio-lightbox-body img { max-width: 88vw; max-height: 78dvh; object-fit: contain; border-radius: 8px; }
+
+@media (max-width: 1120px) {
+  .studio-grid { grid-template-columns: var(--studio-left-w, 280px) 6px minmax(0, 1fr); }
+  #studioSplitterRight { display: none; }
+  .studio-grid:not(.hide-right) #studioToolsPane {
+    position: absolute;
+    inset: 49px 0 0 auto;
+    width: min(390px, 92vw);
+    z-index: 12;
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow-float);
+  }
+}
+@media (max-width: 780px) {
+  .studio-grid { grid-template-columns: minmax(0, 1fr); }
+  #studioSplitterLeft { display: none; }
+  .studio-starter-grid { grid-template-columns: minmax(0, 1fr); }
+}

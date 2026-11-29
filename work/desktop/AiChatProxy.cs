@@ -31,7 +31,7 @@ internal sealed partial class WorkspaceWindow
     }
 
     private static readonly HttpClient aiChatClient = CreateAiChatHttpClient();
-    private readonly JavaScriptSerializer aiChatJson = new JavaScriptSerializer { MaxJsonLength = 12 * 1024 * 1024, RecursionLimit = 24 };
+    private readonly JavaScriptSerializer aiChatJson = new JavaScriptSerializer { MaxJsonLength = 36 * 1024 * 1024, RecursionLimit = 28 };
     private readonly ConcurrentDictionary<string, CancellationTokenSource> activeAiChats =
         new ConcurrentDictionary<string, CancellationTokenSource>(StringComparer.Ordinal);
 

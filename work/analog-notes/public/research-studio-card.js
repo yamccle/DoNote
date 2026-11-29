@@ -54,9 +54,10 @@
         btn.dataset.citeTrust = v.status;
         const prefix = v.status === 'verified' ? '✓' : v.status === 'approx' ? '≈' : '?';
         btn.textContent = `${prefix} E${idx + 1}·${ev.locLabel}`;
-        btn.title = `【${v.badge}】${ev.title} (${ev.locLabel})\n“${(v.matchedQuote || ev.quote || '').slice(0, 180)}”\n点击直跳原文出处`;
-        btn.onclick = () => {
-          void window.DoNoteEvidence.openOrigin(ev, () => dialog?.close());
+        btn.title = `【${v.badge}】${ev.title} (${ev.locLabel})\n“${(v.matchedQuote || ev.quote || '').slice(0, 180)}”\n点击在左栏同屏对照原文/视频（Shift+点击在全屏阅读器打开）`;
+        btn.onclick = event => {
+          if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
+          else void window.DoNoteEvidence.openOrigin(ev, () => dialog?.close());
         };
         frag.append(btn);
       }
@@ -67,6 +68,7 @@
   function renderStudioAnswerCard({
     dialog,
     question,
+    images = [],
     rawAnswer,
     evidenceList,
     retrievalMeta,
@@ -115,7 +117,22 @@
 
     const qRow = document.createElement('div');
     qRow.className = 'studio-user-q';
-    qRow.textContent = question;
+    if (Array.isArray(images) && images.length > 0) {
+      const imgGrid = document.createElement('div');
+      imgGrid.className = 'studio-user-images';
+      images.forEach((img, idx) => {
+        const thumb = document.createElement('img');
+        thumb.src = img.dataUrl;
+        thumb.alt = img.name || `图${idx + 1}`;
+        thumb.title = `[图${idx + 1}] ${img.name || ''}（点击放大）`;
+        thumb.onclick = () => window.DoNoteStudioComposer?.openImageLightbox?.(img.dataUrl, `[图${idx + 1}] ${img.name || ''}`);
+        imgGrid.append(thumb);
+      });
+      qRow.append(imgGrid);
+    }
+    const qText = document.createElement('div');
+    qText.textContent = question;
+    qRow.append(qText);
 
     const card = document.createElement('div');
     card.className = 'studio-answer-card';
@@ -124,11 +141,12 @@
     head.className = 'studio-card-meta';
     const trustLabel = citedIndices.size > 0
       ? `核验出处 ${verifiedCount}/${citedIndices.size}`
-      : '未引用具体段落 · 属模型推断';
+      : (images?.length ? '多图视觉实证解析' : '未引用具体段落 · 属模型推断');
     head.innerHTML = `<span class="studio-token-tag">${esc(modelName)}</span>`
       + `<span class="studio-token-tag">${retrievalMeta.sourceCount} 份来源 · ${evidenceList.length} 段证据</span>`
+      + (images?.length ? `<span class="studio-token-tag">附带 ${images.length} 张图</span>` : '')
       + `<span class="studio-token-tag">~${tokenEst} tokens</span>`
-      + `<span class="studio-trust-tag ${citedIndices.size ? 'is-grounded' : 'is-inferred'}">${esc(trustLabel)}</span>`;
+      + `<span class="studio-trust-tag ${citedIndices.size || images?.length ? 'is-grounded' : 'is-inferred'}">${esc(trustLabel)}</span>`;
 
     const body = document.createElement('div');
     body.className = 'studio-answer-body rich-content';
@@ -155,7 +173,10 @@
       jump.className = 'studio-cite-pill';
       jump.dataset.citeTrust = v.status === 'unused' ? 'inferred' : v.status;
       jump.textContent = `[E${num}] ${ev.title} · ${ev.locLabel}`;
-      jump.onclick = () => void window.DoNoteEvidence.openOrigin(ev, () => dialog?.close());
+      jump.onclick = event => {
+        if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
+        else void window.DoNoteEvidence.openOrigin(ev, () => dialog?.close());
+      };
       const badge = document.createElement('span');
       badge.className = 'studio-ev-badge';
       badge.textContent = v.badge;

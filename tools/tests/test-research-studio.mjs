@@ -49,7 +49,13 @@ function createMockLlmServer() {
     for await (const chunk of req) raw += chunk;
     const payload = JSON.parse(raw || '{}');
     const sys = String(payload.messages?.[0]?.content || '');
-    const usr = String(payload.messages?.at(-1)?.content || '');
+    const rawUsr = payload.messages?.at(-1)?.content;
+    const usr = Array.isArray(rawUsr)
+      ? rawUsr.filter(p => p?.type === 'text').map(p => p.text).join('\n')
+      : String(rawUsr || '');
+    const imgCount = Array.isArray(rawUsr)
+      ? rawUsr.filter(p => p?.type === 'image_url' && p.image_url?.url?.startsWith('data:image/')).length
+      : 0;
 
     let replyText = '';
     if (sys.includes('抽取跨文献对比矩阵')) {
@@ -77,7 +83,8 @@ function createMockLlmServer() {
       const idOf = needle => blocks.find(b => b.includes(needle))?.match(/^\[(E\d+)\]/)?.[1] || 'E1';
       const pdfTag = idOf('76.4 dB SNDR');
       const vidTag = idOf('kT/C');
-      replyText = `双尾动态比较器通过分离预放大级与再生锁存尾电流显著降低了回踢噪声 [${pdfTag}]，同时课程视频在第 45 秒推导了热噪声下限约束 [${vidTag}]；至于 3nm 工艺下的辐射效应目前属于（推断）。\n\n\`\`\`donote-meta\n`
+      const imgNote = imgCount > 0 ? `已联合解析 [图1]..[图${imgCount}] 共 ${imgCount} 张附图；` : '';
+      replyText = `${imgNote}双尾动态比较器通过分离预放大级与再生锁存尾电流显著降低了回踢噪声 [${pdfTag}]，同时课程视频在第 45 秒推导了热噪声下限约束 [${vidTag}]；至于 3nm 工艺下的辐射效应目前属于（推断）。\n\n\`\`\`donote-meta\n`
         + JSON.stringify({
           citations: [
             { id: pdfTag, quote: 'separating the pre-amplification tail current reduces kickback noise and achieves 76.4 dB SNDR' },
@@ -246,11 +253,57 @@ try {
   assert.equal(bench.approxStatus, 'approx');
   assert.equal(bench.hallucinatedStatus, 'inferred', 'Hallucinated out-of-source quote must NEVER pass as verified');
 
-  // 2. End-to-End Three-Panel Research Studio (Grounded Chat + Flywheel + Table->Draft->Accept + Tension Map + Auditor Back-fill)
+  // 2a. Verify prominent entry points, default fullscreen, draggable splitter & 2-line titles
+  const entryAndLayout = await page.evaluate(() => ({
+    hasIntroBtn: !!document.getElementById('introOpenStudioBtn'),
+    hasLibBtn: !!document.getElementById('libraryOpenStudioBtn'),
+    hasRailBtn: !!document.getElementById('railOpenStudio')
+  }));
+  assert.deepEqual(entryAndLayout, { hasIntroBtn: true, hasLibBtn: true, hasRailBtn: true }, 'Prominent Studio entry buttons must exist in intro bar, library toolbar, and left rail');
+
+  // 2b. End-to-End Three-Panel Research Studio (Fullscreen + Drag Resize + Multi-Image + In-Studio Inspector + Reader Bridge + Flywheel + Tools)
   await page.evaluate(async ({ pdfFileId, vidRecId }) => {
     await window.DoNoteStudio.open({ preselectKeys: [pdfFileId, vidRecId] });
   }, bench);
   await page.locator('#researchStudioDialog[open]').waitFor();
+
+  // Verify fullscreen default & drag left splitter wider
+  const beforeResize = await page.evaluate(() => {
+    const dlg = document.getElementById('researchStudioDialog');
+    const pane = document.getElementById('studioSourcesPane');
+    const titleWs = getComputedStyle(dlg.querySelector('.studio-source-top strong')).whiteSpace;
+    return {
+      isFullscreen: dlg.classList.contains('is-fullscreen'),
+      dlgW: Math.round(dlg.getBoundingClientRect().width),
+      leftW: Math.round(pane.getBoundingClientRect().width),
+      titleWs
+    };
+  });
+  assert.equal(beforeResize.isFullscreen, true, 'Research Studio must open full-screen by default');
+  assert.equal(beforeResize.dlgW, 1360, 'Full-screen Studio must span full 100vw viewport width');
+  assert.notEqual(beforeResize.titleWs, 'nowrap', 'Left source titles must wrap cleanly instead of cutting off halfway');
+
+  const splitBox = await page.locator('#studioSplitterLeft').boundingBox();
+  await page.mouse.move(splitBox.x + splitBox.width / 2, splitBox.y + 120);
+  await page.mouse.down();
+  await page.mouse.move(splitBox.x + 90, splitBox.y + 120, { steps: 5 });
+  await page.mouse.up();
+  const afterLeftW = await page.evaluate(() => Math.round(document.getElementById('studioSourcesPane').getBoundingClientRect().width));
+  assert.ok(afterLeftW >= beforeResize.leftW + 70, `Dragging left splitter must widen sources pane (${beforeResize.leftW} -> ${afterLeftW})`);
+
+  // Attach 2 images into Studio composer for multi-image Q&A
+  await page.evaluate(() => {
+    const mkImg = color => {
+      const c = document.createElement('canvas');
+      c.width = 120; c.height = 90;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = color; ctx.fillRect(0, 0, 120, 90);
+      return c.toDataURL('image/png');
+    };
+    window.DoNoteStudio.attachImageDataUrl(mkImg('#2563eb'), 'strongarm-schematic.png');
+    window.DoNoteStudio.attachImageDataUrl(mkImg('#059669'), 'double-tail-waveforms.png');
+  });
+  assert.equal(await page.locator('#studioImageStrip .studio-img-thumb').count(), 2, 'Should display 2 attached image thumbnails before sending');
 
   await page.locator('#studioPromptInput').fill('请综合对比双尾比较器回踢抑制与热噪声限制');
   await page.locator('#studioSendBtn').click();
@@ -292,6 +345,27 @@ try {
   assert.equal(chatOutcome.followUps, 3, 'Should render 3 FollowUp research chips');
   assert.equal(chatOutcome.grewSources, true, 'Note-to-Source flywheel must auto-check new note into active Studio sources');
   assert.equal(chatOutcome.hasBacklinks, true, 'Saved Studio synthesis note must preserve pdfEvidence backlinks');
+  const visionVerified = await page.evaluate(() => ({
+    renderedUserImgs: document.querySelectorAll('#studioMessages .studio-user-images img').length,
+    answerText: document.querySelector('#studioMessages .studio-answer-body')?.textContent || '',
+    stripCleared: document.getElementById('studioImageStrip')?.hidden === true
+  }));
+  assert.equal(visionVerified.renderedUserImgs, 2, 'Submitted multi-images must render in user bubble');
+  assert.ok(visionVerified.answerText.includes('共 2 张附图'), 'Backend must receive both image_url parts');
+  assert.equal(visionVerified.stripCleared, true, 'Composer image strip must clear after submission');
+
+  // Test In-Studio Citation Inspector (click [E#] stays inside Studio!) + Full Origin Return Bridge
+  await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click();
+  await page.locator('#studioSourceInspector:not([hidden])').waitFor();
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Clicking citation pill must inspect source in-place without closing Studio');
+
+  // Test jumping out via "沉浸打开 ↗" and returning via floating "#studioBridgeReturnBtn"
+  await page.locator('#studioInspectorPopout').click();
+  await page.locator('#studioReaderBridgeBar:not([hidden])').waitFor();
+  await page.locator('#studioBridgeReturnBtn').click();
+  await page.locator('#researchStudioDialog[open]').waitFor();
+  await page.locator('#studioInspectorBack').click();
+  assert.equal(await page.evaluate(() => document.getElementById('studioSourcesListWrap').hidden), false);
 
   // Table Builder -> AI Drafts Inbox -> Accept into Records
   await page.locator('#studioTableCols').fill('核心方法, 关键定量指标, 主要局限');

@@ -19,6 +19,7 @@ internal sealed partial class WorkspaceWindow
     private Color chromeDivider = Color.FromArgb(228, 231, 236);
     private Panel chromePanel;
     private Button chromeNew;
+    private Button chromeStudio;
     private Label chromeSection;
     private PictureBox chromeLogo;
     private Bitmap captionWordmarkLight;
@@ -178,6 +179,8 @@ internal sealed partial class WorkspaceWindow
         };
         chromeNew = CaptionButton("＋ 新建记录", "新建记录", async delegate { await InvokeWorkspaceControl("newBtn"); }, false);
         chromeNew.Dock = DockStyle.Left;
+        chromeStudio = CaptionButton("✦ 研究工坊", "课题研究工坊", async delegate { browser.Focus(); await RunMenuScript("window.DoNoteStudio&&window.DoNoteStudio.open()"); }, false);
+        chromeStudio.Dock = DockStyle.Left;
         chromeAiBadge = new Panel { Dock = DockStyle.Left, Width = 42, BackColor = chromeBackground, Visible = false };
         chromeAiStatus = CaptionButton("AI", "AI 已连接，打开 AI 管理", async delegate { await InvokeWorkspaceControl("openAiManager"); }, false);
         chromeAiStatus.Dock = DockStyle.None;
@@ -192,8 +195,9 @@ internal sealed partial class WorkspaceWindow
         hint.SetToolTip(settings, "偏好设置");
         hint.SetToolTip(chromeAiStatus, "AI 已连接 · 打开 AI 管理");
         hint.SetToolTip(chromeNew, "新建记录 (Ctrl+N)");
+        hint.SetToolTip(chromeStudio, "课题研究工坊 · 多资料 AI 实证问答与对比 (Ctrl+Shift+S)");
         titleBar.Disposed += (sender, args) => hint.Dispose();
-        titleBar.Controls.AddRange(new Control[] { chromeSection, chromeAiBadge, chromeNew, settings, brand, minimize, maximizeButton, close });
+        titleBar.Controls.AddRange(new Control[] { chromeSection, chromeAiBadge, chromeStudio, chromeNew, settings, brand, minimize, maximizeButton, close });
         Font commandFont = null, sectionFont = null;
         int layoutDpi = 0;
         titleBar.Disposed += (sender, args) =>
@@ -213,7 +217,7 @@ internal sealed partial class WorkspaceWindow
                     var oldSection = sectionFont;
                     commandFont = new Font(UiFontFamily, ScaleChrome(13), FontStyle.Regular, GraphicsUnit.Pixel);
                     sectionFont = new Font(UiFontFamily, ScaleChrome(14), FontStyle.Bold, GraphicsUnit.Pixel);
-                    settings.Font = chromeNew.Font = chromeAiStatus.Font = commandFont;
+                    settings.Font = chromeNew.Font = chromeStudio.Font = chromeAiStatus.Font = commandFont;
                     chromeSection.Font = sectionFont;
                     if (oldCommand != null) oldCommand.Dispose();
                     if (oldSection != null) oldSection.Dispose();
@@ -224,13 +228,15 @@ internal sealed partial class WorkspaceWindow
                     titleBar.Height = ScaleChrome(42);
                 }
                 int available = titleBar.ClientSize.Width;
-                bool compact = available < ScaleChrome(700);
+                bool compact = available < ScaleChrome(760);
                 brand.Width = ScaleChrome(compact ? 88 : 100);
                 settings.Width = Math.Max(ScaleChrome(56), TextRenderer.MeasureText(settings.Text, commandFont).Width + ScaleChrome(16));
                 chromeNew.Text = compact ? "+" : "+ 新建记录";
                 chromeNew.Width = compact ? ScaleChrome(38) : TextRenderer.MeasureText(chromeNew.Text, commandFont).Width + ScaleChrome(26);
+                chromeStudio.Text = compact ? "✦ 工坊" : "✦ 研究工坊";
+                chromeStudio.Width = TextRenderer.MeasureText(chromeStudio.Text, commandFont).Width + ScaleChrome(compact ? 16 : 22);
                 foreach (var button in new[] { minimize, maximizeButton, close }) button.Width = ScaleChrome(compact ? 34 : 46);
-                int leftWidth = brand.Width + settings.Width + chromeNew.Width + (chromeAiBadge.Visible ? chromeAiBadge.Width : 0);
+                int leftWidth = brand.Width + settings.Width + chromeNew.Width + chromeStudio.Width + (chromeAiBadge.Visible ? chromeAiBadge.Width : 0);
                 int rightWidth = minimize.Width + maximizeButton.Width + close.Width;
                 int margin = ScaleChrome(6);
                 int width = Math.Min(ScaleChrome(260), Math.Max(0, available - leftWidth - rightWidth - margin * 2));

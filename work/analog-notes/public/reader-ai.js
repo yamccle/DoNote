@@ -252,7 +252,7 @@ function installReaderAi(session){
   <header class="pdf-panel-head pdf-panel-subbar">
    <button type="button" class="ai-model-pill" id="readerAiOpenSettings" title="配置问答模型地址与密钥"><span class="ai-model-dot" aria-hidden="true"></span><span id="readerAiModelLabel"></span></button>
    <div style="display:inline-flex;gap:4px;align-items:center">
-    <button type="button" class="link-button" id="readerAiOpenStudio" title="将本文献带入多资料研究工坊">研究工坊 ↗</button>
+    <button type="button" class="link-button" id="readerAiSnapStudio" title="截取当前 PDF 页面并送入研究工坊提问">截取入工坊</button><button type="button" class="link-button" id="readerAiOpenStudio" title="将本文献带入多资料研究工坊">研究工坊 ↗</button>
     <button type="button" class="link-button" id="readerAiClear">清空会话</button>
    </div>
   </header>
@@ -297,8 +297,13 @@ function installReaderAi(session){
  $('readerAiImage')?.addEventListener('change',syncAiModelPill);
  void getAiModelConfig(session.profileId,'reader').then(()=>{if(readingSession===session)syncAiModelPill()}).catch(()=>{});
  $('readerAiOpenSettings').onclick=()=>openAiModelSettings($('readerAiImage')?.checked?'vision':'reader');
+ panel.querySelector('#readerAiSnapStudio')?.addEventListener('click',()=>{
+  if(window.DoNoteStudioInspector?.openStudioFromActiveReader)void window.DoNoteStudioInspector.openStudioFromActiveReader({captureCurrent:true});
+  else void window.DoNoteStudio?.open?.({addKeys:[session.file.id]});
+ });
  panel.querySelector('#readerAiOpenStudio')?.addEventListener('click',()=>{
-  void window.DoNoteStudio?.open?.({preselectKeys:[session.file.id]});
+  if(window.DoNoteStudioInspector?.openStudioFromActiveReader)void window.DoNoteStudioInspector.openStudioFromActiveReader({captureCurrent:false});
+  else void window.DoNoteStudio?.open?.({addKeys:[session.file.id]});
  });
 
  const emptyState=panel.querySelector('#readerAiEmpty');

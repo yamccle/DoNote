@@ -200,7 +200,10 @@
             pill.dataset.citeTrust = verify.status;
             pill.textContent = `${verify.status === 'verified' ? '✓' : verify.status === 'approx' ? '≈' : '?'} ${ev.locLabel}`;
             pill.title = `${verify.badge}\n“${(r.quote || ev.quote || '').slice(0, 140)}”`;
-            pill.onclick = () => void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+            pill.onclick = event => {
+              if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
+              else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+            };
             tdCite.append(pill);
           }
           tr.append(tdCite);
@@ -333,7 +336,10 @@
               pill.className = 'studio-cite-pill';
               pill.dataset.citeTrust = 'verified';
               pill.textContent = `E${rNum}·${ev.locLabel}`;
-              pill.onclick = () => void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+              pill.onclick = event => {
+              if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
+              else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+            };
               foot.append(pill);
             }
             const drill = document.createElement('button');
@@ -639,7 +645,8 @@
             cite.textContent = `原文 · ${ev.locLabel}`;
             cite.onclick = e => {
               e.stopPropagation();
-              void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+              if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, e);
+              else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
             };
             bar.append(cite);
           }

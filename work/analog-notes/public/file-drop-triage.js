@@ -533,6 +533,7 @@
   function bindGlobalDragEvents() {
     ensureDropUi();
     window.addEventListener('dragenter', event => {
+      if (document.getElementById('researchStudioDialog')?.open) return;
       if (!hasExternalFiles(event)) return;
       event.preventDefault();
       dragDepth++;
@@ -542,6 +543,7 @@
     });
 
     window.addEventListener('dragover', event => {
+      if (document.getElementById('researchStudioDialog')?.open) return;
       if (!hasExternalFiles(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
@@ -566,6 +568,7 @@
     });
 
     window.addEventListener('drop', event => {
+      if (document.getElementById('researchStudioDialog')?.open) return;
       if (!hasExternalFiles(event)) return;
       event.preventDefault();
       const files = Array.from(event.dataTransfer?.files || []);
