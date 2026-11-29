@@ -8,7 +8,7 @@
  --pdf-chrome:color-mix(in srgb,var(--paper) 66%,var(--surface));
  --pdf-canvas:color-mix(in srgb,var(--paper) 74%,var(--reader-bg));
  --pdf-active:color-mix(in srgb,var(--accent) 9%,var(--surface));
- --pdf-control-radius:4px;
+ --pdf-control-radius:6px;
 }
 #reader.reader-enhanced .reader-chrome {
  background:var(--pdf-chrome);
@@ -144,12 +144,61 @@
 }
 
 #reader.reader-enhanced #pdfReaderMoreToggle {min-width:32px;padding:0 6px;font-size:20px}
-#reader.reader-enhanced #pdfReaderMore #markReadingDone {display:block;width:100%;height:auto;margin:0;padding:9px 10px;border:0;text-align:left;font:inherit}
+#reader.reader-enhanced #pdfReaderMore button {display:block;width:100%;height:auto;margin:0;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:var(--ink);text-align:left;font:500 var(--type-control)/1.4 var(--font-ui)}
+#reader.reader-enhanced #pdfReaderMore button:hover {background:var(--surface-hover);color:var(--accent)}
+#reader.reader-enhanced .pdf-scan-hint-pill {
+ padding:3px 9px !important;border:1px solid color-mix(in srgb,var(--accent) 36%,var(--line)) !important;
+ border-radius:999px !important;background:color-mix(in srgb,var(--accent) 8%,var(--surface)) !important;
+ color:var(--accent) !important;font-size:12px !important;font-weight:600 !important;
+}
+#reader.reader-enhanced .pdf-scan-hint-pill.is-active {
+ background:var(--accent) !important;color:#fff !important;
+}
+#reader.reader-enhanced .pdf-selection-floatbar {
+ position:fixed;z-index:32;display:inline-flex;align-items:center;gap:2px;padding:4px;
+ border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);
+ box-shadow:var(--shadow-float);
+}
+#reader.reader-enhanced .pdf-selection-floatbar[hidden] {display:none}
+#reader.reader-enhanced .pdf-selection-floatbar button {
+ min-height:28px;padding:3px 9px;border:0;border-radius:6px;background:transparent;
+ color:var(--ink);font:550 12.5px/1.3 var(--font-ui);cursor:pointer;white-space:nowrap;
+}
+#reader.reader-enhanced .pdf-selection-floatbar button:hover {
+ background:color-mix(in srgb,var(--accent) 10%,var(--surface-hover));color:var(--accent);
+}
+.pdf-excerpt-target-popover {
+ display:grid;gap:7px;padding:10px;width:min(340px,calc(100vw - 20px));border-radius:12px;
+}
+.pdf-excerpt-target-search {
+ width:100%;min-height:32px;padding:5px 9px;border:1px solid var(--field-border);border-radius:8px;font-size:12.5px;
+}
+.pdf-excerpt-target-list {
+ display:grid;gap:3px;max-height:200px;overflow-y:auto;padding-right:2px;
+}
+.pdf-excerpt-target-option {
+ display:flex;align-items:center;gap:7px;width:100%;padding:6px 8px;border:1px solid transparent;
+ border-radius:8px;background:transparent;text-align:start;cursor:pointer;
+}
+.pdf-excerpt-target-option strong {
+ flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:550;
+}
+.pdf-excerpt-target-option.is-selected {
+ border-color:color-mix(in srgb,var(--accent) 42%,var(--line));
+ background:color-mix(in srgb,var(--accent) 10%,var(--surface));
+}
+.pdf-excerpt-target-empty {margin:0;padding:10px 6px;color:var(--muted);font-size:12px;text-align:center}
+.pdf-excerpt-target-native {
+ position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0;
+}
+.pdf-excerpt-target-actions {display:flex;justify-content:flex-end;gap:6px;padding-top:4px;border-top:1px solid var(--line)}
+.pdf-excerpt-target-actions button {min-height:30px;padding:4px 12px;border-radius:8px;font-size:12.5px}
+.pdf-excerpt-target-actions button.primary {background:var(--accent);color:#fff}
 
 /* Reflow keeps the translated text and document structure on a plain sheet. */
 #reader.reader-enhanced .pdf-reflow-view:not([hidden]) {background:var(--pdf-canvas)}
 #reader.reader-enhanced .pdf-reflow-statusbar {background:var(--pdf-chrome)}
-#reader.reader-enhanced .pdf-reflow-document {border-radius:2px}
+#reader.reader-enhanced .pdf-reflow-document {border-radius:6px}
 #reader.reader-enhanced .pdf-reflow-source.pdf-reflow-heading {font-weight:650;letter-spacing:normal}
 #reader.reader-enhanced .pdf-reflow-view[data-bilingual-view=both] .pdf-reflow-translation {border-inline-start-width:1px}
 @media(max-width:700px) {

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取当前工作台的计划、保存网页和附件阅读进度。
- * [OUTPUT]: 渲染总览问候语、紧凑克制的精读进度环卡片与近期计划列表。
+ * [INPUT]: 读取当前工作台的计划、保存网页、附件阅读进度与空工作台引导状态。
+ * [OUTPUT]: 渲染总览问候语、0记录四步科研闭环引导、继续阅读进度环卡片、近期计划列表及账户弹窗成就卡牌入口。
  * [POS]: 总览首屏核心交互层，复用阅读器与计划详情入口，阅读进度精确到单个附件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -71,8 +71,35 @@ function renderProgressRing(pct) {
     + '</svg><b>' + pct + '%</b></span>';
 }
 
-function homeReadingMarkup(items) {
+function onboardingDismissedKey(profileId) {
+  return 'donote-onboarding-dismissed/' + profileId;
+}
+
+function isOnboardingVisible(profile) {
+  if (!profile) return false;
+  const realCount = (profile.records || []).filter(r => !r.flashcardKind).length;
+  if (realCount > 0) return false;
+  try { return localStorage.getItem(onboardingDismissedKey(profile.id)) !== '1'; }
+  catch { return true; }
+}
+
+function homeReadingMarkup(items, profile) {
   if (!items.length) {
+    if (isOnboardingVisible(profile)) {
+      return '<div class="bento-onboarding-card" role="region" aria-label="快速上手四步闭环">'
+        + '<div class="bento-onboarding-head"><strong>四步走通「文献精读 → 出处回跳」核心工作流</strong>'
+        + '<button type="button" class="home-link" data-home-dismiss-onboarding aria-label="关闭快速上手引导">收起引导</button></div>'
+        + '<ol class="bento-onboarding-steps">'
+        + '<li><span>1</span><div><b>拖入 PDF / 视频</b><small>任意界面直接拖入文件，自动清洗标题并归档到文件夹</small></div></li>'
+        + '<li><span>2</span><div><b>划选对照精译</b><small>阅读时选中段落或公式，右侧自动对齐专业术语与译文</small></div></li>'
+        + '<li><span>3</span><div><b>摘录归入课题</b><small>一键将关键结论或图表追加到设计问题 / 调研记录</small></div></li>'
+        + '<li><span>4</span><div><b>点击角标回跳</b><small>从笔记引用链接直达原 PDF 页码与高亮位置，出处永不丢失</small></div></li>'
+        + '</ol>'
+        + '<div class="bento-empty-actions">'
+        + '<button type="button" class="home-link bento-cta-pill" data-home-import-first>导入第一份文献 / 视频</button>'
+        + '<button type="button" class="home-link bento-cta-ghost" data-home-capture-web>收藏公开网页</button>'
+        + '</div></div>';
+    }
     return '<div class="bento-empty-hero">'
       + '<div class="bento-empty-copy"><p class="home-empty">暂无未读完的资料，导入论文 PDF、讲义 PPT 或公开网页即可自动记录精读位置。</p>'
       + '<div class="bento-empty-actions">'
@@ -140,7 +167,7 @@ function renderWorkspaceHome() {
   const readings = recentHomeReadings(profile, 4);
   $('homeResume').innerHTML = '<div class="home-section-head"><h2>' + svg('book') + '继续阅读</h2>'
     + (readings.length ? '<button type="button" class="home-link" data-home-library>全部资料 <span aria-hidden="true">→</span></button>' : '')
-    + '</div>' + homeReadingMarkup(readings);
+    + '</div>' + homeReadingMarkup(readings, profile);
   const upcoming = $('homePlans');
   upcoming.hidden = !activeCategory('plan');
   if (upcoming.hidden) return;
@@ -155,6 +182,16 @@ function renderWorkspaceHome() {
 $('workspaceHome').addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button || !ready) return;
+  if (button.hasAttribute('data-home-dismiss-onboarding')) {
+    const p = activeProfile();
+    if (p) { try { localStorage.setItem(onboardingDismissedKey(p.id), '1'); } catch {} }
+    renderWorkspaceHome();
+    return;
+  }
+  if (button.hasAttribute('data-home-import-first')) {
+    $('resourceFileInput')?.click();
+    return;
+  }
   if (button.hasAttribute('data-home-library')) { switchView('resource'); return; }
   if (button.hasAttribute('data-home-capture-web')) { $('captureWebPage')?.click(); return; }
   if (button.hasAttribute('data-home-all-plans')) { switchView('plan'); return; }
@@ -166,4 +203,27 @@ $('workspaceHome').addEventListener('click', event => {
   const file = record.attachments?.find(item => item.id === button.dataset.homeFile);
   if (file) void openAttachment(file);
 });
+
+// 在账户弹窗顶部挂载「我的成就卡牌」快捷入口，使左下角头像可直接抵达成就殿宇
+{
+  const usersHead = $('usersDialog')?.querySelector('.modalhead');
+  if (usersHead && !$('usersOpenAchievements')) {
+    const achBtn = document.createElement('button');
+    achBtn.type = 'button';
+    achBtn.id = 'usersOpenAchievements';
+    achBtn.className = 'secondary users-ach-entry';
+    achBtn.textContent = '成就卡牌';
+    achBtn.onclick = () => {
+      $('usersDialog')?.close();
+      window.DoNoteAchievements?.openHall?.();
+    };
+    const closeBtn = usersHead.querySelector('[data-close]');
+    if (closeBtn?.parentElement) closeBtn.before(achBtn);
+    else usersHead.append(achBtn);
+    const syncAchBtn = () => { achBtn.hidden = !window.DoNoteAchievements?.isEnabled?.(); };
+    $('usersBtn')?.addEventListener('click', syncAchBtn);
+    window.addEventListener('donote-achievements-visibility', syncAchBtn);
+    setTimeout(syncAchBtn, 60);
+  }
+}
 if (ready) renderWorkspaceHome();

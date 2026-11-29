@@ -12,9 +12,9 @@
 .video-subtitles-head p,.video-subtitles-note{margin:5px 0;color:var(--muted,#68777a);font-size:13px}
 .video-subtitles-head>.video-subtitles-actions{margin-left:auto;justify-content:flex-end}
 .video-subtitles-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.video-subtitles-actions button,.video-subtitles-actions select,.video-subtitle-time,.video-subtitles-task button,.video-subtitles-playhead button{min-height:32px;padding:6px 10px;border:1px solid var(--line,#cbd8d8);border-radius:7px;background:var(--surface);color:inherit;cursor:pointer;white-space:nowrap}
+.video-subtitles-actions button,.video-subtitles-actions select,.video-subtitle-time,.video-subtitles-task button,.video-subtitles-playhead button{min-height:32px;padding:6px 10px;border:1px solid var(--line,#cbd8d8);border-radius:8px;background:var(--surface);color:inherit;cursor:pointer;white-space:nowrap}
 .video-subtitles :is(button:not(.primary),summary):is(:hover,:focus-visible){background:var(--surface-hover,#f2f4f3)}
-.video-translation-chooser{margin:0 0 12px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-soft,#f7f8fa)}
+.video-translation-chooser{margin:0 0 12px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft,#f7f8fa)}
 .video-translation-chooser>.video-subtitles-actions{margin:0 0 8px}
 .video-subtitles-task,.video-subtitles-playhead{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft)}
 .video-subtitles-task{margin-block-end:10px}
@@ -33,7 +33,7 @@
 .video-subtitle-time{align-self:start;font-variant-numeric:tabular-nums}
 .video-subtitle-time[aria-current="time"]{border-color:var(--accent);font-weight:600}
 .video-subtitle-detail{min-width:0}
-.video-subtitle-detail summary{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:5px;cursor:pointer;list-style:none}
+.video-subtitle-detail summary{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 8px;border-radius:6px;cursor:pointer;list-style:none}
 .video-subtitle-detail summary::-webkit-details-marker{display:none}
 .video-subtitle-detail summary::before{content:'›';flex:none;color:var(--text-soft)}
 .video-subtitle-detail[open] summary::before{transform:rotate(90deg)}
@@ -43,7 +43,7 @@
 .video-subtitle-preview span:empty{display:none}
 .video-subtitle-preview span:only-child,.video-subtitle-preview span:first-child:has(+ span:empty){grid-column:1/-1}
 .video-subtitle-texts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.video-subtitle-texts textarea{width:100%;min-width:0;resize:vertical;padding:8px;border:1px solid var(--field-border,#d4dddd);border-radius:5px;background:var(--surface,#fff);color:var(--ink);font:inherit;box-sizing:border-box}
+.video-subtitle-texts textarea{width:100%;min-width:0;resize:vertical;padding:8px;border:1px solid var(--field-border,#d4dddd);border-radius:6px;background:var(--surface,#fff);color:var(--ink);font:inherit;box-sizing:border-box}
 @media(max-width:700px){
  .video-subtitles{width:calc(100% - 16px);padding:12px;border-radius:8px}
  .video-subtitles-head{align-items:stretch}

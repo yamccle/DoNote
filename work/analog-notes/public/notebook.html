@@ -284,9 +284,10 @@
         <div class="pdf-translate-mini-actions">
          <button type="button" class="pdf-mini-btn" id="pdfUseSelection" hidden>重读选区</button>
          <button type="button" class="pdf-mini-btn" id="pdfClearTranslation" hidden>清空</button>
+         <button type="button" class="pdf-mini-btn" id="pdfToggleSourceFold" aria-expanded="true">收起</button>
         </div>
        </div>
-       <textarea id="pdfTranslateSource" class="pdf-plain-text" rows="3" aria-labelledby="pdfTranslateSourceLabel" placeholder="在 PDF 中选中文字或框选识字，原文会自动带入，也可直接粘贴编辑…"></textarea>
+       <textarea id="pdfTranslateSource" class="pdf-plain-text" rows="2" aria-labelledby="pdfTranslateSourceLabel" placeholder="在 PDF 中选中文字或框选识字，原文会自动带入，也可直接粘贴编辑…"></textarea>
       </div>
       <div id="pdfGlossarySlot" class="pdf-glossary-slot"></div>
       <div class="pdf-translate-block pdf-translate-result-block">
@@ -297,20 +298,22 @@
          <button type="button" class="pdf-mini-btn" id="copyPdfTranslation" hidden>复制译文</button>
         </div>
        </div>
-       <textarea id="pdfTranslateResult" class="pdf-plain-text" rows="3" aria-labelledby="pdfTranslateResultLabel" placeholder="选中文字后自动生成译文，或点击下方翻译按钮；译文可直接校对修改…"></textarea>
+       <textarea id="pdfTranslateResult" class="pdf-plain-text" rows="4" aria-labelledby="pdfTranslateResultLabel" placeholder="选中文字后自动生成译文，或点击下方翻译按钮；译文可直接校对修改…"></textarea>
       </div>
      </div>
-     <div class="pdf-translate-primary-actions">
-      <button type="button" class="primary" id="pdfLocalTranslate">本地翻译</button>
-      <button type="button" class="secondary" id="pdfOnlineTranslate">在线翻译</button>
-     </div>
-     <div class="pdf-translate-save-bar" role="group" aria-label="沉淀到工作台">
-      <span class="pdf-save-bar-label">沉淀</span>
-      <button type="button" class="pdf-ghost-btn" id="savePdfTranslation">存为批注</button>
-      <button type="button" class="pdf-ghost-btn" id="savePdfSelectionNote">存为研究笔记</button>
-      <button type="button" class="pdf-ghost-btn" id="appendPdfSelectionRecord">追加到记录</button>
-     </div>
      <p id="pdfTranslationStatus" class="pdf-panel-help pdf-status-line" role="status"></p>
+     <div class="pdf-translate-sticky-foot">
+      <div class="pdf-translate-primary-actions">
+       <button type="button" class="primary" id="pdfLocalTranslate">本地翻译</button>
+       <button type="button" class="secondary" id="pdfOnlineTranslate">在线翻译</button>
+      </div>
+      <div class="pdf-translate-save-bar" role="group" aria-label="沉淀到工作台">
+       <span class="pdf-save-bar-label">沉淀</span>
+       <button type="button" class="pdf-ghost-btn" id="savePdfTranslation">存为批注</button>
+       <button type="button" class="pdf-ghost-btn" id="savePdfSelectionNote">存为研究笔记</button>
+       <button type="button" class="pdf-ghost-btn" id="appendPdfSelectionRecord">追加到记录</button>
+      </div>
+     </div>
      <p class="pdf-panel-help pdf-privacy-note">「选中即翻」与本地翻译均在本机处理；点击「在线翻译」才会发送所选段落。</p>
     </div>
    </section>

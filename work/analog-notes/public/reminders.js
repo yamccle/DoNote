@@ -19,6 +19,7 @@ function renderReminders(){
  $('reminderList').innerHTML=items.length?[...items].sort((a,b)=>Number(a.done)-Number(b.done)).map(item=>
   '<li><label><input type="checkbox" data-reminder-done="'+esc(item.id)+'" '+(item.done?'checked':'')+'><span>'+esc(item.text)+'</span></label><button type="button" class="icon-button" data-reminder-remove="'+esc(item.id)+'" aria-label="删除提醒 '+esc(item.text)+'">×</button></li>'
  ).join(''):'<li class="section-note">还没有临时事项。</li>';
+ window.syncWorkspaceAsideSummary?.();
 }
 
 async function updateReminders(change){

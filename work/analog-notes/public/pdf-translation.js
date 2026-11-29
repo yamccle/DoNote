@@ -103,15 +103,30 @@ function installPdfTranslationPanel(session, panel, showPanel) {
  const engineBadge = panel.querySelector('#pdfTranslateEngine');
  const copyBtn = panel.querySelector('#copyPdfTranslation');
  const clearBtn = panel.querySelector('#pdfClearTranslation');
+ const foldSourceBtn = panel.querySelector('#pdfToggleSourceFold');
+ const sourceBlock = panel.querySelector('.pdf-translate-source-block');
  const {signal: sessionSignal} = session.controller;
  const refreshGlossary=bindCircuitGlossary(session,panel,input,result);
- let pending;
- function fitBox(box){
+ let pending, sourceCollapsed = false;
+ function fitBox(box, minH = 62, maxH = 220){
   box.style.height='auto';
-  box.style.height=Math.min(220,Math.max(66,box.scrollHeight))+'px';
+  box.style.height=Math.min(maxH,Math.max(minH,box.scrollHeight))+'px';
  }
+ function syncSourceFold(){
+  if(!sourceBlock)return;
+  sourceBlock.classList.toggle('is-collapsed',sourceCollapsed);
+  if(foldSourceBtn){
+   foldSourceBtn.textContent=sourceCollapsed?'展开':'收起';
+   foldSourceBtn.setAttribute('aria-expanded',String(!sourceCollapsed));
+  }
+  fitBox(input,sourceCollapsed?34:54,sourceCollapsed?42:160);
+ }
+ if(foldSourceBtn){
+  foldSourceBtn.onclick=()=>{sourceCollapsed=!sourceCollapsed;syncSourceFold()};
+ }
+ input.addEventListener('focus',()=>{if(sourceCollapsed){sourceCollapsed=false;syncSourceFold()}},{signal:sessionSignal});
  function syncChrome(engineLabel){
-  fitBox(input);fitBox(result);
+  syncSourceFold();fitBox(result,88,260);
   const pageNum=session.translationSelection?.page;
   if(anchorBadge){anchorBadge.hidden=!pageNum;if(pageNum)anchorBadge.textContent='P.'+pageNum;}
   if(engineBadge&&engineLabel!==undefined){
@@ -445,11 +460,11 @@ function installPdfTranslationPanel(session, panel, showPanel) {
   if (!picked) return;
   try { await savePdfExcerpt(session, picked); } catch (error) { toast(error.message); }
  };
- panel.querySelector('#appendPdfSelectionRecord').onclick = async () => {
+ panel.querySelector('#appendPdfSelectionRecord').onclick = async event => {
   const picked = currentExcerptPicked();
   if (!picked) return;
   try {
-   const id = await askPdfExcerptTarget();
+   const id = await askPdfExcerptTarget(event.currentTarget);
    if (id) await appendPdfExcerpt(session, picked, id);
   } catch (error) { toast(error.message); }
  };

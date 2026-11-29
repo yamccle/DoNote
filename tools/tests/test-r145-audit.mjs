@@ -188,9 +188,58 @@ try {
   assert.ok(searchBench.elapsedMs < 50, `Live DOM 10k search render exceeded 50ms: ${searchBench.elapsedMs.toFixed(2)}ms`);
   assert.match(searchBench.countText, /400/, 'Expected 400 matching records in resultCount');
 
+  // 5. UI Refinement Audit: compact Ctrl+K pill, <1480px full-width responsive aside drawer, density switch & searchable excerpt popover
+  const uiPolish = await page.evaluate(async () => {
+    switchView('all');
+    const cmdkRect = $('introCommandTrigger')?.getBoundingClientRect();
+    const shell = document.querySelector('.workspace');
+    const asideModeAt1280 = shell?.dataset.asideMode;
+    const hasDefaultQuickCard = Boolean(document.querySelector('#dashboardSide [data-widget="default-quick"]'));
+
+    const cardSeed = await put({
+      id: crypto.randomUUID(), type: 'issue', title: '时钟馈通尖峰抑制课题',
+      body: '评估自举开关衬底偏置', date: today(), status: '待排查', tags: ['SAR ADC'], attachments: []
+    });
+    render();
+    const cardEl = document.querySelector(`#records .card[data-id="${cardSeed.id}"]`);
+    const padComfort = parseFloat(getComputedStyle(cardEl).paddingTop);
+    window.DoNoteAppearance.applyDensity('compact', true);
+    const padCompact = parseFloat(getComputedStyle(cardEl).paddingTop);
+    window.DoNoteAppearance.applyDensity('comfortable', true);
+
+    const anchorFake = { left: 260, top: 220, bottom: 244, width: 80, height: 24 };
+    const askPromise = askPdfExcerptTarget(anchorFake);
+    const popover = document.querySelector('.pdf-excerpt-target-popover');
+    const popLeft = parseFloat(popover.style.left);
+    const searchInput = popover.querySelector('.pdf-excerpt-target-search');
+    searchInput.value = '时钟馈通尖峰';
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    const filteredCount = popover.querySelectorAll('.pdf-excerpt-target-option').length;
+    popover.querySelector('.pdf-excerpt-target-actions button.primary').click();
+    const chosenId = await askPromise;
+
+    return {
+      cmdkWidth: Math.round(cmdkRect?.width || 0),
+      asideModeAt1280,
+      hasDefaultQuickCard,
+      padComfort,
+      padCompact,
+      popLeft,
+      filteredCount,
+      matchedSeed: chosenId === cardSeed.id
+    };
+  });
+  assert.ok(uiPolish.cmdkWidth > 60 && uiPolish.cmdkWidth <= 240, `Expected compact Ctrl+K pill (<=240px), got ${uiPolish.cmdkWidth}px`);
+  assert.equal(uiPolish.asideModeAt1280, 'drawer-closed', 'Expected <1480px viewport to default aside to closed drawer for full-width list');
+  assert.equal(uiPolish.hasDefaultQuickCard, false, 'Redundant default quick-start card must be removed');
+  assert.ok(uiPolish.padCompact < uiPolish.padComfort, `Compact density should tighten card padding (${uiPolish.padCompact} < ${uiPolish.padComfort})`);
+  assert.ok(uiPolish.popLeft >= 200, `Excerpt popover should anchor near trigger instead of hardcoded 16px, got ${uiPolish.popLeft}`);
+  assert.equal(uiPolish.filteredCount, 1, 'Excerpt target search should filter down to matching issue');
+  assert.equal(uiPolish.matchedSeed, true, 'Excerpt target popover should resolve selected issue ID');
+
   console.log(
     `PASS test-r145-audit: CSP blocked inline/attr XSS, 2-tab concurrent annotations merged, ` +
-    `sync unload draft recovered, 10k DOM search rendered in ${searchBench.elapsedMs.toFixed(2)}ms`
+    `sync unload draft recovered, 10k DOM search rendered in ${searchBench.elapsedMs.toFixed(2)}ms, UI polish & density verified`
   );
 } finally {
   await browser.close();

@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]: PDF 阅读会话和阅读器控件。
- * [OUTPUT]: 安装菜单、侧栏键盘导航、批注与反向引用入口，暴露 session.showPdfPanel。
+ * [OUTPUT]: 安装精简工具栏、选中即现轻量浮动操作条、扫描页按需识字胶囊、右侧栏一键收起及批注/反向引用入口。
  * [POS]: 连接 PDF 阅读器的控件与当前会话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -81,7 +81,7 @@ function installPdfSelectionMenu(session,scroller,actions){
   ['删除线',()=>actions.mark('strike'),'strike'],
   ['添加批注',()=>actions.mark('comment')],
   ['保存为研究笔记',picked=>savePdfExcerpt(session,picked)],
-  ['追加到已有记录',async picked=>{const id=await askPdfExcerptTarget();if(id)await appendPdfExcerpt(session,picked,id)}],
+  ['追加到已有记录',async picked=>{const id=await askPdfExcerptTarget(menu);if(id)await appendPdfExcerpt(session,picked,id)}],
   ['复制',async picked=>{await navigator.clipboard.writeText(picked.quote);toast('已复制所选文字')}],
   ['询问 AI',picked=>actions.ask(picked)]
  ];
@@ -251,12 +251,21 @@ async function enhancePdfReader(session, bar, scroller) {
  navigationTools.className = 'pdf-toolbar-group pdf-navigation-tools';
  navigationTools.setAttribute('role', 'group');
  navigationTools.setAttribute('aria-label', '阅读导航');
- navigationTools.append(outlineToggle, focusButton);
+ navigationTools.append(outlineToggle);
+ const ocrButton = tools.querySelector('#pdfOcrMode');
+ const scanBanner = document.createElement('button');
+ scanBanner.type = 'button';
+ scanBanner.id = 'pdfScanHintBtn';
+ scanBanner.className = 'pdf-scan-hint-pill';
+ scanBanner.hidden = true;
+ scanBanner.textContent = '扫描页 · 框选识字';
+ scanBanner.title = '当前页未检测到内嵌文字层，点击开启离线框选识字';
+ scanBanner.onclick = () => ocrButton.click();
  const annotationTools = document.createElement('div');
  annotationTools.className = 'pdf-toolbar-group pdf-annotation-tools';
  annotationTools.setAttribute('role', 'group');
  annotationTools.setAttribute('aria-label', '标注和识字');
- annotationTools.append(tools.querySelector('#pdfMarkToolsToggle'), tools.querySelector('#pdfMarkTools'), tools.querySelector('#pdfOcrMode'));
+ annotationTools.append(tools.querySelector('#pdfMarkToolsToggle'), tools.querySelector('#pdfMarkTools'), scanBanner);
  const assistantTools = document.createElement('div');
  assistantTools.className = 'pdf-toolbar-group pdf-assistant-tools';
  assistantTools.setAttribute('role', 'group');
@@ -288,6 +297,23 @@ async function enhancePdfReader(session, bar, scroller) {
  installPdfFind(session, outline);
  installReaderAi(session);
  installPdfReflow(session, bar, tools, layout);
+ const moreMenu = toolbar.querySelector('#pdfReaderMore');
+ if (moreMenu) {
+  focusButton.textContent = '专注阅读模式 (F)';
+  ocrButton.textContent = '扫描页框选识字';
+  moreMenu.prepend(focusButton, ocrButton);
+ } else {
+  navigationTools.append(focusButton);
+  annotationTools.append(ocrButton);
+ }
+ const collapseSideBtn = document.createElement('button');
+ collapseSideBtn.type = 'button';
+ collapseSideBtn.id = 'collapsePdfSide';
+ collapseSideBtn.className = 'pdf-collapse-side-btn';
+ collapseSideBtn.title = '收起右侧辅助栏';
+ collapseSideBtn.setAttribute('aria-label', '收起右侧辅助栏');
+ collapseSideBtn.textContent = '⇥';
+ side.querySelector('.reader-panel-tabs')?.append(collapseSideBtn);
 
  const syncSidebarWidth = installPdfSidebarResize(session, layout, scroller);
  const tabs = [...side.querySelectorAll('[data-pdf-panel-tab]')];
@@ -391,7 +417,90 @@ async function enhancePdfReader(session, bar, scroller) {
   syncSidebarWidth().catch(() => {});
  }, {signal});
 
- installPdfAnnotationTools(session, tools);
+ collapseSideBtn.onclick = () => {
+  layout.classList.add('hide-notes');
+  translation.cancelQueued();
+  updatePanelControls();
+  syncSidebarWidth().catch(() => {});
+ };
+
+ const syncScanHint = () => {
+  if (ocrButton.getAttribute('aria-pressed') === 'true') {
+   scanBanner.hidden = false;
+   scanBanner.textContent = '正在框选识字 · 点击退出';
+   scanBanner.classList.add('is-active');
+   return;
+  }
+  scanBanner.classList.remove('is-active');
+  scanBanner.textContent = '扫描页 · 框选识字';
+  const layer = session.pageBox?.querySelector('.pdf-text-layer');
+  scanBanner.hidden = !layer || layer.textContent.trim().length > 0;
+ };
+ document.addEventListener('pdf-page-change', event => {
+  if (event.detail?.session === session) setTimeout(syncScanHint, 180);
+ }, {signal});
+ new MutationObserver(syncScanHint).observe(ocrButton, {attributes: true, attributeFilter: ['aria-pressed']});
+ setTimeout(syncScanHint, 320);
+
+ // 选中文字即现轻量浮动操作条（不遮挡选区，<=10px 贴边，Esc/滚动即收起）
+ const floatBar = document.createElement('div');
+ floatBar.id = 'pdfSelectionFloatBar';
+ floatBar.className = 'pdf-selection-floatbar';
+ floatBar.hidden = true;
+ floatBar.setAttribute('role', 'toolbar');
+ floatBar.setAttribute('aria-label', '所选文字快捷操作');
+ $('reader').append(floatBar);
+ signal.addEventListener('abort', () => floatBar.remove(), {once: true});
+ const hideFloatBar = () => { floatBar.hidden = true; };
+ const floatActions = [
+  ['高亮', async () => tools.querySelector('[data-pdf-mark="highlight"]').click()],
+  ['翻译', async picked => { await showPanel('translation', false, picked); translation.openSelection(picked); }],
+  ['存笔记', async picked => savePdfExcerpt(session, picked)],
+  ['追加', async picked => { const id = await askPdfExcerptTarget(floatBar); if (id) await appendPdfExcerpt(session, picked, id); }],
+  ['问 AI', async picked => {
+   await showPanel('ai');
+   if (signal.aborted) return;
+   session.picked = picked;
+   $('readerAiContext').value = 'selection';
+   $('readerAiQuestion').focus();
+  }]
+ ];
+ for (const [label, run] of floatActions) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.onpointerdown = e => e.preventDefault();
+  b.onclick = async () => {
+   const picked = session.picked || capturePdfSelection(session);
+   if (!picked) { hideFloatBar(); return; }
+   if (label !== '追加') hideFloatBar();
+   try { await run(picked); } catch (err) { toast(err.message || '无法执行所选操作。'); }
+   hideFloatBar();
+  };
+  floatBar.append(b);
+ }
+ function showFloatBarForSelection(picked) {
+  const sel = getSelection();
+  if (!picked?.quote || session.drawMode !== 'select' || !sel?.rangeCount || sel.isCollapsed) {
+   hideFloatBar();
+   return;
+  }
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  if (!rect.width && !rect.height) { hideFloatBar(); return; }
+  floatBar.hidden = false;
+  const bw = floatBar.offsetWidth || 250, bh = floatBar.offsetHeight || 34, gap = 8, margin = 8;
+  const left = Math.max(margin, Math.min(Math.round(rect.left + (rect.width - bw) / 2), innerWidth - bw - margin));
+  const below = rect.bottom + gap;
+  const top = below + bh <= innerHeight - margin ? below : Math.max(margin, Math.round(rect.top - bh - gap));
+  floatBar.style.left = left + 'px';
+  floatBar.style.top = top + 'px';
+ }
+ scroller.addEventListener('scroll', hideFloatBar, {signal});
+ window.addEventListener('resize', hideFloatBar, {signal});
+ $('reader').addEventListener('pointerdown', event => { if (!floatBar.contains(event.target)) hideFloatBar(); }, {signal});
+ $('reader').addEventListener('keydown', event => { if (event.key === 'Escape' && !floatBar.hidden) hideFloatBar(); }, {signal});
+
+ installPdfAnnotationTools(session, toolbar);
  installPdfSelectionMenu(session, scroller, {
   translate: translation.openSelection,
   ask: async picked => {
@@ -410,6 +519,7 @@ async function enhancePdfReader(session, bar, scroller) {
   session.activatePage?.(Number(page.dataset.pdfPage));
   session.selectingText = true;
   session.picked = null;
+  hideFloatBar();
   translation.cancelQueued();
   syncPdfTextMarkButtons(session);
  }, {signal});
@@ -418,12 +528,15 @@ async function enhancePdfReader(session, bar, scroller) {
   const previous = session.picked;
   const picked = capturePdfSelection(session);
   syncPdfTextMarkButtons(session);
+  if (!picked) hideFloatBar();
   if (!session.selectingText && picked && picked !== previous) session.queueTranslation(picked);
  }, {signal});
  document.addEventListener('pointerup', () => {
   if (!session.selectingText) return;
   session.selectingText = false;
-  session.queueTranslation(capturePdfSelection(session));
+  const picked = capturePdfSelection(session);
+  showFloatBarForSelection(picked);
+  session.queueTranslation(picked);
  }, {signal});
  document.addEventListener('pointercancel', () => {
   session.selectingText = false;

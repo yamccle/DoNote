@@ -1,7 +1,7 @@
 'use strict';
 /**
  * [INPUT]: 读取 pdf-reflow-layout.js 分栏与矢量裁剪工具、本地智能排版服务、BilingualBook 翻译桥与阅读器侧栏容器。
- * [OUTPUT]: 提供 installPdfReflow，在保留左右目录/翻译/AI 侧栏的前提下驱动智能排版、矢量公式图表混排与双语流式翻译。
+ * [OUTPUT]: 提供 installPdfReflow，驱动智能排版、约70字符学术行宽、宋体/黑体切换、矢量公式图表混排与双语流式翻译。
  * [POS]: PDF 智能排版交互与双语流式翻译控制器，与原版 PDF 画布及整页对照视图在同一工作台内无缝切换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,7 @@ function installPdfReflow(session,originalBar,tools,layout){
    <button type="button" class="secondary" id="pdfReflowNext" aria-label="排版下一页">›</button>
   </div>
   <select id="pdfReflowZoom" aria-label="智能排版缩放" hidden></select>
+  <button type="button" id="pdfReflowFontToggle" class="secondary" title="在无衬线黑体与学术衬线宋体间切换" hidden>宋体</button>
   <div id="pdfBilingualControls" class="pdf-bilingual-controls" hidden>
    <select id="pdfBilingualView" aria-label="排版翻译显示方式"><option value="both">双语对照</option><option value="source">仅原文</option><option value="target">仅译文</option></select>
    <select id="pdfBilingualEngine" aria-label="排版翻译服务" hidden><option value="configured">使用设置的服务</option><option value="offline">快速离线（英译中）</option></select>
@@ -84,6 +85,25 @@ function installPdfReflow(session,originalBar,tools,layout){
  },{passive:false,signal:session.controller.signal});
 
  const bilingualControls=bar.querySelector('#pdfBilingualControls'),bilingualView=bar.querySelector('#pdfBilingualView');
+ const fontToggle=bar.querySelector('#pdfReflowFontToggle');
+ const reflowFontKey='donote.reflow.font';
+ let reflowFont='sans';
+ try{if(localStorage.getItem(reflowFontKey)==='serif')reflowFont='serif'}catch{}
+ const syncReflowFont=()=>{
+  view.dataset.reflowFont=reflowFont;
+  if(fontToggle){
+   fontToggle.textContent=reflowFont==='serif'?'宋体':'黑体';
+   fontToggle.setAttribute('aria-pressed',String(reflowFont==='serif'));
+  }
+ };
+ if(fontToggle){
+  fontToggle.onclick=()=>{
+   reflowFont=reflowFont==='serif'?'sans':'serif';
+   try{localStorage.setItem(reflowFontKey,reflowFont)}catch{}
+   syncReflowFont();
+  };
+ }
+ syncReflowFont();
  const bilingualEngine=bar.querySelector('#pdfBilingualEngine');
  const exportBilingual=bar.querySelector('#exportBilingualHtml');
  const pageLayouts=new Map(),mineruPageImages=new Map(),imageUrls=new Set(),translatedText=new Map();
@@ -115,6 +135,7 @@ function installPdfReflow(session,originalBar,tools,layout){
   original.hidden=!run;
   reflowPager.hidden=!run;
   zoom.hidden=!run;
+  if(fontToggle)fontToggle.hidden=!run;
   view.dataset.bilingual=String(!!run?.bilingual);
  }
 

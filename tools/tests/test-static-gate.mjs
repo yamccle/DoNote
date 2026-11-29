@@ -105,6 +105,25 @@ if (missingL3.length) {
   throw new Error(`Static Gate [GEB L3 header] found ${missingL3.length} file(s) missing [INPUT]/[OUTPUT]/[POS]:\n  ` + missingL3.join('\n  '));
 }
 
+// ── Gate 1C: Forbid sub-12px (<12px / <0.75rem) font-size declarations in authored CSS ──
+const sub12Violations = [];
+for (const file of workFiles) {
+  if (path.extname(file).toLowerCase() !== '.css') continue;
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    for (const m of lines[i].matchAll(/font-size\s*:\s*([0-9.]+)(px|rem)/gi)) {
+      const val = parseFloat(m[1]);
+      const unit = m[2].toLowerCase();
+      if ((unit === 'px' && val > 0 && val < 12) || (unit === 'rem' && val > 0 && val < 0.75)) {
+        sub12Violations.push(`${path.relative(repoRoot, file).replace(/\\/g, '/')}:${i + 1} (${m[0]})`);
+      }
+    }
+  }
+}
+if (sub12Violations.length) {
+  throw new Error(`Static Gate [min-font-size >= 12px] found ${sub12Violations.length} violation(s):\n  ` + sub12Violations.join('\n  '));
+}
+
 // ── Gate 2: Parse classic script load graph & detect cross-file top-level lexical collisions ──
 const publicDir = path.join(repoRoot, 'work/analog-notes/public');
 const desktopDir = path.join(repoRoot, 'work/desktop');

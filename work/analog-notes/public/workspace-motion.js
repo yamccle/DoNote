@@ -56,7 +56,7 @@
     return String(val ?? '').replace(/&(amp|#38);/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
   }
 
-  // ── 1. 顶部显眼聚光灯快捷指令栏 + 视图切换胶囊组 ──
+  // ── 1. 顶部紧凑「快捷指令 Ctrl+K」胶囊（避免与列表过滤输入框产生双搜索框竞争） + 视图切换胶囊组 ──
   function ensureViewControls() {
     const intro = $('workspaceIntro');
     const introActions = intro?.querySelector('.workspace-intro-actions');
@@ -68,10 +68,10 @@
       btn.title = '打开快捷指令与全库速查面板 (Ctrl+K)';
       btn.setAttribute('aria-label', '打开快捷指令与全库速查面板 (Ctrl+K)');
       btn.innerHTML = '<span class="cmdk-hero-icon" aria-hidden="true">' + KANBAN_ICONS.spark + '</span>'
-        + '<span class="cmdk-hero-copy"><strong>快捷指令</strong><span>搜索全库、新建记录或跳转栏目…</span></span>'
+        + '<span class="cmdk-hero-copy"><strong>快捷指令</strong></span>'
         + '<span class="cmdk-hero-kbd"><kbd>Ctrl</kbd><kbd>K</kbd></span>';
       btn.onclick = () => openCommandPalette();
-      if (introActions) intro.insertBefore(btn, introActions);
+      if (introActions) introActions.prepend(btn);
       else intro.append(btn);
     }
 

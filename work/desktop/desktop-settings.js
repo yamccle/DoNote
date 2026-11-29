@@ -55,6 +55,14 @@
     palette.value = document.documentElement.dataset.palette || 'default';
     palette.onchange = () => window.DoNoteAppearance.applyPalette(palette.value, true);
   }
+  const density = document.getElementById('desktopDensity');
+  if (density && window.DoNoteAppearance?.applyDensity) {
+    density.value = document.documentElement.dataset.density || 'comfortable';
+    density.onchange = () => window.DoNoteAppearance.applyDensity(density.value, true);
+    window.addEventListener('donote-density-change', () => {
+      density.value = document.documentElement.dataset.density || 'comfortable';
+    });
+  }
 
   const achToggle = document.getElementById('desktopAchievementToggle');
   const syncAchievementToggle = () => {

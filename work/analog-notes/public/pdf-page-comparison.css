@@ -40,7 +40,7 @@
 .pdf-compare-row {height:calc(var(--compare-page-width,152px) / var(--compare-page-ratio,var(--compare-default-ratio,.75)))}
 .pdf-compare-row + .pdf-compare-row {margin-top:14px}
 .pdf-compare-row>div {
- position:relative;min-height:0;border-radius:4px;background:var(--pdf-paper,#fff);color:#24282c;
+ position:relative;min-height:0;border-radius:6px;background:var(--pdf-paper,#fff);color:#24282c;
  overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.07),0 0 0 1px var(--line);
 }
 .pdf-compare-row>div:not(:has(canvas)) {overflow:auto}

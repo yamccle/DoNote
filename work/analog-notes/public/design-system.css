@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 读取主题颜色和系统的动态效果偏好。
- * [OUTPUT]: 提供通用的字体、状态色、焦点和动画。
- * [POS]: 位于主题层之后，为各工作区提供统一样式。
+ * [INPUT]: 读取主题颜色、data-density 界面密度模式和系统的动态效果偏好。
+ * [OUTPUT]: 提供满足 WCAG AA 对比度（>=4.5:1）的语义令牌、>=12px 字号阶梯、6/8/12/16 圆角规范、舒适/紧凑两档密度与浮窗动效。
+ * [POS]: 位于主题层之后的设计系统基座，为全站工作台与阅读器提供统一视觉约束。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
@@ -22,8 +22,8 @@
   --surface-soft: #f0f2f6;
   --surface-hover: #e6eaf0;
   --ink: #111827;
-  --text-soft: #374151;
-  --muted: #6b7280;
+  --text-soft: #2d3748;
+  --muted: #586170;
   --line: #e4e7ec;
   --field-border: #cfd5df;
   --strong: #365cc6;
@@ -70,8 +70,8 @@ html {scrollbar-gutter: stable}
   --surface-soft: #1d2430;
   --surface-hover: #252e3d;
   --ink: #edf2f7;
-  --text-soft: #cbd5e1;
-  --muted: #8b98ab;
+  --text-soft: #d2dce8;
+  --muted: #98a6ba;
   --line: #252f3f;
   --field-border: #334155;
   --strong: #6d92f4;
@@ -302,7 +302,7 @@ main {padding: var(--space-6)}
 .bridge-step {
   display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  color: var(--accent); font-size: 11px; font-weight: 600;
+  color: var(--accent); font-size: 12px; font-weight: 600;
 }
 .bridge-scopes {display: grid; grid-template-columns: repeat(auto-fit, minmax(212px, 1fr)); gap: 4px 12px}
 .bridge-scopes label {
@@ -563,6 +563,43 @@ html.theme-fade :is(.topbar, .box, .card, .library-gallery .card, .dashboard-car
 main.is-switching :is(#records,.library-controls,.filterrow,.searchrow){content-visibility:auto}
 
 /* Show saved subtitle availability on video covers. */
-.video-subtitle-badge{position:absolute;right:10px;bottom:10px;z-index:1;display:inline-flex;align-items:center;max-width:calc(100% - 20px);border-radius:5px;padding:3px 7px;background:rgba(25,33,39,.78);color:#fff;font-size:10px;line-height:1.4;white-space:nowrap;pointer-events:none}
+.video-subtitle-badge{position:absolute;right:10px;bottom:10px;z-index:1;display:inline-flex;align-items:center;max-width:calc(100% - 20px);border-radius:6px;padding:3px 7px;background:rgba(25,33,39,.82);color:#fff;font-size:12px;line-height:1.4;white-space:nowrap;pointer-events:none}
 
-.video-subtitle-list-badge{display:inline-flex;align-items:center;margin-left:6px;border-radius:5px;padding:2px 6px;background:var(--surface-muted,#eef1f1);color:var(--text-soft,#526060);font-size:10px;line-height:1.4;white-space:nowrap}
+.video-subtitle-list-badge{display:inline-flex;align-items:center;margin-left:6px;border-radius:6px;padding:2px 6px;background:var(--surface-muted,#eef1f1);color:var(--text-soft,#526060);font-size:12px;line-height:1.4;white-space:nowrap}
+
+/* 15 · UI information density switch (comfortable vs compact) */
+:root[data-density="compact"] {
+  --space-2: 6px;
+  --space-3: 9px;
+  --space-4: 12px;
+}
+:root[data-density="compact"] main[data-view] #records:not(.library-gallery, .achievement-display, .kanban-host) > .card,
+:root[data-density="compact"] #records .card {
+  padding: 9px 12px !important;
+  margin-bottom: 6px !important;
+}
+:root[data-density="compact"] #records.library-gallery:not(.library-grid-mode) {
+  gap: 5px !important;
+}
+:root[data-density="compact"] #records.library-gallery:not(.library-grid-mode) .card {
+  grid-template-columns: 64px minmax(0, 1fr) !important;
+  gap: 10px !important;
+  padding: 7px 11px !important;
+}
+:root[data-density="compact"] #records.library-gallery:not(.library-grid-mode) .library-cover {
+  width: 64px !important;
+  height: 48px !important;
+}
+:root[data-density="compact"] :is(#homeResume, #homePlans) {
+  padding: 10px 12px !important;
+}
+:root[data-density="compact"] .bento-study-card {
+  padding: 8px 10px !important;
+}
+:root[data-density="compact"] #pdfSide .pdf-note {
+  gap: 4px !important;
+  padding: 6px 9px !important;
+}
+:root[data-density="compact"] .searchrow :is(.searchbox, .secondary, .sort) {
+  min-height: 32px !important;
+}

@@ -554,7 +554,7 @@ function showDetail(id) {
     (n.author ? '<p class="detail-ref">作者 / 主讲人：' + esc(n.author) + '</p>' : '') +
     (n.reference ? '<p class="detail-ref">' + esc(n.reference) + '</p>' : '') +
     (n.url && /^https?:\/\//i.test(n.url)
-      ? '<a style="display:inline-block;margin-top:15px;font-size:11px" href="' +
+      ? '<a style="display:inline-block;margin-top:15px;font-size:12px" href="' +
         esc(n.url) +
         '" target="_blank" rel="noopener noreferrer">打开文献链接 ↗</a>'
       : '') +

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 读取工作台记录、计划日期与用户自定义的总览组件布局。
- * [OUTPUT]: 渲染行动导向的栏目统计条（进行中计划/未解决问题/近7天新增文献）、动态足迹图与组件编排弹窗。
- * [POS]: 总览仪表盘数据与快捷导航层，摒弃冗余历史总数，聚焦当下待办与近期增量。
+ * [INPUT]: 读取工作台记录、计划日期、待办提醒与用户自定义的总览组件布局。
+ * [OUTPUT]: 渲染可收起的行动导向栏目指标条、近7天/8周活跃足迹图、`<1480px` 自适应右侧抽屉（可固定）与倒计时编排弹窗。
+ * [POS]: 总览仪表盘与右栏响应式抽屉控制器，默认移除重复新建卡片并将主视野让渡给继续阅读与记录列表。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -17,6 +17,7 @@ const DASHBOARD_WIDGETS={
 const DASHBOARD_ZONES={top:'总览上方',side:'右侧栏'};
 const DASHBOARD_MAX=26;
 const DASHBOARD_INTERACTIVE={reminders:'remindersWidget',quick:'quickStartWidget'};
+const DASHBOARD_DEFAULT_SIDE=['reminders'];
 let dashboardDraft=null,dashboardDragId=null,dashboardSaving=false;
 let dashboardLayoutKey='';
 
@@ -27,12 +28,12 @@ function dashboardWidgetsFor(profile){
  const widgets=profile.dashboardWidgets??dashboardDefaults();
  if(profile.dashboardWidgetLayoutVersion===1)return widgets;
  const used=new Set(widgets.map(widget=>widget.id));
- const added=Object.keys(DASHBOARD_INTERACTIVE).filter(kind=>!widgets.some(widget=>widget.kind===kind)).map(kind=>{
+ const added=DASHBOARD_DEFAULT_SIDE.filter(kind=>!widgets.some(widget=>widget.kind===kind)).map(kind=>{
   let id='default-'+kind;
   while(used.has(id))id+='-1';
   used.add(id);return {id,kind,zone:'side'};
  });
- return [...widgets,...added];
+ return [...widgets.filter(w=>w.id!=='default-quick'),...added];
 }
 function isCountdown(kind){return ['tapeout','test','deadline'].includes(kind)}
 function validWidgetDate(value){
@@ -201,7 +202,127 @@ function renderDashboardWidgets(){
   }
  }
  $('dashboardSide').hidden=!$('dashboardSide').childElementCount;
+ syncWorkspaceAsideSummary();
+ syncDashboardTopRibbonState();
 }
+
+const ASIDE_PIN_KEY='donote-aside-pinned';
+const DASH_COLLAPSE_PREFIX='donote-dash-top-collapsed/';
+let asideDrawerOpen=false;
+
+function isWorkspaceAsidePinned(){
+ try{
+  const raw=localStorage.getItem(ASIDE_PIN_KEY);
+  if(raw==='1')return true;
+  if(raw==='0')return false;
+ }catch{}
+ return innerWidth>=1480;
+}
+function ensureWorkspaceAsideControls(){
+ const actions=$('workspaceIntro')?.querySelector('.workspace-intro-actions');
+ const aside=$('workspaceAside');
+ if(actions&&!$('workspaceAsideToggle')){
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.id='workspaceAsideToggle';
+  btn.className='secondary workspace-aside-pill';
+  btn.setAttribute('aria-controls','workspaceAside');
+  btn.setAttribute('aria-expanded','false');
+  btn.onclick=()=>{
+   if(isWorkspaceAsidePinned()&&innerWidth>=1200){
+    try{localStorage.setItem(ASIDE_PIN_KEY,'0')}catch{}
+    asideDrawerOpen=false;
+   }else{
+    asideDrawerOpen=!asideDrawerOpen;
+   }
+   syncWorkspaceAsideSummary();
+  };
+  const customize=$('dashboardCustomize');
+  if(customize?.parentElement)customize.before(btn);
+  else actions.append(btn);
+ }
+ if(aside&&!$('workspaceAsideHead')){
+  const head=document.createElement('div');
+  head.id='workspaceAsideHead';
+  head.className='workspace-aside-drawer-head';
+  head.hidden=true;
+  head.innerHTML='<strong>今日足迹与待办</strong><div class="workspace-aside-drawer-actions">'
+   +'<button type="button" class="secondary" id="workspaceAsidePinBtn"></button>'
+   +'<button type="button" class="icon-button" id="workspaceAsideCloseBtn" aria-label="收起侧栏">✕</button></div>';
+  aside.prepend(head);
+  $('workspaceAsidePinBtn').onclick=()=>{
+   const next=!isWorkspaceAsidePinned();
+   try{localStorage.setItem(ASIDE_PIN_KEY,next?'1':'0')}catch{}
+   if(next)asideDrawerOpen=false;
+   syncWorkspaceAsideSummary();
+  };
+  $('workspaceAsideCloseBtn').onclick=()=>{
+   asideDrawerOpen=false;
+   syncWorkspaceAsideSummary();
+  };
+  document.addEventListener('pointerdown',event=>{
+   if(!asideDrawerOpen)return;
+   if(aside.contains(event.target)||$('workspaceAsideToggle')?.contains(event.target))return;
+   asideDrawerOpen=false;
+   syncWorkspaceAsideSummary();
+  });
+  document.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&asideDrawerOpen){asideDrawerOpen=false;syncWorkspaceAsideSummary()}
+  });
+  window.addEventListener('resize',syncWorkspaceAsideSummary);
+ }
+ const widgetsSec=$('dashboardWidgets');
+ if(widgetsSec&&!$('dashboardTopBar')){
+  const bar=document.createElement('div');
+  bar.id='dashboardTopBar';
+  bar.className='dashboard-ribbon-head';
+  bar.innerHTML='<button type="button" class="dashboard-ribbon-toggle" id="dashboardTopToggle" aria-expanded="true">收起指标 ▾</button>';
+  widgetsSec.prepend(bar);
+  $('dashboardTopToggle').onclick=()=>{
+   const p=activeProfile();if(!p)return;
+   const key=DASH_COLLAPSE_PREFIX+p.id;
+   const next=widgetsSec.dataset.collapsed!=='true';
+   try{localStorage.setItem(key,next?'1':'0')}catch{}
+   syncDashboardTopRibbonState();
+  };
+ }
+}
+function syncDashboardTopRibbonState(){
+ ensureWorkspaceAsideControls();
+ const widgetsSec=$('dashboardWidgets'),toggle=$('dashboardTopToggle'),p=activeProfile();
+ if(!widgetsSec||!toggle||!p)return;
+ let collapsed=false;
+ try{collapsed=localStorage.getItem(DASH_COLLAPSE_PREFIX+p.id)==='1'}catch{}
+ widgetsSec.dataset.collapsed=String(collapsed);
+ toggle.setAttribute('aria-expanded',String(!collapsed));
+ toggle.textContent=collapsed?'展开概览指标 ▸':'收起指标 ▾';
+}
+function syncWorkspaceAsideSummary(){
+ ensureWorkspaceAsideControls();
+ const btn=$('workspaceAsideToggle'),aside=$('workspaceAside'),head=$('workspaceAsideHead'),shell=document.querySelector('.workspace');
+ if(!btn||!aside||!shell)return;
+ const hasAsideContent=!$('dashboardSide').hidden||!$('pendingBox').hidden;
+ const shown=view==='all'&&!!activeProfile()&&hasAsideContent;
+ btn.hidden=!shown;
+ if(head)head.hidden=!shown;
+ if(!shown){asideDrawerOpen=false;shell.dataset.asideMode='hidden';aside.dataset.drawerState='closed';return}
+ const p=activeProfile();
+ const usedDays=window.DoNoteUsage?.collectActiveDays?.(p)||new Set();
+ const recent7Count=Array.from({length:7},(_,i)=>today(new Date(Date.now()-i*86400000))).filter(d=>usedDays.has(d)).length;
+ const openReminders=(p.reminders||[]).filter(r=>!r.done).length;
+ const pinned=isWorkspaceAsidePinned()&&innerWidth>=1200;
+ shell.dataset.asideMode=pinned?'docked':asideDrawerOpen?'drawer-open':'drawer-closed';
+ aside.dataset.drawerState=pinned?'docked':asideDrawerOpen?'open':'closed';
+ btn.setAttribute('aria-expanded',String(pinned||asideDrawerOpen));
+ btn.classList.toggle('is-active',pinned||asideDrawerOpen);
+ btn.textContent='足迹 '+recent7Count+'/7 · 待办 '+openReminders;
+ const pinBtn=$('workspaceAsidePinBtn');
+ if(pinBtn){
+  pinBtn.hidden=innerWidth<1200;
+  pinBtn.textContent=pinned?'收为抽屉':'固定右侧';
+ }
+}
+window.syncWorkspaceAsideSummary=syncWorkspaceAsideSummary;
 function moveDashboardWidget(id,zone,before){
  if(!dashboardDraft||id===before||!Object.hasOwn(DASHBOARD_ZONES,zone))return;
  const index=dashboardDraft.widgets.findIndex(widget=>widget.id===id);

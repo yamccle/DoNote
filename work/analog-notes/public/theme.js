@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 读取 localStorage 主题模式/纸面色板偏好与系统 prefers-color-scheme 媒体查询。
- * [OUTPUT]: 挂载 window.DoNoteAppearance（palettes / applyPalette / applyTheme）并派发 donote-theme-change 事件。
- * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、五套学术色板与宿主标题栏同步。
+ * [INPUT]: 读取 localStorage 主题模式、纸面色板、界面密度偏好与系统 prefers-color-scheme 媒体查询。
+ * [OUTPUT]: 挂载 window.DoNoteAppearance（palettes / applyPalette / applyDensity / applyTheme）并派发主题与密度变更事件。
+ * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、五套学术色板、舒适/紧凑两档密度与宿主标题栏同步。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function(){
  'use strict';
- const key='analog-ui-theme',paletteKey='donote-ui-palette',system=matchMedia('(prefers-color-scheme: dark)');
+ const key='analog-ui-theme',paletteKey='donote-ui-palette',densityKey='donote-ui-density',system=matchMedia('(prefers-color-scheme: dark)');
  const palettes={default:'默认',warm:'暖灰',mist:'雾蓝',sage:'鼠尾草绿',sand:'柔沙棕'};
  let preference='system';
  try{const stored=localStorage.getItem(key);if(['light','dark','system'].includes(stored))preference=stored}catch{}
@@ -14,6 +14,13 @@
   const name=Object.hasOwn(palettes,value)?value:'default';document.documentElement.dataset.palette=name;
   if(remember)try{localStorage.setItem(paletteKey,name)}catch{}
   const select=document.getElementById('desktopPalette');if(select)select.value=name;
+ }
+ function applyDensity(value,remember=false){
+  const mode=value==='compact'?'compact':'comfortable';
+  document.documentElement.dataset.density=mode;
+  if(remember)try{localStorage.setItem(densityKey,mode)}catch{}
+  const select=document.getElementById('desktopDensity');if(select)select.value=mode;
+  window.dispatchEvent(new Event('donote-density-change'));
  }
  function applyTheme(value,remember=false){
   preference=['light','dark','system'].includes(value)?value:'system';
@@ -26,10 +33,11 @@
   window.dispatchEvent(new Event('donote-theme-change'));
  }
  let palette='default';try{palette=localStorage.getItem(paletteKey)||palette}catch{}applyPalette(palette);
- window.DoNoteAppearance={palettes,applyPalette,applyTheme};
+ let density='comfortable';try{density=localStorage.getItem(densityKey)||density}catch{}applyDensity(density);
+ window.DoNoteAppearance={palettes,applyPalette,applyDensity,applyTheme};
  applyTheme(preference);
- document.addEventListener('DOMContentLoaded',()=>applyTheme(preference),{once:true});
+ document.addEventListener('DOMContentLoaded',()=>{applyTheme(preference);applyDensity(document.documentElement.dataset.density)},{once:true});
  document.addEventListener('click',e=>{if(e.target.closest('[data-theme-toggle]'))applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark',true)});
  system.addEventListener('change',()=>{if(preference==='system')applyTheme('system')});
- window.addEventListener('storage',e=>{if(e.key===key)applyTheme(e.newValue);if(e.key===paletteKey)applyPalette(e.newValue)});
+ window.addEventListener('storage',e=>{if(e.key===key)applyTheme(e.newValue);if(e.key===paletteKey)applyPalette(e.newValue);if(e.key===densityKey)applyDensity(e.newValue)});
 })();

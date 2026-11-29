@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖阅读会话 readingSession、记录库 records/put/validate 与 openAttachment。
- * [OUTPUT]: 提供 PDF 摘录的出处校验、保存、追加、摘录菜单、选区高亮 flashPdfRects 与详情「引用资料」。
+ * [OUTPUT]: 提供 PDF 摘录的出处校验、保存、锚定可搜索记录追加浮层、摘录菜单、选区高亮 flashPdfRects 与详情「引用资料」。
  * [POS]: 「阅读 → 摘录 → 记录」链的写入端。pdf-backlinks.js 读取这里写入的出处，从 PDF 一侧列出引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -142,25 +142,159 @@ function pdfExcerptSource(session,picked){
  return source;
 }
 
-function askPdfExcerptTarget(){
+function resolveExcerptAnchorRect(anchor){
+ if(anchor&&typeof anchor.left==='number'&&typeof anchor.top==='number')return anchor;
+ if(anchor?.getBoundingClientRect){
+  const r=anchor.getBoundingClientRect();
+  if(r.width||r.height)return r;
+ }
+ const sel=window.getSelection?.();
+ if(sel?.rangeCount&&!sel.isCollapsed){
+  const r=sel.getRangeAt(0).getBoundingClientRect();
+  if(r.width||r.height)return r;
+ }
+ const active=document.activeElement;
+ if(active?.getBoundingClientRect&&active!==document.body){
+  const r=active.getBoundingClientRect();
+  if(r.width||r.height)return r;
+ }
+ return null;
+}
+
+function positionExcerptPopover(panel,anchorRect){
+ const margin=10,gap=8;
+ const pw=Math.min(340,innerWidth-margin*2),ph=Math.min(360,panel.offsetHeight||280);
+ panel.style.width=pw+'px';
+ if(!anchorRect){
+  panel.style.left=Math.max(margin,Math.round((innerWidth-pw)/2))+'px';
+  panel.style.top=Math.max(margin,Math.min(96,innerHeight-ph-margin))+'px';
+  return;
+ }
+ const left=Math.max(margin,Math.min(Math.round(anchorRect.left),innerWidth-pw-margin));
+ const below=anchorRect.bottom+gap;
+ const top=below+ph<=innerHeight-margin
+  ? below
+  : Math.max(margin,Math.round(anchorRect.top-ph-gap));
+ panel.style.left=left+'px';
+ panel.style.top=top+'px';
+}
+
+function askPdfExcerptTarget(anchor){
  const targets=pdfExcerptTargets();
  if(!targets.length)throw new Error('没有可追加的问题课题或实验/调研记录。');
+ const anchorRect=resolveExcerptAnchorRect(anchor);
  const reader=$('reader'),panel=document.createElement('div');
- panel.className='pdf-selection-menu';panel.setAttribute('role','group');panel.setAttribute('aria-label','追加到已有记录');
+ panel.className='pdf-selection-menu pdf-excerpt-target-popover';
+ panel.setAttribute('role','group');
+ panel.setAttribute('aria-label','追加到已有记录');
+
+ const search=document.createElement('input');
+ search.type='search';
+ search.className='pdf-excerpt-target-search';
+ search.placeholder='搜索课题或实验/调研记录…';
+ search.setAttribute('aria-label','筛选目标记录');
+
+ const list=document.createElement('div');
+ list.className='pdf-excerpt-target-list';
+ list.setAttribute('role','listbox');
+ list.setAttribute('aria-label','可追加的目标记录');
+
  const select=document.createElement('select');
+ select.className='pdf-excerpt-target-native';
  select.setAttribute('aria-label','选择问题课题或实验调研记录');
  select.add(new Option('选择问题课题或实验/调研记录…',''));
  for(const item of targets)select.add(new Option(item.title,item.id));
+
+ const actionsRow=document.createElement('div');
+ actionsRow.className='pdf-excerpt-target-actions';
  const go=document.createElement('button'),cancel=document.createElement('button');
- go.type=cancel.type='button';go.textContent='追加';cancel.textContent='取消';
- panel.append(select,go,cancel);reader.append(panel);
- panel.hidden=false;panel.style.left='16px';panel.style.top='64px';
- select.focus();
+ go.type=cancel.type='button';
+ go.className='primary';cancel.className='secondary';
+ go.textContent='追加';cancel.textContent='取消';
+ actionsRow.append(cancel,go);
+
+ let filtered=targets,activeIndex=0;
+ const syncSelection=id=>{
+  select.value=id||'';
+  go.disabled=!select.value;
+  for(const [idx,row] of [...list.children].entries()){
+   const chosen=row.dataset.targetId===select.value;
+   row.classList.toggle('is-selected',chosen);
+   row.setAttribute('aria-selected',String(chosen));
+   if(chosen)activeIndex=idx;
+  }
+ };
+ const renderList=()=>{
+  const q=search.value.trim().toLowerCase();
+  filtered=q?targets.filter(t=>`${t.title} ${(t.tags||[]).join(' ')}`.toLowerCase().includes(q)):targets;
+  list.replaceChildren();
+  if(!filtered.length){
+   const empty=document.createElement('p');
+   empty.className='pdf-excerpt-target-empty';
+   empty.textContent='未找到匹配的课题或记录';
+   list.append(empty);
+   syncSelection('');
+   return;
+  }
+  for(const item of filtered.slice(0,40)){
+   const row=document.createElement('button');
+   row.type='button';
+   row.className='pdf-excerpt-target-option';
+   row.dataset.targetId=item.id;
+   row.setAttribute('role','option');
+   const badge=document.createElement('span');
+   badge.className='kind '+item.type;
+   badge.textContent=names[item.type]||item.type;
+   const title=document.createElement('strong');
+   title.textContent=item.title;
+   row.append(badge,title);
+   row.onclick=()=>{syncSelection(item.id)};
+   row.ondblclick=()=>{syncSelection(item.id);go.click()};
+   list.append(row);
+  }
+  const preferred=filtered.some(t=>t.id===select.value)?select.value:filtered[0].id;
+  syncSelection(preferred);
+ };
+ search.oninput=renderList;
+ select.onchange=()=>syncSelection(select.value);
+
+ panel.append(search,list,select,actionsRow);
+ reader.append(panel);
+ panel.hidden=false;
+ renderList();
+ positionExcerptPopover(panel,anchorRect);
+ search.focus({preventScroll:true});
+
  return new Promise(resolve=>{
-  const finish=value=>{panel.remove();resolve(value)};
+  const dismiss=new AbortController();
+  const finish=value=>{
+   dismiss.abort();
+   panel.hidden=true;
+   panel.remove();
+   resolve(value);
+  };
   cancel.onclick=()=>finish(null);
   go.onclick=()=>{if(select.value)finish(select.value)};
-  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();finish(null)}});
+  document.addEventListener('pointerdown',event=>{
+   if(!panel.contains(event.target))finish(null);
+  },{signal:dismiss.signal,capture:true});
+  panel.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(null);return}
+   if(event.key==='Enter'&&document.activeElement!==cancel){
+    if(select.value){event.preventDefault();finish(select.value)}
+    return;
+   }
+   if((event.key==='ArrowDown'||event.key==='ArrowUp')&&filtered.length){
+    event.preventDefault();
+    const visibleCount=Math.min(filtered.length,40);
+    activeIndex=(activeIndex+(event.key==='ArrowDown'?1:-1)+visibleCount)%visibleCount;
+    const chosen=filtered[activeIndex];
+    if(chosen){
+     syncSelection(chosen.id);
+     list.children[activeIndex]?.scrollIntoView({block:'nearest'});
+    }
+   }
+  });
  });
 }
 
@@ -195,7 +329,7 @@ function showPdfExcerptMenu(session,picked,clientX,clientY){
  menu.className='pdf-selection-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','图表摘录');
  const actions=[
   ['保存为研究笔记',()=>savePdfExcerpt(session,picked)],
-  ['追加到已有记录',async()=>{const id=await askPdfExcerptTarget();if(id)await appendPdfExcerpt(session,picked,id)}]
+  ['追加到已有记录',async()=>{const id=await askPdfExcerptTarget({left:clientX,top:clientY,bottom:clientY+4,width:1,height:1});if(id)await appendPdfExcerpt(session,picked,id)}]
  ];
  for(const [label,run] of actions){
   const button=document.createElement('button');button.type='button';button.setAttribute('role','menuitem');button.textContent=label;
