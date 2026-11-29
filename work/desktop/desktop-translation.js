@@ -158,6 +158,7 @@
    if(data?.type==='translation-settings'&&Object.hasOwn(labels,data.provider)){
     const hadLoaded=!!settings;
     settings=data;
+    window.dispatchEvent(new CustomEvent('donote-translation-settings-change',{detail:currentSettings()}));
     if(dialog.open&&!hadLoaded){
      provider.value=data.provider;$('translationAppId').value=data.baiduId||'';
      if($('translationBaiduQpsMode'))$('translationBaiduQpsMode').value=data.baiduQpsMode==='pro'?'pro':'standard';

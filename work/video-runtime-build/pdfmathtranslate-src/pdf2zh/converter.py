@@ -1,3 +1,9 @@
+"""
+[INPUT]: 读取 pdfminer LTPage 字符/线条流、版面分割掩码、嵌入字库映射与批量翻译器。
+[OUTPUT]: 提供 TranslateConverter，保留矢量公式/私用区符号字形并重排生成译文 PDF 内容流。
+[POS]: PDFMathTranslate 核心排版转换层，由 high_level.py 调用。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import concurrent.futures
 import logging
 import re
@@ -198,40 +204,43 @@ class TranslateConverter(PDFConverterEx):
         vmax: float = ltpage.width / 4  # 行内公式最大宽度
         ops: str = ""                   # 渲染结果
 
-        def vflag(font: str, char: str):    # 匹配公式（和角标）字体
-            if isinstance(font, bytes):     # 不一定能 decode，直接转 str
+        def vflag(font: str, char: str):    # 匹配公式、符号、私用区（PUA）与自定义数学字体
+            if isinstance(font, bytes):
                 try:
-                    font = font.decode('utf-8')  # 尝试使用 UTF-8 解码
+                    font = font.decode('utf-8')
                 except UnicodeDecodeError:
                     font = ""
-            font = font.split("+")[-1]      # 字体名截断
+            font = font.split("+")[-1]
             if re.match(r"\(cid:", char):
                 return True
-            # 基于字体名规则的判定
             if self.vfont:
                 if re.match(self.vfont, font):
                     return True
             else:
-                if re.match(                                            # latex 字体
-                    r"(CM[^R]|MS.M|XY|MT|BL|RM|EU|LA|RS|LINE|LCIRCLE|TeX-|rsfs|txsy|wasy|stmary|.*Mono|.*Code|.*Ital|.*Sym|.*Math)",
+                if re.match(
+                    r"(CM[^R]|MS.M|XY|MT|BL|RM|EU|LA|RS|LINE|LCIRCLE|TeX-|rsfs|txsy|wasy|stmary|"
+                    r"AdvP4C.*|AdvPSMP.*|AdvPi.*|AdvEls.*|AdvMath.*|AdvSPS.*|"
+                    r"RMTMI.*|MTSY.*|MTEX.*|Universal.*|Wingdings.*|Webdings.*|.*Dingbats.*|"
+                    r"Symbol.*|CambriaMath|Euclid.*|STIX.*|Fourier.*|MathematicalPi.*|"
+                    r".*Mono|.*Code|.*Ital|.*Sym|.*Math)",
                     font,
+                    re.IGNORECASE,
                 ):
                     return True
-            # 基于字符集规则的判定
             if self.vchar:
                 if re.match(self.vchar, char):
                     return True
             else:
-                if (
-                    char
-                    and char != " "                                     # 非空格
-                    and (
-                        unicodedata.category(char[0])
-                        in ["Lm", "Mn", "Sk", "Sm", "Zl", "Zp", "Zs"]   # 文字修饰符、数学符号、分隔符号
-                        or ord(char[0]) in range(0x370, 0x400)          # 希腊字母
-                    )
-                ):
-                    return True
+                if char and char != " ":
+                    cp = ord(char[0])
+                    if (
+                        cp < 0x20
+                        or 0xE000 <= cp <= 0xF8FF
+                        or cp in range(0x370, 0x400)
+                        or unicodedata.category(char[0]) in ["Lm", "Mn", "Sk", "Sm", "Zl", "Zp", "Zs", "Co"]
+                        or (char[0] in "ðþÞ¼½¾" and not re.search(r"(Times|Arial|Helvetica|Calibri|Georgia|Garamond|Roman|Sans|Serif)", font, re.I))
+                    ):
+                        return True
             return False
 
         ############################################################
@@ -443,6 +452,7 @@ class TranslateConverter(PDFConverterEx):
                     r"\{\s*v([\d\s]+)\}", new[ptr:], re.IGNORECASE
                 )  # 匹配 {vn} 公式标记
                 mod = 0  # 文字修饰符
+                force_word_wrap = False
                 if vy_regex:  # 加载公式
                     ptr += len(vy_regex.group(0))
                     try:
@@ -466,11 +476,30 @@ class TranslateConverter(PDFConverterEx):
                         adv = self.noto.char_lengths(ch, size)[0]
                     else:
                         adv = self.fontmap[fcur_].char_width(ord(ch)) * size
+                    # Prevent breaking short ASCII words/units (e.g. MOSFET, 256MHz, dBc/Hz) mid-token
+                    force_word_wrap = False
+                    if (
+                        brk
+                        and ch.isascii()
+                        and ch.isalnum()
+                        and x > x0 + size * 1.6
+                        and (ptr == 0 or not (new[ptr - 1].isascii() and (new[ptr - 1].isalnum() or new[ptr - 1] in "-_/.")))
+                    ):
+                        w_match = re.match(r"[A-Za-z0-9]+(?:[-_/.][A-Za-z0-9]+)*", new[ptr:])
+                        if w_match and 2 <= len(w_match.group(0)) <= 20 and not re.match(r"^v\d+$", w_match.group(0), re.I):
+                            w_str = w_match.group(0)
+                            try:
+                                w_adv = sum(self.fontmap["tiro"].char_width(ord(c)) * size for c in w_str)
+                            except Exception:
+                                w_adv = len(w_str) * size * 0.52
+                            if x + w_adv > x1 + 0.1 * size and w_adv <= (x1 - x0) * 0.68:
+                                force_word_wrap = True
                     ptr += 1
                 if (                                # 输出文字缓冲区
                     fcur_ != fcur                   # 1. 字体更新
                     or vy_regex                     # 2. 插入公式
-                    or x + adv > x1 + 0.1 * size    # 3. 到达右边界（可能一整行都被符号化，这里需要考虑浮点误差）
+                    or force_word_wrap              # 3. 英文单词整体换行
+                    or x + adv > x1 + 0.1 * size    # 4. 到达右边界（可能一整行都被符号化，这里需要考虑浮点误差）
                 ):
                     if cstk:
                         ops_vals.append({
@@ -483,7 +512,7 @@ class TranslateConverter(PDFConverterEx):
                             "lidx": lidx
                         })
                         cstk = ""
-                if brk and x + adv > x1 + 0.1 * size:  # 到达右边界且原文段落存在换行
+                if brk and (force_word_wrap or x + adv > x1 + 0.1 * size):  # 到达右边界且原文段落存在换行
                     x = x0
                     lidx += 1
                 if vy_regex:  # 插入公式

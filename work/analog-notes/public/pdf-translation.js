@@ -7,7 +7,8 @@
 'use strict';
 
 function normalizePdfTranslationText(text){
- return wellFormedText(text).replace(/\r\n?/g,'\n').replace(/\u00ad[ \t]*\n(?![ \t]*\n)[ \t]*/g,'').replace(/\u00ad/g,'')
+ const cleaned=typeof cleanPdfExtractedText==='function'?cleanPdfExtractedText(wellFormedText(text)):wellFormedText(text);
+ return cleaned.replace(/\r\n?/g,'\n').replace(/\u00ad[ \t]*\n(?![ \t]*\n)[ \t]*/g,'').replace(/\u00ad/g,'')
   .split(/\n[ \t]*\n+/).map(paragraph=>paragraph.trim()
    .replace(/\b([A-Za-z]+)-[ \t]*\n[ \t]*(?=[a-z])/g,(match,word)=>
     /^(?:low|high|wide|narrow|small|large|single|multi|two|three|four|closed|open|rail|full|half|non|ultra)$/i.test(word)?word+'-':word)
@@ -120,11 +121,12 @@ function installPdfTranslationPanel(session, panel, showPanel) {
   if(clearBtn)clearBtn.hidden=!input.value.trim()&&!result.value.trim();
  }
  const pageContext=()=>{
-  const number=session.translationSelection?.page;
+  const number=session.translationSelection?.page||session.page;
   const slot=number
    ? session.pageBox?.parentElement?.querySelector('[data-pdf-page="'+number+'"]')
    : session.pageBox;
-  const text=normalizePdfTranslationText(slot?.querySelector('.pdf-text-layer')?.innerText||'');
+  const fallbackEl=document.querySelector('[data-reflow-page="'+number+'"], .pdf-compare-row[data-compare-page="'+number+'"] [data-source]');
+  const text=normalizePdfTranslationText(slot?.querySelector('.pdf-text-layer')?.innerText||fallbackEl?.innerText||'');
   const offset=text.indexOf(normalizePdfTranslationText(input.value));
   const start=Math.max(0,offset-1800);
   return text.slice(start,start+3600);

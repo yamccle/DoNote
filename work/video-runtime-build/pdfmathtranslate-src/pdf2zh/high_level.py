@@ -1,4 +1,9 @@
-"""Functions that can be used for the most common use-cases for pdf2zh.six"""
+"""
+[INPUT]: 读取源 PDF 字节流、ONNX DocLayout-YOLO 模型与翻译服务参数。
+[OUTPUT]: 提供 translate_patch 与 translate_stream，生成公式与图表版面保护区掩码并组装译文 PDF。
+[POS]: PDFMathTranslate 顶层流水线协调模块，由桌面端 pdfmathtranslate.py 调用。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 
 from __future__ import annotations
 
@@ -180,7 +185,8 @@ def translate_patch(
                 image = np.frombuffer(pix.samples, np.uint8).reshape(
                     pix.height, pix.width, 3
                 )[:, :, ::-1]
-                page_layout = model.predict(image, imgsz=int(pix.height / 32) * 32)[0]
+                yolo_imgsz = max(640, min(1024, ((max(pix.height, pix.width) + 31) // 32) * 32))
+                page_layout = model.predict(image, imgsz=yolo_imgsz)[0]
                 if ocr_pages and pageno in ocr_pages:
                     from pdf2zh.ocr import translate_ocr_page
 
@@ -217,10 +223,10 @@ def translate_patch(
                     if page_layout.names[int(d.cls)] in vcls:
                         x0, y0, x1, y1 = d.xyxy.squeeze()
                         x0, y0, x1, y1 = (
-                            np.clip(int(x0 - 1), 0, w - 1),
-                            np.clip(int(h - y1 - 1), 0, h - 1),
-                            np.clip(int(x1 + 1), 0, w - 1),
-                            np.clip(int(h - y0 + 1), 0, h - 1),
+                            np.clip(int(x0 - 3), 0, w - 1),
+                            np.clip(int(h - y1 - 3), 0, h - 1),
+                            np.clip(int(x1 + 3), 0, w - 1),
+                            np.clip(int(h - y0 + 3), 0, h - 1),
                         )
                         box[y0:y1, x0:x1] = 0
                 layout[page.pageno] = box
@@ -438,6 +444,8 @@ def translate_stream(
             (pages and pageno not in pages) or not text_items.get(pageno)
         ):
             continue
+        if not ultrafast and (not pages or pageno in pages) and page.rotation:
+            page.remove_rotation()
         for font in font_list:
             font_id[font[0]] = page.insert_font(font[0], font[1])
     xreflen = doc_zh.xref_length()

@@ -195,6 +195,8 @@ $('type').onchange=()=>{
  }else defaultRecordBody=null;
 };
 $('newBtn').onclick=$('quickStartNewRecord').onclick=()=>openNewWorkspaceRecord();
+if($('quickStartImportFiles'))$('quickStartImportFiles').onclick=()=>{if(ensureReady())$('resourceFileInput')?.click()};
+if($('quickStartCaptureWeb'))$('quickStartCaptureWeb').onclick=()=>{if(ensureReady())$('captureWebPage')?.click()};
 editorDialog.querySelectorAll('[data-close="editor"]').forEach(button=>{
  button.onclick=closeRecordEditor;
 });

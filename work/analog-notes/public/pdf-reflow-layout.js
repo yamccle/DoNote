@@ -1,12 +1,42 @@
 /**
  * [INPUT]: 读取 PDF.js 文本项坐标矩阵、页面几何尺寸以及内置 Marked / KaTeX 渲染器。
- * [OUTPUT]: 提供 buildReflowLayout、pdfReflowLines、translatableReflowBlock、fillReflowMarkdown、renderReflowImagePage 与 croppedReflowPdfImage。
- * [POS]: PDF 智能排版无状态几何分栏算法、公式 Markdown 填充与高分图表裁剪工具层，供 pdf-reflow.js 调用。
+ * [OUTPUT]: 提供 cleanPdfExtractedText、buildReflowLayout、pdfReflowLines、translatableReflowBlock、fillReflowMarkdown、renderReflowImagePage 与 croppedReflowPdfImage。
+ * [POS]: PDF 智能排版无状态几何分栏算法、私用区符号净化、公式 Markdown 填充与高分矢量裁剪工具层，供 pdf-reflow.js 调用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
 
 const REFLOW_CJK = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/;
+const REFLOW_PUA_MAP = new Map([
+  [0xf020, ' '], [0xf02a, '✦ '], [0xf02d, '−'], [0xf034, '◆ '],
+  [0xf061, 'α'], [0xf062, 'β'], [0xf064, 'δ'], [0xf065, 'ε'],
+  [0xf067, 'γ'], [0xf06c, '● '], [0xf06d, 'μ'], [0xf06e, '▪ '],
+  [0xf06f, '○ '], [0xf070, 'π'], [0xf071, 'θ'], [0xf072, 'ρ'],
+  [0xf073, 'σ'], [0xf074, 'τ'], [0xf076, '❖ '], [0xf077, 'ω'],
+  [0xf09f, '• '], [0xf0a3, '≤'], [0xf0a5, '∞'], [0xf0a7, '▪ '],
+  [0xf0a8, '○ '], [0xf0b0, '°'], [0xf0b1, '±'], [0xf0b3, '≥'],
+  [0xf0b4, '×'], [0xf0b7, '• '], [0xf0b8, '÷'], [0xf0b9, '≠'],
+  [0xf0bb, '≈'], [0xf0d6, '√'], [0xf0d8, '➢ '], [0xf0dc, '➔ '],
+  [0xf0df, '← '], [0xf0e0, '→ '], [0xf0e5, '∑'], [0xf0e8, '➔ '],
+  [0xf0f2, '∫'], [0xf0fb, '✗ '], [0xf0fc, '✓ ']
+]);
+
+function cleanPdfExtractedText(raw) {
+  if (typeof raw !== 'string' || !raw) return '';
+  let out = '';
+  for (const ch of raw) {
+    const cp = ch.codePointAt(0);
+    if (REFLOW_PUA_MAP.has(cp)) { out += REFLOW_PUA_MAP.get(cp); continue; }
+    if ((cp >= 0xe000 && cp <= 0xf8ff) || (cp < 0x20 && cp !== 0x09 && cp !== 0x0a && cp !== 0x0d)) continue;
+    if (cp === 0xfb00) out += 'ff';
+    else if (cp === 0xfb01) out += 'fi';
+    else if (cp === 0xfb02) out += 'fl';
+    else if (cp === 0xfb03) out += 'ffi';
+    else if (cp === 0xfb04) out += 'ffl';
+    else out += ch;
+  }
+  return out;
+}
 
 function reflowMedian(values) {
   const sorted = values.slice().sort((a, b) => a - b);
@@ -16,7 +46,8 @@ function reflowMedian(values) {
 function reflowItems(items) {
   const result = [];
   for (const item of items) {
-    const str = item.str; if (typeof str !== 'string' || !str.trim()) continue;
+    const str = cleanPdfExtractedText(item.str);
+    if (!str.trim()) continue;
     const t = item.transform || [];
     const x = Number(t[4]), y = Number(t[5]);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -149,7 +180,9 @@ function translatableReflowBlock(block) {
 }
 
 function fillReflowMarkdown(node, text, block, renderedTranslation = false) {
-  let clean = wellFormedText(text).trim();
+  let clean = cleanPdfExtractedText(wellFormedText(text)).trim();
+  // Protect plain currency amounts ($31.00) from triggering inline KaTeX math
+  clean = clean.replace(/\\?\$(?=\s*\d)/g, '&#36;');
   if (block.type === 'heading') clean = clean.replace(/^#{1,6}\s+/, '');
   const listStart = /^\s*(\d{1,6})[.)]\s+/.exec(block.text);
   const oneListItem = listStart && !/\n\s*\d{1,6}[.)]\s+/.test(block.text);
@@ -160,7 +193,8 @@ function fillReflowMarkdown(node, text, block, renderedTranslation = false) {
     inline ? marked.parseInline(clean) : marked.parse(clean, { gfm: true, breaks: block.type !== 'para' });
   node.innerHTML = safeRichHtml(oneListItem ? '<ol start="' + listStart[1] + '"><li>' + html + '</li></ol>' : html);
   if (!renderedTranslation && block.type === 'heading') node.classList.add('pdf-reflow-heading');
-  if (window.renderMathInElement) {
+  const hasMathSyntax = block.type === 'equation' || /(?:\$\$|\\\[|\\\(|\$[^$\n]+\$)/.test(clean);
+  if (hasMathSyntax && window.renderMathInElement) {
     try {
       renderMathInElement(node, {
         throwOnError: false,
@@ -178,7 +212,7 @@ function fillReflowMarkdown(node, text, block, renderedTranslation = false) {
 async function renderReflowImagePage(pdfDoc, pageNumber, signal) {
   const page = await pdfDoc.getPage(pageNumber), base = page.getViewport({ scale: 1 });
   signal.throwIfAborted();
-  const scale = Math.min(2.2, 1800 / Math.max(1, base.width, base.height));
+  const scale = Math.min(2.6, 2400 / Math.max(1, base.width, base.height));
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil(viewport.width)); canvas.height = Math.max(1, Math.ceil(viewport.height));

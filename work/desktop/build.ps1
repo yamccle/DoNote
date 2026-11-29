@@ -169,7 +169,7 @@ foreach ($folder in 'pdfmathtranslate-src','bilingual-book-maker-src') {
     }
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'web-fetch.mjs') -Destination $bridgeWorkers
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'video-transcribe.py'),(Join-Path $PSScriptRoot 'video-translate.py'),(Join-Path $PSScriptRoot 'local-llm-translate.py'),(Join-Path $PSScriptRoot 'transcript_utils.py'),(Join-Path $PSScriptRoot 'mineru-reflow.py'),(Join-Path $PSScriptRoot 'pdfmathtranslate.py'),(Join-Path $PSScriptRoot 'bilingual-book-worker.py'),(Join-Path $PSScriptRoot 'pdf_gguf_translation.py'),(Join-Path $PSScriptRoot 'offline_en_zh.py') -Destination $pythonWorkers
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'video-transcribe.py'),(Join-Path $PSScriptRoot 'video-translate.py'),(Join-Path $PSScriptRoot 'local-llm-translate.py'),(Join-Path $PSScriptRoot 'transcript_utils.py'),(Join-Path $PSScriptRoot 'pdf_font_decoder.py'),(Join-Path $PSScriptRoot 'mineru-reflow.py'),(Join-Path $PSScriptRoot 'pdfmathtranslate.py'),(Join-Path $PSScriptRoot 'bilingual-book-worker.py'),(Join-Path $PSScriptRoot 'pdf_gguf_translation.py'),(Join-Path $PSScriptRoot 'offline_en_zh.py') -Destination $pythonWorkers
 $asrModels = Join-Path $Output 'models\asr'
 $translationModels = Join-Path $Output 'models\translation'
 $null = New-Item -ItemType Directory -Force $asrModels, $translationModels

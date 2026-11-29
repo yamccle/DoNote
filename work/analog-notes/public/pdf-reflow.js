@@ -1,18 +1,20 @@
 'use strict';
 /**
- * [INPUT]: 读取 pdf-reflow-layout.js 分栏与排版函数、MinerU 结构服务、BilingualBook 翻译桥与阅读工具栏。
- * [OUTPUT]: 提供 installPdfReflow，维护智能排版与双语对照视图、向上/向下懒加载及跳页器。
- * [POS]: PDF 智能排版交互与双语流式翻译控制器，与整页对照视图协同切换。
+ * [INPUT]: 读取 pdf-reflow-layout.js 分栏与矢量裁剪工具、本地智能排版服务、BilingualBook 翻译桥与阅读器侧栏容器。
+ * [OUTPUT]: 提供 installPdfReflow，在保留左右目录/翻译/AI 侧栏的前提下驱动智能排版、矢量公式图表混排与双语流式翻译。
+ * [POS]: PDF 智能排版交互与双语流式翻译控制器，与原版 PDF 画布及整页对照视图在同一工作台内无缝切换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 function installPdfReflow(session,originalBar,tools,layout){
+ const pdfScroller=layout.querySelector('#pdfScroll');
+ const annotationGroup=tools.querySelector('.pdf-annotation-tools');
  const bar=document.createElement('div'),view=document.createElement('section');
  bar.className='pdf-reflow-controls';view.className='pdf-reflow-view';view.hidden=true;
- bar.innerHTML=`<button type="button" class="pdf-view-menu-toggle" id="pdfViewMenuToggle" popovertarget="pdfViewMenu" aria-label="阅读模式" title="阅读模式">阅读模式 <span aria-hidden="true">⌄</span></button>
+ bar.innerHTML=`<button type="button" class="pdf-view-menu-toggle" id="pdfViewMenuToggle" popovertarget="pdfViewMenu" aria-label="阅读模式" title="切换原版 PDF、整页对照、智能排版与双语排版">阅读模式 <span aria-hidden="true">⌄</span></button>
   <div id="pdfViewMenu" class="pdf-view-menu" popover aria-label="阅读模式">
-   <button type="button" id="pdfPageCompare"><strong>整页对照翻译</strong><small>PDFMathTranslate · 保留版面</small></button>
-   <button type="button" id="pdfReflowSmart" aria-pressed="false"><strong>智能排版</strong><small>MinerU · 重排段落、图表和公式</small></button>
-   <button type="button" id="pdfReflowTranslate" aria-pressed="false"><strong>排版翻译</strong><small>逐段对照原文与译文</small></button>
+   <button type="button" id="pdfPageCompare"><strong>整页对照翻译</strong><small>双栏同步 · 保留原版公式与图表版面</small></button>
+   <button type="button" id="pdfReflowSmart" aria-pressed="false"><strong>智能排版</strong><small>分栏重排 · 矢量公式图表护航 · 零乱码</small></button>
+   <button type="button" id="pdfReflowTranslate" aria-pressed="false"><strong>排版翻译</strong><small>沉浸双语段落对照 · 支持一键导出</small></button>
   </div>
   <button type="button" id="pdfReflowOriginal" class="secondary" hidden>返回 PDF</button>
   <div id="pdfReflowPager" class="pdf-toolbar-group" role="group" aria-label="排版翻页" hidden>
@@ -31,7 +33,8 @@ function installPdfReflow(session,originalBar,tools,layout){
   </div>`;
  view.innerHTML=`<div class="pdf-reflow-statusbar"><span id="pdfReflowStatus" role="status"></span><button type="button" class="secondary" id="pdfReflowRetry" hidden>重试</button></div>
   <div class="pdf-reflow-scroll" tabindex="0" aria-label="排版文档"><div class="pdf-reflow-document"></div></div>`;
- tools.after(bar);layout.after(view);
+ tools.after(bar);
+ if(pdfScroller)pdfScroller.after(view);else layout.append(view);
  const menu=bar.querySelector('#pdfViewMenu'),menuToggle=bar.querySelector('#pdfViewMenuToggle');
  const more=bar.querySelector('#pdfReaderMore'),moreToggle=bar.querySelector('#pdfReaderMoreToggle');
  more.append(originalBar.querySelector('#markReadingDone'));
@@ -49,7 +52,8 @@ function installPdfReflow(session,originalBar,tools,layout){
  const retry=view.querySelector('#pdfReflowRetry'),scroller=view.querySelector('.pdf-reflow-scroll');
  const documentPane=view.querySelector('.pdf-reflow-document');
  const zoom=bar.querySelector('#pdfReflowZoom');
- addPdfZoomOptions(zoom,[50,67,75,90,100,110,125,150,175,200]);
+ const zoomPercents=[50,67,75,90,100,110,125,150,175,200];
+ addPdfZoomOptions(zoom,zoomPercents);
  const zoomKey='pdf-reflow-zoom/'+session.profileId;
  try{
   const saved=localStorage.getItem(zoomKey);
@@ -69,6 +73,16 @@ function installPdfReflow(session,originalBar,tools,layout){
   try{localStorage.setItem(zoomKey,zoom.value)}catch{}
  }
  zoom.onchange=applyZoom;
+ scroller.addEventListener('wheel',event=>{
+  if(!event.ctrlKey&&!event.metaKey)return;
+  event.preventDefault();
+  const current=Math.round((Number(zoom.value)||1)*100);
+  const nextPct=event.deltaY<0
+   ? zoomPercents.find(v=>v>current)??zoomPercents[zoomPercents.length-1]
+   : [...zoomPercents].reverse().find(v=>v<current)??zoomPercents[0];
+  if(nextPct!==current){zoom.value=String(nextPct/100);applyZoom()}
+ },{passive:false,signal:session.controller.signal});
+
  const bilingualControls=bar.querySelector('#pdfBilingualControls'),bilingualView=bar.querySelector('#pdfBilingualView');
  const bilingualEngine=bar.querySelector('#pdfBilingualEngine');
  const exportBilingual=bar.querySelector('#exportBilingualHtml');
@@ -93,6 +107,7 @@ function installPdfReflow(session,originalBar,tools,layout){
 
  function updateButtons(){
   menuToggle.setAttribute('aria-pressed',String(!!run));
+  menuToggle.innerHTML=(run?(run.bilingual?'排版翻译':'智能排版'):'阅读模式')+' <span aria-hidden="true">⌄</span>';
   smart.setAttribute('aria-pressed',String(!!run&&!run.bilingual));
   translate.setAttribute('aria-pressed',String(!!run?.bilingual));
   bilingualControls.hidden=exportBilingual.hidden=!run?.bilingual;
@@ -136,16 +151,25 @@ function installPdfReflow(session,originalBar,tools,layout){
     try{
      mineruPromise??=window.MinerUReflow.create(sourceBlob,{
       signal:sessionSignal,onProgress:text=>showMineruProgress(pageNumber,text)
-     })
-      .catch(error=>{mineruPromise=null;throw error});
+     }).catch(error=>{mineruPromise=null;throw error});
      const mineru=await mineruPromise;
-     if(!mineru.pageBlocks(pageNumber))await mineru.parseWindow(pageNumber,pageNumber,'flash',text=>showMineruProgress(pageNumber,text));
+     if(!mineru.pageBlocks(pageNumber)){
+      const windowEnd=Math.min(session.pdf.numPages,pageNumber+2);
+      await mineru.parseWindow(pageNumber,windowEnd,'flash',text=>showMineruProgress(pageNumber,text));
+      for(let p=pageNumber+1;p<=windowEnd;p++){
+       const prefetched=mineru.pageBlocks(p);
+       if(prefetched&&!pageLayouts.has(p)&&(prefetched.length||mineru.pageIsBlank(p))){
+        pageLayouts.set(p,Promise.resolve({blocks:prefetched,warning:'',engine:'智能版面'}));
+       }
+      }
+     }
      const blocks=mineru.pageBlocks(pageNumber);
-     if(blocks&&(blocks.length||mineru.pageIsBlank(pageNumber)))return {blocks,warning,engine:'MinerU'};
-     warning='MinerU 未提取到结构，已使用基础重排。';
+     if(blocks&&(blocks.length||mineru.pageIsBlank(pageNumber)))return {blocks,warning,engine:'智能版面'};
+     warning='版面服务未提取到结构，已回退至基础文本层。';
     }catch(error){
      if(sessionSignal.aborted)throw error;
-     warning='MinerU 排版暂不可用，已使用基础重排。';
+     mineruPromise=null;
+     warning='智能版面暂不可用'+(error?.message?'（'+error.message+'）':'')+'，已使用基础文本重排。';
     }
    }
    return {blocks:await getBasic(),warning,engine:'PDF 文本层'};
@@ -155,7 +179,7 @@ function installPdfReflow(session,originalBar,tools,layout){
   return task;
  }
 
- async function buildPage(pageNumber,blocks,state,{provisional=false}={}){
+ async function buildPage(pageNumber,blocks,state){
   const section=document.createElement('article'),entries=[],figures=[];
   const viewport=blocks.some(block=>block.type==='image')
    ? (await session.pdf.getPage(pageNumber)).getViewport({scale:1})
@@ -166,24 +190,33 @@ function installPdfReflow(session,originalBar,tools,layout){
   section.append(pageLabel);
   if(!blocks.length){
    const hint=document.createElement('p');
-   hint.textContent=provisional?'此页没有可预览的文字，正在等待 MinerU。':'此页没有可提取的文字。可返回 PDF 查看。';
+   hint.className='pdf-reflow-empty';
+   hint.textContent='此页为空白页或未包含可提取内容，可点击「返回 PDF」查看原页。';
    section.append(hint);
   }
   for(const [index,block] of blocks.entries()){
    state.signal.throwIfAborted();
    let figure,frame;
    const bbox=block.type==='image'&&block.bbox;
+   const visualKind=block.visualKind||'figure';
    if(Array.isArray(bbox)&&bbox.length===4&&bbox.every(value=>Number.isFinite(value)&&value>=0&&value<=1)){
     const [x0,y0,x1,y1]=bbox;
     const width=(x1-x0)*viewport.width,height=(y1-y0)*viewport.height;
     if(width>0&&height>0){
-     figure=document.createElement('figure');figure.className='pdf-reflow-image-block';
+     figure=document.createElement('figure');
+     figure.className='pdf-reflow-image-block pdf-reflow-visual-'+visualKind;
      frame=document.createElement('div');frame.className='pdf-reflow-figure-frame';
-     frame.style.width='min(100%, '+Math.round(width*1.25)+'px, '+(66*width/height).toFixed(3)+'vh)';
+     if(visualKind==='equation'){
+      frame.style.width='min(100%, '+Math.round(width*1.36)+'px)';
+     }else if(visualKind==='table'){
+      frame.style.width='min(100%, '+Math.round(width*1.45)+'px)';
+     }else{
+      frame.style.width='min(100%, '+Math.round(width*1.32)+'px, '+(68*width/height).toFixed(3)+'vh)';
+     }
      frame.style.aspectRatio=String(width/height);
-     frame.textContent='正在加载图表…';
+     frame.textContent=visualKind==='equation'?'正在加载矢量公式…':visualKind==='table'?'正在加载矢量表格…':'正在加载图表…';
      figure.append(frame);
-     figures.push({frame,bbox});
+     figures.push({frame,bbox,visualKind});
      section.append(figure);
     }
    }
@@ -199,7 +232,7 @@ function installPdfReflow(session,originalBar,tools,layout){
    source.dataset.a=linkId;source.lang=state.source;
    fillMarkdown(source,block.text,block);
    row.append(source);
-   if(state.bilingual&&!provisional&&translatableBlock(block)){
+   if(state.bilingual&&translatableBlock(block)){
     row.dataset.translatable='true';
     const target=document.createElement('div');
     target.className='pdf-reflow-translation';target.dataset.a=linkId;target.lang=state.target;
@@ -218,17 +251,18 @@ function installPdfReflow(session,originalBar,tools,layout){
  async function loadFigures(page,signal){
   let canvas;
   const getCanvas=()=>canvas??=renderImagePage(page.pageNumber,sessionSignal);
-  for(const {frame,bbox} of page.figures){
+  for(const {frame,bbox,visualKind} of page.figures){
    signal.throwIfAborted();
    try{
     const url=await croppedPdfImage(page.pageNumber,bbox,getCanvas,sessionSignal);
     signal.throwIfAborted();
     const image=document.createElement('img');
-    image.src=url;image.alt='第 '+page.pageNumber+' 页图表';
+    image.src=url;
+    image.alt='第 '+page.pageNumber+' 页'+(visualKind==='equation'?'公式':visualKind==='table'?'表格':'图表');
     frame.replaceChildren(image);
    }catch(error){
     signal.throwIfAborted();
-    frame.textContent='图片暂无法显示，可返回 PDF 查看。';
+    frame.textContent='图像暂无法显示，可返回 PDF 查看。';
    }
   }
  }
@@ -336,7 +370,10 @@ function installPdfReflow(session,originalBar,tools,layout){
  async function leave(page=visiblePage()){
   if(!run)return;
   run.abort();run=null;view.hidden=true;documentPane.replaceChildren();
+  if(session.externalModeJump===jumpReflowPage)session.externalModeJump=null;
   layout.hidden=false;tools.hidden=false;originalBar.hidden=false;
+  if(pdfScroller)pdfScroller.hidden=false;
+  if(annotationGroup)annotationGroup.hidden=false;
   updateButtons();
   if(readingSession===session)await session.showPage(page,page===session.page?session.scroll:0);
  }
@@ -345,8 +382,8 @@ function installPdfReflow(session,originalBar,tools,layout){
   if(!run)return;
   const number=visiblePage(),page=run.pages.get(number);
   const detail=run.failures.get(number)||
-   (page?.translating?'正在翻译…':page?.message)||
-   (documentPane.childElementCount&&hasMinerU?'文本预览，MinerU 正在解析…':'正在读取文本…');
+   (page?.translating?'正在并发翻译…':page?.message)||
+   '正在识别版面与公式…';
   setStatus('第 '+number+' / '+session.pdf.numPages+' 页 · '+detail);
  }
 
@@ -375,7 +412,7 @@ function installPdfReflow(session,originalBar,tools,layout){
    }else{
     next.finished=next.entries.every(entry=>entry.target.dataset.ready==='true');
     const completed=next.entries.filter(entry=>entry.target.dataset.ready==='true').length;
-    next.message=next.finished?'翻译完成':'已翻译 '+completed+' / '+next.entries.length+' 段';
+    next.message=next.finished?'双语排版就绪':'已翻译 '+completed+' / '+next.entries.length+' 段';
     window.DoNoteTasks?.upsert?.(rTaskId,{kind:'translate',fileId:session.file?.id||null,profileId:session.profileId||null,page:next.pageNumber,title:(session.file?.name?session.file.name+' · 排版翻译':'PDF 排版翻译'),detail:'已完成第 '+next.pageNumber+' 页排版翻译',percent:100,state:'done'});
    }
   }catch(error){
@@ -394,7 +431,7 @@ function installPdfReflow(session,originalBar,tools,layout){
    state.signal.throwIfAborted();
    const page=await buildPage(pageNumber,blocks,state);
    state.signal.throwIfAborted();
-   page.message=warning||engine+'排版完成';
+   page.message=warning||(engine==='智能版面'?'智能排版就绪（矢量公式已保护）':engine+'排版完成');
    state.pages.set(pageNumber,page);
    const aboveViewport=placeholder.getBoundingClientRect().bottom<=scroller.getBoundingClientRect().top+8;
    const beforeHeight=aboveViewport?scroller.scrollHeight:0;
@@ -414,18 +451,12 @@ function installPdfReflow(session,originalBar,tools,layout){
  }
 
  async function mountReflowPlaceholder(state,pageNumber,prepend=false){
-  const cached=pageLayouts.get(pageNumber);
-  let placeholder,basic;
+  let basic;
   const getBasic=()=>basic??=basicPageLayout(pageNumber);
-  if(hasMinerU&&!cached){
-   const blocks=await getBasic().catch(()=>[]);
-   state.signal.throwIfAborted();
-   placeholder=(await buildPage(pageNumber,blocks,state,{provisional:true})).section;
-   state.signal.throwIfAborted();
-  }else{
-   placeholder=document.createElement('article');
-   placeholder.dataset.reflowPage=pageNumber;
-  }
+  const placeholder=document.createElement('article');
+  placeholder.dataset.reflowPage=pageNumber;
+  placeholder.className='pdf-reflow-placeholder';
+  placeholder.innerHTML='<div class="pdf-reflow-skeleton"><span>第 '+pageNumber+' 页 · 正在智能识别分栏与公式…</span></div>';
   if(prepend){
    const beforeHeight=scroller.scrollHeight;
    documentPane.prepend(placeholder);
@@ -466,6 +497,7 @@ function installPdfReflow(session,originalBar,tools,layout){
   const state=run;
   if(!state||state.signal.aborted)return;
   const current=visiblePage();
+  if(session.page!==current)session.activatePage?.(current);
   if(document.activeElement!==reflowPageInput)reflowPageInput.value=String(current);
   reflowPrev.disabled=current<=1;
   reflowNext.disabled=current>=session.pdf.numPages;
@@ -504,13 +536,13 @@ function installPdfReflow(session,originalBar,tools,layout){
   reflowPageInput.value=String(clamped);
   const existing=documentPane.querySelector('[data-reflow-page="'+clamped+'"]');
   if(existing){
-   scroller.scrollTop=existing.offsetTop;
+   existing.scrollIntoView({block:'start'});
    refresh();
    return;
   }
   if(clamped===state.prev&&!state.prepending){
    const node=await prependPage(state).catch(()=>null);
-   if(node&&state===run)scroller.scrollTop=node.offsetTop;
+   if(node&&state===run)node.scrollIntoView({block:'start'});
    refresh();
    return;
   }
@@ -530,6 +562,7 @@ function installPdfReflow(session,originalBar,tools,layout){
 
  function start(bilingual,restart=false,explicitPage=null){
   if(!restart&&run?.bilingual===bilingual){void leave();return}
+  if(session.leaveComparison)session.leaveComparison();
   const page=explicitPage||visiblePage(),{source,target}=storedTranslateLanguage();
   run?.abort();
   const controller=new AbortController();
@@ -543,7 +576,10 @@ function installPdfReflow(session,originalBar,tools,layout){
    provider:configuredProvider,glossary,glossarySig,
    preference,modelKey:offline?'offline-ct2-v2':window.desktopTranslation?.modelCacheKey?.(preference)||preference,
    signal:controller.signal,abort:()=>controller.abort(),pages:new Map(),failures:new Map(),layouts:new Map()};
-  layout.hidden=true;tools.hidden=true;originalBar.hidden=true;
+  session.externalModeJump=jumpReflowPage;
+  layout.hidden=false;tools.hidden=false;originalBar.hidden=true;bar.hidden=false;
+  if(pdfScroller)pdfScroller.hidden=true;
+  if(annotationGroup)annotationGroup.hidden=true;
   documentPane.replaceChildren();view.hidden=false;scroller.scrollTop=0;
   updateButtons();
   refresh();
@@ -580,7 +616,7 @@ function installPdfReflow(session,originalBar,tools,layout){
    }
    state.signal.throwIfAborted();
    const html='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(session.file.name)+' · 双语对照</title><style>'
-    +'body{max-width:1100px;margin:32px auto;padding:0 20px;color:#20252a;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}article+article{border-top:1px solid #ddd}.pdf-reflow-page-label{color:#59636c}.pdf-reflow-pair{margin:0 0 1.1em;overflow-wrap:anywhere}.pdf-reflow-pair[data-translatable=true]{display:grid;grid-template-columns:1fr 1fr;gap:20px}.pdf-reflow-translation{border-inline-start:1px solid #ddd;padding-inline-start:16px}.pdf-reflow-pair :is(p,h2,h3,h4,ol){margin:0}.pdf-reflow-source{min-width:0}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ddd;padding:5px}figure{margin:1em 0}figcaption{margin:.55em 0}.pdf-reflow-figure-frame{display:grid;place-items:center;margin:auto}.pdf-reflow-figure-frame img{display:block;width:100%;height:100%;object-fit:contain}@media(max-width:650px){.pdf-reflow-pair[data-translatable=true]{display:block}}'
+    +'body{max-width:1100px;margin:32px auto;padding:0 20px;color:#20252a;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}article+article{border-top:1px solid #ddd;padding-top:18px;margin-top:18px}.pdf-reflow-page-label{color:#59636c}.pdf-reflow-pair{margin:0 0 1.1em;overflow-wrap:anywhere}.pdf-reflow-pair[data-translatable=true]{display:grid;grid-template-columns:1fr 1fr;gap:20px}.pdf-reflow-translation{border-inline-start:1px solid #ddd;padding-inline-start:16px}.pdf-reflow-pair :is(p,h2,h3,h4,ol){margin:0}.pdf-reflow-source{min-width:0}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ddd;padding:5px}figure{margin:1em 0}figcaption{margin:.55em 0}.pdf-reflow-figure-frame{display:grid;place-items:center;margin:auto}.pdf-reflow-figure-frame img{display:block;width:100%;height:100%;object-fit:contain}@media(max-width:650px){.pdf-reflow-pair[data-translatable=true]{display:block}}'
     +'</style><body>'+sections.join('')+'</body></html>';
    downloadBlob(session.file.name.replace(/\.[^.]+$/,'')+'-bilingual-'+startPage+'-'+endPage+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));
    if(!state.signal.aborted)toast('已导出第 '+startPage+'–'+endPage+' 页双语 HTML。');

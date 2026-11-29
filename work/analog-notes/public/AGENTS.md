@@ -36,10 +36,10 @@
 - `pdf-backlinks.js` 汇总当前 PDF 被哪些记录引用，在页面右上角显示「被引用 N」角标并在侧栏「引用」页签提供反向打开与选区定位。
 - `pdf-ocr.js` 离线识别扫描页框选区域，将识别文本交给翻译/摘录侧栏并写入 `pdf-search.js` 持久化检索索引。
 - `pdf-translation-bridges.js` 和 `pdf-translation.js` 分别承载底层 `PdfMathTranslate` / `BilingualBook` 流式分块协议桥，以及「原文 → 电路术语胶囊 → 译文」无嵌套双栏选区/识字翻译面板（选中即翻自动跟随已保存的云端/本地翻译源，同时保留显式「本地翻译」与「在线翻译」入口）、复制译文、保存批注、存为研究笔记与追加到记录。整页翻译任务按文档维度聚合单张任务卡（`pdf2zh:doc:*`）并在取消时自动清理。
-- `pdf-compare-prefetch.js` 和 `pdf-page-comparison.js` 分离整页对照的退出页 `±5` 页后台预译调度器与双栏虚拟画布视图控制器（支持 `0.6B / 1.7B / 4B / 快速离线 / 云端大模型` 与 `极速版面 / 公式精排` 独立切换及翻译源保存热切换），并把正在翻译的文件编号交给任务中心。
+- `pdf-compare-prefetch.js`、`pdf-page-comparison.js` 和 `pdf-page-comparison.css` 分离整页对照的退出页 `±5` 页后台预译调度器与双栏虚拟画布视图控制器（默认启用智能保版面护航公式图表，提供双栏可选词 `TextLayer`、跨模式目录联动、多引擎与翻译源热切换、暗色加载底板与纸面反色同步），并把正在翻译的文件编号交给任务中心。
 - `circuit-glossary.js` 匹配跨学科与专业双语术语，在翻译双栏中段展示命中胶囊并支持一键插入译文或自定义词库。
 - `translate-lang.js` 管理翻译源语言与目标语言偏好，支持副栏一键互换语向。
-- `pdf-annotations.js`、`pdf-annotation-export.js`、`pdf-reflow-layout.js` 和 `pdf-reflow.js` 提供紧凑批注卡片、页签计数、仅当前页过滤、渐进式批注展开、圆点换色、闪烁回跳，以及分离无状态几何分栏重排算法与向上回滚预加载/任意页跳转的智能排版双语控制器。
+- `pdf-annotations.js`、`pdf-annotation-export.js`、`pdf-reflow-layout.js` 和 `pdf-reflow.js` 提供紧凑批注卡片、页签计数、仅当前页过滤、渐进式批注展开、圆点换色、闪烁回跳，以及保留左右目录/翻译/AI 侧栏的无乱码矢量公式图表混排与双语流式排版控制器。
 - `reader-ai.js` 提供工程精读快捷提问、SSE 流式回答、Markdown + KaTeX 公式防转义排版、可点击页码胶囊回跳与沉淀笔记；支持自动衔接桌面端统一 AI 服务商中心，并在勾选「附带本页截图」时自动切换多模态视觉场景模型。
 - `video-frame-notes.js`、`video-ai.js` 和 `video-frame-notes.css` 提供视频右侧「定格批注 / AI 助教问答」双页签面板，按是否勾选当前画面自动匹配多模态/文本场景模型，支持公式渲染、`[MM:SS]` 时间码跳播与一键沉淀定格批注或研究笔记。
 - `reader-toolbar.css` 和 `reader-panels.css` 统一布局工具菜单、右侧四页签面板、双栏翻译卡、紧凑批注卡与公式级 AI 问答界面。
@@ -51,7 +51,7 @@
 - `video-player-learning.js` 在学习控制栏保留字幕显示开关。
 - `topic-curation.js` 拦截日期串、附件文件名与组会周报标签污染研究方向，并在「管理研究方向」弹窗提供搜索分类筛选、一键无损收纳杂项（保留原记录标签）与空方向清理。
 - `achievement-cards.js` 记录每日打开/使用活跃足迹与专注分钟数 (`DoNoteUsage`)，驱动成就殿宇 10 张里程碑卡牌、3D 翻面预览及设置页显隐开关 (`isEnabled` / `setEnabled`)。
-- `task-center.js` 在工作台和阅读器汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
+- `task-center.js` 在工作台标题动作栏和阅读器左下角（视频全屏时自动移至左上角，避开右侧 AI 发送按钮与底部播控栏）汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
 - `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持入库前一键清洗标题、选择栏目或合并附件、即时新建子文件夹与套用研究标签。
 - `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现 PDF / PPT 批注元素级无冲突 CRDT 合并（含同页幻灯片离线并发批注无损归并）与 `PBKDF2-HKDF-AES256GCM` 端到端加解密。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。

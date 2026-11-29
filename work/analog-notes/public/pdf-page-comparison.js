@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 读取当前 PDF 阅读会话、pdf-compare-prefetch.js 预译调度器与 PdfMathTranslate 桥。
- * [OUTPUT]: 提供 installPdfPageComparison，渲染原文与译文双栏虚拟滚动画布并同步阅读位置。
- * [POS]: PDF 阅读器整页对照视图控制器，支持多档模型与版面模式即时热切换。
+ * [OUTPUT]: 提供 installPdfPageComparison，在保留目录/翻译/AI 侧栏的前提下渲染双栏可选词对照画布并同步阅读进度。
+ * [POS]: PDF 阅读器整页对照视图控制器，默认启用智能保版面模式护航公式图表，支持多档模型即时热切换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -12,6 +12,9 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     return;
   }
 
+  const pdfScroller = layout.querySelector('#pdfScroll');
+  const annotationGroup = tools.querySelector('.pdf-annotation-tools');
+  const menuToggle = bar.querySelector('#pdfViewMenuToggle');
   const view = document.createElement('section');
   view.className = 'pdf-page-comparison';
   view.setAttribute('aria-label', '整页对照翻译');
@@ -30,21 +33,24 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     + '<option value="large">本地精译 · 4B</option>'
     + '<option value="api">专用翻译 API（百度 / 微软）</option>'
     + '<option value="openai">AI 大模型</option></select>'
-    + '<select aria-label="对照排版模式" title="极速版面跳过复杂版面检测与全量字库裁剪，速度提升数倍；公式较多时可切至公式精排">'
-    + '<option value="fast">极速版面（推荐）</option>'
-    + '<option value="full">公式精排</option></select>'
+    + '<select aria-label="对照排版模式" title="智能保版面基于本地视觉模型精准保护行间公式、图表与多栏结构；纯文字长文可切至极速直排">'
+    + '<option value="full">智能保版面（推荐）</option>'
+    + '<option value="fast">极速直排</option></select>'
     + '<span role="status"></span><button type="button" class="secondary" data-retry hidden>重试</button></header>'
     + '<div class="pdf-compare-scroll" tabindex="0" aria-label="原文与译文页面">'
-    + '<div class="pdf-compare-pages"><div class="pdf-compare-captions"><span>原始 PDF</span>'
-    + '<span>中文译文</span></div><div class="pdf-compare-stack"></div></div></div>';
-  layout.after(view);
+    + '<div class="pdf-compare-pages"><div class="pdf-compare-captions"><span>原始 PDF（可选词）</span>'
+    + '<span>中文译文（可选词）</span></div><div class="pdf-compare-stack"></div></div></div>';
+  if (pdfScroller) pdfScroller.after(view);
+  else layout.append(view);
+
   const get = selector => view.querySelector(selector);
   const scroll = get('.pdf-compare-scroll');
   const pages = get('.pdf-compare-pages');
   const stack = get('.pdf-compare-stack');
   const input = get('input');
   const [zoom, engine, layoutSelect] = view.querySelectorAll('select');
-  addPdfZoomOptions(zoom);
+  const zoomLevels = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+  addPdfZoomOptions(zoom, zoomLevels);
   const status = get('[role="status"]');
   const retry = get('[data-retry]');
   const prev = get('[data-prev]');
@@ -60,6 +66,14 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
   let memoBytes = 0;
   const memoLimit = 80 * 1024 * 1024;
 
+  function syncMenuChrome(active) {
+    button.setAttribute('aria-pressed', String(active));
+    if (menuToggle) {
+      menuToggle.setAttribute('aria-pressed', String(active));
+      menuToggle.innerHTML = (active ? '整页对照' : '阅读模式') + ' <span aria-hidden="true">⌄</span>';
+    }
+  }
+
   function remember(key, result) {
     if (result.blob.size > memoLimit) return;
     forget(key);
@@ -74,7 +88,7 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
   }
 
   const enginePreferenceKey = 'donote.pdf.comparison.engine';
-  const layoutPreferenceKey = 'donote.pdf.comparison.layout';
+  const layoutPreferenceKey = 'donote.pdf.comparison.layout.v2';
   const createTranslation = createCompareTranslationSpec;
   const placeholder = comparePlaceholder;
   const showError = compareShowError;
@@ -101,7 +115,7 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
       run.height = scroll.clientHeight;
       pages.style.setProperty('--compare-window-height', run.height + 'px');
     }
-    const fit = Math.max(152, (scroll.clientWidth - 36) / 2);
+    const fit = Math.max(152, (scroll.clientWidth - 38) / 2);
     const width = Math.round(fit * (Number(zoom.value) || 1));
     if (width === run.width) {
       if (heightChanged) refresh(run);
@@ -156,6 +170,7 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
       const job = slot[name];
       if (job?.width === run.width) continue;
       job?.render.cancel();
+      job?.text?.cancel?.();
       const viewport = pdfPage.getViewport({scale: run.width / pdfPage.getViewport({scale: 1}).width});
       const canvas = createPdfPageCanvas(viewport);
       const render = pdfPage.render({
@@ -163,9 +178,22 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
         viewport,
         transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0],
       });
-      const paint = slot[name] = {render, width: run.width};
-      render.promise.then(() => {
-        if (activeSlot(run, slot) && slot[name] === paint) node.replaceChildren(canvas);
+      const paint = slot[name] = {render, text: null, width: run.width};
+      render.promise.then(async () => {
+        if (!activeSlot(run, slot) || slot[name] !== paint) return;
+        const layer = document.createElement('div');
+        layer.className = 'pdf-text-layer textLayer';
+        layer.style.setProperty('--scale-factor', viewport.scale);
+        layer.style.setProperty('--total-scale-factor', viewport.scale);
+        node.replaceChildren(canvas, layer);
+        if (session.library?.TextLayer) {
+          paint.text = new session.library.TextLayer({
+            textContentSource: pdfPage.streamTextContent(),
+            container: layer,
+            viewport
+          });
+          await paint.text.render().catch(() => {});
+        }
       }).catch(() => {
         if (!activeSlot(run, slot) || slot[name] !== paint) return;
         if (node === slot.target) {
@@ -182,9 +210,10 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
   function markTranslated(run, record, result) {
     const phase = result.untranslated ? (result.skippedParagraphs ? 'error' : 'done') :
       (result.skippedParagraphs ? 'partial' : 'done');
-    const message = result.untranslated ? '第 ' + record.number + ' 页未生成中文译文' :
-      '已翻译第 ' + record.number + ' 页' +
-      (result.skippedParagraphs ? '，' + result.skippedParagraphs + ' 个段落保留原文。' : '');
+    const message = result.untranslated
+      ? (result.skippedParagraphs ? '第 ' + record.number + ' 页译文未完成，可点重试' : '第 ' + record.number + ' 页无需翻译（已保留原版面）')
+      : '已翻译第 ' + record.number + ' 页' +
+        (result.skippedParagraphs ? '，' + result.skippedParagraphs + ' 个段落保留原文。' : '');
     record.paragraphs.length = 0;
     record.error = '';
     record.hasResult = true;
@@ -194,13 +223,18 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
   async function renderTranslation(run, slot, result) {
     if (!activeSlot(run, slot)) return;
     slot.targetPaint?.render.cancel();
+    slot.targetPaint?.text?.cancel?.();
     if (slot.task) void slot.task.destroy().catch(() => {});
     slot.targetPaint = slot.targetPage = slot.task = null;
     slot.renderError = null;
     const version = slot.targetVersion = (slot.targetVersion || 0) + 1;
     const stillCurrent = () => activeSlot(run, slot) && slot.targetVersion === version;
-    if (result.untranslated) {
-      placeholder(slot.target, result.skippedParagraphs ? '本页未生成有效译文。' : '没有可显示的译文。扫描页可先做 OCR。');
+    if (result.untranslated && result.skippedParagraphs) {
+      placeholder(slot.target, '本页未生成有效译文，可点击右上角「重试」或切换翻译源。');
+      return;
+    }
+    if (result.untranslated && !(result.blob instanceof Blob && result.blob.size > 0)) {
+      placeholder(slot.target, '没有可显示的译文。扫描页可先做识字。');
       return;
     }
     try {
@@ -360,7 +394,6 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     if (state !== run || run.userCancelled) return;
     const current = translationRecord(run, run.page);
     if (run.job) {
-      // Abort background neighbor if current visible page is uncached, or if job fell outside ±5 window
       if ((current.phase === 'pending' && run.job.record !== current) ||
           Math.abs(run.job.record.number - run.page) > 5) {
         run.job.controller.abort();
@@ -449,7 +482,9 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     run.mounted.delete(slot.number);
     slot.controller.abort();
     slot.sourcePaint?.render.cancel();
+    slot.sourcePaint?.text?.cancel?.();
     slot.targetPaint?.render.cancel();
+    slot.targetPaint?.text?.cancel?.();
     if (slot.task) void slot.task.destroy().catch(() => {});
     const row = run.rows[slot.number - 1];
     row.setAttribute('aria-hidden', 'true');
@@ -458,10 +493,11 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
 
   function refresh(run) {
     if (state !== run || !run.width) return;
-    const page = indexAt(run, scroll.scrollTop + 2) + 1;
+    const page = indexAt(run, scroll.scrollTop + 4) + 1;
     const end = indexAt(run, scroll.scrollTop + scroll.clientHeight) + 1;
     const changed = run.page !== page;
     run.page = page;
+    if (session.page !== page) session.activatePage?.(page);
     if (document.activeElement !== input) input.value = String(page);
     prev.disabled = page === 1;
     next.disabled = page === total;
@@ -485,10 +521,16 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     refresh(run);
   }
 
+  function externalJump(number, fraction = 0) {
+    if (state) jumpToPage(state, number, fraction);
+  }
+
   function stop({background = false} = {}) {
     const run = state;
     if (!run) return;
     state = null;
+    if (session.externalModeJump === externalJump) session.externalModeJump = null;
+    syncMenuChrome(false);
     clearTimeout(run.timer);
     cancelAnimationFrame(scrollFrame);
     scrollFrame = 0;
@@ -513,9 +555,33 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     }
   }
 
+  function leaveComparisonSync() {
+    if (!state) return null;
+    const anchor = position(state);
+    stop({background: true});
+    view.hidden = true;
+    for (const node of [layout, originalBar, tools, bar]) node.hidden = false;
+    if (pdfScroller) pdfScroller.hidden = false;
+    if (annotationGroup) annotationGroup.hidden = false;
+    return anchor;
+  }
+  session.leaveComparison = leaveComparisonSync;
+
   const resize = new ResizeObserver(() => { if (state) adjustWidth(state); });
   resize.observe(scroll);
   zoom.onchange = () => { if (state) adjustWidth(state); };
+  scroll.addEventListener('wheel', event => {
+    if ((!event.ctrlKey && !event.metaKey) || !state) return;
+    event.preventDefault();
+    const current = Math.round((Number(zoom.value) || 1) * 100);
+    const nextPct = event.deltaY < 0
+      ? zoomLevels.find(v => v > current) ?? zoomLevels[zoomLevels.length - 1]
+      : [...zoomLevels].reverse().find(v => v < current) ?? zoomLevels[0];
+    if (nextPct !== current) {
+      zoom.value = String(nextPct / 100);
+      adjustWidth(state);
+    }
+  }, {passive: false, signal: session.controller.signal});
   scroll.onscroll = () => {
     if (!state || scrollFrame) return;
     scrollFrame = requestAnimationFrame(() => {
@@ -528,6 +594,7 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
   next.onclick = () => { if (state) jumpToPage(state, state.page + 1); };
   input.onchange = () => { if (state) jumpToPage(state, Number(input.value)); };
   input.onkeydown = event => { if (event.key === 'Enter') input.blur(); };
+
   function switchTranslationOption() {
     const run = state;
     if (!run) return;
@@ -561,6 +628,7 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     state.engines.clear();
     switchTranslationOption();
   }, {signal: session.controller.signal});
+
   retry.onclick = () => {
     const run = state;
     if (run) run.userCancelled = false;
@@ -591,22 +659,24 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
     queueTranslation(run);
   };
 
-  get('[data-return]').onclick = async () => {
-    if (!state) return;
-    const anchor = position(state);
-    stop({background: true});
-    view.hidden = true;
-    for (const node of [layout, originalBar, tools, bar]) node.hidden = false;
+  async function returnToOriginalPdf() {
+    const anchor = leaveComparisonSync();
+    if (!anchor) return;
     await session.showPage(anchor.page, anchor.scroll);
     bar.querySelector('#pdfViewMenuToggle')?.focus({preventScroll: true});
-  };
+  }
+  get('[data-return]').onclick = returnToOriginalPdf;
 
   button.onclick = async () => {
-    if (state || starting) return;
+    if (starting) return;
+    if (state) {
+      await returnToOriginalPdf();
+      return;
+    }
     starting = true;
     try {
       await stopCompareBgJob();
-      if (layout.hidden) await leaveReflow();
+      await leaveReflow();
       session.controller.signal.throwIfAborted();
       const blob = session.sourceBlob;
       if (!blob?.size) {
@@ -628,11 +698,12 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
         configuredProvider === 'openai' && window.desktopTranslation?.openaiConfigured?.() ? 'openai' :
         (window.desktopTranslation?.localConfigured?.() ? (window.desktopTranslation?.localModelPreference?.() || 'compact') : 'offline');
       engine.value = ['offline', 'tiny', 'compact', 'large', 'api', 'openai'].includes(choice) ? choice : defaultChoice;
-      layoutSelect.value = savedLayout === 'full' ? 'full' : 'fast';
+      layoutSelect.value = savedLayout === 'fast' ? 'fast' : 'full';
       const fragment = document.createDocumentFragment();
       const rows = Array.from({length: total}, (_, index) => {
         const row = document.createElement('section');
         row.className = 'pdf-compare-row';
+        row.dataset.comparePage = String(index + 1);
         row.setAttribute('aria-label', '第 ' + (index + 1) + ' 页');
         row.setAttribute('aria-hidden', 'true');
         fragment.append(row);
@@ -650,7 +721,18 @@ function installPdfPageComparison(session, {button, layout, originalBar, tools, 
       stack.style.setProperty('--compare-default-ratio', viewport.width / viewport.height);
       pages.style.removeProperty('--compare-last-ratio');
       stack.replaceChildren(fragment);
-      for (const node of [layout, originalBar, tools, bar]) node.hidden = true;
+      session.externalModeJump = externalJump;
+      layout.hidden = false;
+      tools.hidden = false;
+      bar.hidden = false;
+      originalBar.hidden = true;
+      if (pdfScroller) pdfScroller.hidden = true;
+      if (annotationGroup) annotationGroup.hidden = true;
+      if (innerWidth < 1380) {
+        layout.classList.add('hide-outline');
+        tools.querySelector('#togglePdfOutline')?.setAttribute('aria-expanded', 'false');
+      }
+      syncMenuChrome(true);
       view.hidden = false;
       adjustWidth(state);
       jumpToPage(state, start, fraction);

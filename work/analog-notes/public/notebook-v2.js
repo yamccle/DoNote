@@ -231,7 +231,7 @@ $('profileDeleteAccept').onclick=async()=>{
   try{
    const prefix=checkpointKey(id,'');
    for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key?.startsWith(prefix))localStorage.removeItem(key)}
-   localStorage.removeItem('analog-ai-settings/'+id);localStorage.removeItem('analog-last-export/'+id);
+   localStorage.removeItem('analog-ai-settings/'+id);localStorage.removeItem('analog-last-export/'+id);localStorage.removeItem('donote-circuit-glossary/'+id);localStorage.removeItem('pdf-reflow-zoom/'+id);
   }catch{}
   aiCredentials.delete(id);cancelProfileDeletion();resetProfileForm();
   if(active){updateIdentity();switchView('all');$('reminderInput').value=''}

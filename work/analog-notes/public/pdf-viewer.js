@@ -439,6 +439,11 @@ function installPdfPageStack(session, toolbar, scroller) {
       const bounds = target && pdfDestinationBounds(base, target);
       if (bounds) restore = bounds.top;
       else if (target?.[2] === null && ['FitH', 'FitBH'].includes(target[1]?.name)) restore = origin?.scroll || 0;
+      if (scroller.hidden && typeof session.externalModeJump === 'function') {
+        activatePage(number);
+        await session.externalModeJump(number, restore || 0);
+        return true;
+      }
       if (!slots.length || layoutZoom !== zoom.value ||
           (layoutZoom === 'fit' && viewportWidth !== scroller.clientWidth)) updatePageLayout(page);
       const slot = slots[number - 1];
@@ -553,6 +558,11 @@ function installPdfPageStack(session, toolbar, scroller) {
   zoom.onchange = applyZoom;
   zoomOut.onclick = () => stepZoom(-1);
   zoomIn.onclick = () => stepZoom(1);
+  scroller.addEventListener('wheel', event => {
+    if ((!event.ctrlKey && !event.metaKey) || scroller.hidden) return;
+    event.preventDefault();
+    void stepZoom(event.deltaY < 0 ? 1 : -1);
+  }, { passive: false, signal: session.controller.signal });
   return updateZoomButtons;
 }
 

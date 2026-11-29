@@ -86,8 +86,20 @@ function savePdfMarks(session){
 }
 function capturePdfSelection(session){
  const selection=getSelection(),box=session.pageBox,previous=session.picked?.page===session.page?session.picked:null;
- if(!selection?.rangeCount||selection.isCollapsed||!box||session.restoring)return previous;
- const range=selection.getRangeAt(0),layer=box.querySelector('.pdf-text-layer');
+ if(!selection?.rangeCount||selection.isCollapsed||session.restoring)return previous;
+ const range=selection.getRangeAt(0);
+ const startEl=range.startContainer.nodeType===Node.ELEMENT_NODE?range.startContainer:range.startContainer.parentElement;
+ const endEl=range.endContainer.nodeType===Node.ELEMENT_NODE?range.endContainer:range.endContainer.parentElement;
+ const altHost=startEl?.closest?.('[data-reflow-page],[data-compare-page]');
+ if(altHost&&altHost===endEl?.closest?.('[data-reflow-page],[data-compare-page]')){
+  const quote=selection.toString().trim().slice(0,20000);
+  if(!quote)return previous;
+  const page=Number(altHost.dataset.reflowPage||altHost.dataset.comparePage)||session.page;
+  session.picked={page,quote,rects:[]};
+  return session.picked;
+ }
+ if(!box)return previous;
+ const layer=box.querySelector('.pdf-text-layer');
  if(!layer?.contains(range.startContainer)||!layer.contains(range.endContainer))return previous;
  const quote=selection.toString().trim().slice(0,20000);if(!quote)return previous;
  const bounds=box.getBoundingClientRect(),rects=[],textRange=document.createRange();

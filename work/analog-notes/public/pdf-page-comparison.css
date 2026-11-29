@@ -1,5 +1,10 @@
-
-.pdf-page-comparison {display:flex;flex:1;min-height:0;flex-direction:column;background:var(--pdf-canvas)}
+/**
+ * [INPUT]: 读取阅读器主题令牌、双栏页面宽度变量与暗色反转属性（data-pdf-invert）。
+ * [OUTPUT]: 定义 PDF 整页对照阅读模式的工具栏、双栏虚拟滚动容器、可选词文本层、暗色加载底板与纸面反色样式。
+ * [POS]: 整页对照视图专属样式表，与 pdf-page-comparison.js 和 design-system.css 协同工作。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.pdf-page-comparison {display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;background:var(--pdf-canvas)}
 .pdf-page-comparison[hidden],.pdf-compare-toolbar [hidden] {display:none}
 .pdf-compare-toolbar {
  display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 12px;
@@ -12,30 +17,42 @@
 }
 .pdf-compare-toolbar button:hover {background:var(--surface-hover)}
 .pdf-compare-toolbar button:disabled {opacity:.45;cursor:default}
-.pdf-compare-toolbar button[data-return] {color:var(--accent)}
+.pdf-compare-toolbar button[data-return] {color:var(--accent);font-weight:600}
 .pdf-compare-toolbar .pdf-toolbar-group > button {width:30px;font-size:17px;border-color:transparent}
 .pdf-compare-toolbar input {width:7ch;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
 .pdf-compare-toolbar input::-webkit-inner-spin-button {appearance:none}
-.pdf-compare-toolbar select {max-width:min(100%,12em)}
+.pdf-compare-toolbar select {max-width:min(100%,14em)}
 .pdf-compare-toolbar [data-total] {
  padding-inline:3px;color:var(--muted);font-size:var(--type-label);font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 .pdf-compare-toolbar [role="status"] {
  min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:var(--type-caption);
 }
-.pdf-compare-scroll {position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;padding-inline:12px}
-.pdf-compare-pages {width:calc(2 * var(--compare-page-width, 152px) + 12px);margin-inline:auto}
-.pdf-compare-captions,.pdf-compare-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pdf-compare-scroll {position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;padding:0 12px 20px}
+.pdf-compare-pages {width:calc(2 * var(--compare-page-width, 152px) + 14px);margin-inline:auto}
+.pdf-compare-captions,.pdf-compare-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .pdf-compare-captions {
- padding-block:8px;color:var(--text-soft);font-size:var(--type-label);font-weight:600;
+ position:sticky;top:0;z-index:5;padding:7px 2px;background:color-mix(in srgb,var(--pdf-canvas) 92%,transparent);
+ backdrop-filter:blur(6px);color:var(--text-soft);font-size:var(--type-label);font-weight:600;
 }
 .pdf-compare-captions span {padding-inline:2px}
 .pdf-compare-stack {padding-bottom:max(0px,calc(var(--compare-window-height,0px) - var(--compare-page-width,152px) / var(--compare-last-ratio,var(--compare-default-ratio,.75))))}
 .pdf-compare-row {height:calc(var(--compare-page-width,152px) / var(--compare-page-ratio,var(--compare-default-ratio,.75)))}
+.pdf-compare-row + .pdf-compare-row {margin-top:14px}
 .pdf-compare-row>div {
- min-height:0;background:white;color:#24282c;overflow:auto;box-shadow:0 0 0 1px var(--line);
+ position:relative;min-height:0;border-radius:4px;background:var(--pdf-paper,#fff);color:#24282c;
+ overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.07),0 0 0 1px var(--line);
+}
+.pdf-compare-row>div:not(:has(canvas)) {overflow:auto}
+:root[data-theme=dark] .pdf-compare-row>div:not(:has(canvas)) {
+ background:var(--surface);color:var(--ink);
+}
+:root[data-pdf-invert=on][data-theme=dark] .pdf-compare-row>div:has(canvas) {
+ background:#161616;
 }
 .pdf-compare-pages canvas {display:block;width:100%;height:auto}
+:root[data-pdf-invert=on][data-theme=dark] .pdf-compare-pages canvas {filter:invert(.9) hue-rotate(180deg)}
+.pdf-compare-row .pdf-text-layer {position:absolute;inset:0;z-index:2}
 .pdf-compare-message {display:grid;place-content:start center;min-height:8rem;margin:0;padding:30px 12px;text-align:center;font-size:var(--type-label)}
 .pdf-compare-snippets {padding:16px 20px;overflow-wrap:anywhere;line-height:1.6}
 .pdf-compare-snippets p {margin:0 0 1em}

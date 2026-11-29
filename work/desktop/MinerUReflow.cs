@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 WebView2 发来的 mineru-open/chunk/ready/parse/cancel/close 消息与 PDF 分块字节流。
+ * [OUTPUT]: 管理常驻 Python 智能排版工作进程（mineru-reflow.py）、SHA-256 磁盘缓存与结果回传。
+ * [POS]: WorkspaceWindow 的智能排版宿主分部类，衔接前端 pdf-reflow.js 与本地版面识别服务。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -128,7 +134,7 @@ internal sealed partial class WorkspaceWindow
     private async Task ParseMinerUPages(CoreWebView2 web, string id, int start, int end, string tier)
     {
         var cachePath = Path.Combine(dataRoot, "MinerU", "cache", mineruPdfHash,
-            tier + "-reflow-v5-" + start + "-" + end + ".json");
+            tier + "-reflow-v6-" + start + "-" + end + ".json");
         Dictionary<string, object> result = null;
         try
         {
@@ -145,17 +151,28 @@ internal sealed partial class WorkspaceWindow
             {
                 var range = start == end ? start.ToString() : start + "–" + end;
                 PostWorkspaceMessage(web, new { type = "mineru-reflow-progress", id,
-                    status = "MinerU 正在解析第 " + range + " 页…" });
+                    status = "正在智能识别第 " + range + " 页版面与公式…" });
                 await process.StandardInput.WriteLineAsync(mineruJson.Serialize(new { start, end, tier }));
-                var output = process.StandardOutput.ReadLineAsync();
+                string text = null;
                 using (var timeout = new CancellationTokenSource())
                 {
                     var deadline = Task.Delay(TimeSpan.FromMinutes(20), timeout.Token);
-                    if (await Task.WhenAny(output, deadline) != output)
-                        throw new InvalidOperationException("MinerU 解析超时。");
+                    for (var guard = 0; guard < 32; guard++)
+                    {
+                        var output = process.StandardOutput.ReadLineAsync();
+                        if (await Task.WhenAny(output, deadline) != output)
+                            throw new InvalidOperationException("智能版面解析超时。");
+                        var candidate = await output;
+                        if (candidate == null) break;
+                        var trimmed = candidate.Trim();
+                        if (trimmed.StartsWith("{", StringComparison.Ordinal))
+                        {
+                            text = trimmed;
+                            break;
+                        }
+                    }
                     timeout.Cancel();
                 }
-                var text = await output;
                 if (mineruProcess != process) return;
                 if (String.IsNullOrEmpty(text))
                     throw new InvalidOperationException("MinerU 进程已退出，请重试。");
@@ -234,7 +251,7 @@ internal sealed partial class WorkspaceWindow
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllText(temporary, mineruJson.Serialize(result), Encoding.UTF8);
+            File.WriteAllText(temporary, mineruJson.Serialize(result), new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temporary, path, null);
             else File.Move(temporary, path);
         }

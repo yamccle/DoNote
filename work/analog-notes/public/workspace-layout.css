@@ -29,7 +29,7 @@
 }
 .intro [hidden], .section-heading[hidden] { display: none; }
 .workspace-intro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
-main:not([data-view="all"]) .workspace-intro-actions { display: none; }
+main:not([data-view="all"]) .workspace-intro-actions > :is(.date-block, #dashboardCustomize) { display: none; }
 main[data-view]:not([data-view="all"]) { padding-block-start: var(--space-4); }
 main[data-view]:not([data-view="all"]) #workspaceIntro { padding-block-end: 10px; margin-block-end: 12px; }
 main[data-view]:not([data-view="all"]) #pageTitle { font-size: clamp(1.3rem, 1.2rem + .36vw, 1.6rem); }

@@ -653,6 +653,7 @@ def main(request):
                     model=layout_model,
                     ultrafast=mode == "fast",
                     mono_only=True,
+                    skip_subset_fonts=bool(pages),
                     cancellation_event=cancel_event,
                 )
             except BaseException as stream_err:
@@ -683,9 +684,8 @@ def main(request):
                 translated_han = Counter(HAN_CHAR.findall(page.get_text()))
                 if not translated_han - original_han:
                     untranslated_pages.append(start + index)
-            if pages and mode == "fast":
-                # The upstream fast path skips subsetting. Subset just the PDF
-                # sent to the preview to avoid transferring the full CJK font.
+            if pages:
+                # Subset preview pages via MuPDF native C++ subsetter (~12x faster than Python fontTools).
                 translated.subset_fonts()
                 mono = translated.tobytes(deflate=True, garbage=3, use_objstms=1)
 

@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 接收工作台选择的云盘同步文件夹，以及分块写入的记录和附件。
- * [OUTPUT]: 保存文件夹路径，列出 DoNote 子目录，按块读写文件，并把外部变更通知工作台。
+ * [OUTPUT]: 保存文件夹路径，列出 DoNote 子目录，按块读写文件，过滤本机自写回声并把外部增删改通知工作台。
  * [POS]: Windows 宿主的文件夹对齐。云盘客户端负责外网传输。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -71,6 +71,7 @@ internal sealed partial class WorkspaceWindow
         folderSyncWatcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
         folderSyncWatcher.Changed += OnFolderSyncChanged;
         folderSyncWatcher.Created += OnFolderSyncChanged;
+        folderSyncWatcher.Deleted += OnFolderSyncChanged;
         folderSyncWatcher.Renamed += OnFolderSyncChanged;
         folderSyncWatcher.EnableRaisingEvents = true;
     }
@@ -265,9 +266,9 @@ internal sealed partial class WorkspaceWindow
         folderSyncPutStream.Flush(true);
         folderSyncPutStream.Dispose();
         folderSyncPutStream = null;
+        NoteFolderSyncWrite(folderSyncPutFinal);
         if (File.Exists(folderSyncPutFinal)) File.Replace(folderSyncPutPending, folderSyncPutFinal, null);
         else File.Move(folderSyncPutPending, folderSyncPutFinal);
-        NoteFolderSyncWrite(folderSyncPutFinal);
         folderSyncPutPending = null;
         folderSyncPutFinal = null;
     }
@@ -331,21 +332,21 @@ internal sealed partial class WorkspaceWindow
                 var full = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), true);
                 var pending = full + "." + Guid.NewGuid().ToString("N") + ".partial";
                 File.WriteAllText(pending, body, new UTF8Encoding(false));
+                NoteFolderSyncWrite(full);
                 if (File.Exists(full)) File.Replace(pending, full, null);
                 else File.Move(pending, full);
-                NoteFolderSyncWrite(full);
                 PostFolderSync(web, new { type = "folder-sync-result", id, written = true });
             }
             else if (action == "remove")
             {
                 var full = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), false);
-                if (File.Exists(full)) File.Delete(full);
                 NoteFolderSyncWrite(full);
+                if (File.Exists(full)) File.Delete(full);
                 PostFolderSync(web, new { type = "folder-sync-result", id, removed = true });
             }
             else if (action == "put-start")
             {
-                if (folderSyncPutStream != null) throw new InvalidOperationException("上一个同步文件尚未写完。");
+                CancelFolderSyncTransfer();
                 var size = FolderSyncLong(request, "size");
                 if (size < 0 || size > 2L * 1024 * 1024 * 1024) throw new InvalidDataException("同步文件大小无效。");
                 folderSyncPutFinal = FolderSyncChild(CloudValue(request, "kind"), CloudValue(request, "name"), true);

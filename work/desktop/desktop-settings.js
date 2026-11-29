@@ -164,6 +164,7 @@
       }
       window.desktopAiHub?.ready?.().catch(() => {});
     };
+    window.addEventListener('donote-translation-settings-change', refreshTranslationSummary);
     const setCaptionFields = () => {
       const value = captionValue();
       document.getElementById('captionSize').value = value.size;

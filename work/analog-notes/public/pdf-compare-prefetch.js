@@ -88,9 +88,9 @@ function startCompareBgPrefetch({ exitPage, total, translation, opening, blob, d
   activeCompareBgJob = { abort: () => { bgController.abort(); docController.abort(); }, done };
 }
 
-function createCompareTranslationSpec(run, choice, layoutMode = 'fast', profileId = appState?.activeId) {
+function createCompareTranslationSpec(run, choice, layoutMode = 'full', profileId = appState?.activeId) {
   const settings = window.desktopTranslation;
-  const mode = layoutMode === 'full' ? 'full' : 'fast';
+  const mode = layoutMode === 'fast' ? 'fast' : 'full';
   const preference = choice === 'offline' ? 'offline' :
     choice === 'api' ? 'api' :
     choice === 'openai' ? 'openai' :
@@ -103,7 +103,7 @@ function createCompareTranslationSpec(run, choice, layoutMode = 'fast', profileI
   const glossarySig = typeof circuitGlossarySignature === 'function' ? circuitGlossarySignature(profileId) : '';
   return {
     preference, mode, glossary, records: new Map(),
-    key(number) { return JSON.stringify([run.fingerprint, modelKey, 'pdf2zh-' + mode + '-v2-en-zh', glossarySig, number]); }
+    key(number) { return JSON.stringify([run.fingerprint, modelKey, 'pdf2zh-' + mode + '-v3-en-zh', glossarySig, number]); }
   };
 }
 

@@ -127,7 +127,7 @@ function renderWorkspaceToolbar(){
  if(workspaceSearchAction.parentElement!==morePanel)morePanel.prepend(workspaceSearchAction);
  if(library){
   renderToolbarFilterStatus($('libraryFiltersToggle'),[
-   $('libraryKind').value,$('libraryStatus').value,$('readingListFilter').value,topic,$('sort').value!=='date'
+   $('libraryKind').value,$('libraryStatus').value,$('readingListFilter')?.value,topic,$('sort').value!=='recent-open'
   ]);
  }else{
   renderToolbarFilterStatus($('workspaceFiltersToggle'),[

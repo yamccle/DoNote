@@ -1,3 +1,9 @@
+"""
+[INPUT]: 读取页面渲染图像数组与内置 ONNX DocLayout-YOLO 权重路径。
+[OUTPUT]: 提供 DocLayoutModel 与 OnnxModel，输出文档版面检测框与类别索引。
+[POS]: PDF 版面视觉检测推理封装，供 high_level.py 与智能排版服务调用。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import abc
 import logging
 import os
@@ -5,7 +11,6 @@ import os
 import cv2
 import numpy as np
 import ast
-from babeldoc.assets.assets import get_doclayout_onnx_model_path
 
 try:
     import onnx
@@ -126,6 +131,7 @@ class OnnxModel(DocLayoutModel):
 
     @staticmethod
     def from_pretrained():
+        from babeldoc.assets.assets import get_doclayout_onnx_model_path
         pth = get_doclayout_onnx_model_path()
         return OnnxModel(pth)
 

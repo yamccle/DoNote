@@ -319,13 +319,15 @@
 
 .reader-task-pill {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  left: 16px;
+  right: auto;
+  bottom: 16px;
   z-index: 60;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  max-width: min(320px, calc(100vw - 360px));
+  padding: 8px 13px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--accent, #2e5984) 35%, transparent);
   background: color-mix(in srgb, var(--surface, #ffffff) 94%, transparent);
@@ -335,6 +337,24 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.reader-task-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#reader.reader-video-expanded .reader-task-pill {
+  top: 52px;
+  bottom: auto;
+}
+
+@media (max-width: 720px) {
+  .reader-task-pill {
+    max-width: calc(100vw - 32px);
+  }
 }
 
 .reader-task-pill[hidden] {

@@ -22,6 +22,7 @@
     let hubState = null;
     let loadingPromise = null;
     const el = id => document.getElementById(id);
+    const normBaseUrl = url => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
 
     function hubRequest(payload, timeoutMs = 30000) {
       const id = crypto.randomUUID();
@@ -57,7 +58,13 @@
           ? `已加密保存 ${count} 个大模型服务商 · 一次填 Key 供 PDF 问答、视频视觉与字幕共用`
           : '管理 DeepSeek、通义千问、OpenAI 或本机 Ollama 密钥（专用翻译 API 在上方「翻译服务设置」独立配置）';
       }
-      const setPill = (id, text) => { const node = el(id); if (node) node.textContent = text || '未配置'; };
+      const setPill = (id, text) => {
+        const node = el(id);
+        if (!node) return;
+        const label = text || '未配置';
+        node.textContent = label;
+        if (node.parentElement) node.parentElement.title = label;
+      };
       setPill('settingsSceneReader', s.summaries?.reader || '未配置');
       setPill('settingsSceneVision', s.summaries?.vision || '未配置');
       setPill('settingsSceneSubtitle', s.summaries?.subtitle || '未配置');
@@ -108,6 +115,15 @@
     function renderProviderList() {
       const box = el('aiHubProviderList');
       const providers = hubState?.providers || [];
+      dialog.querySelectorAll('[data-ai-preset]').forEach(chip => {
+        const preset = PRESETS[chip.dataset.aiPreset];
+        if (!preset) return;
+        const matched = providers.some(p => normBaseUrl(p.baseUrl) === normBaseUrl(preset.baseUrl));
+        chip.classList.toggle('is-configured', matched);
+        const shortName = chip.dataset.aiPreset === 'siliconflow' ? '硅基流动' : preset.name;
+        chip.textContent = (matched ? '✓ ' : '+ ') + shortName;
+        chip.title = matched ? `已配置 ${preset.name}，点击直接编辑或更换密钥` : `一键填入 ${preset.name} 接口与默认模型`;
+      });
       box.replaceChildren();
       if (!providers.length) {
         const empty = document.createElement('p');
@@ -324,7 +340,10 @@
     dialog.querySelectorAll('[data-ai-preset]').forEach(chip => {
       chip.onclick = () => {
         const preset = PRESETS[chip.dataset.aiPreset];
-        if (preset) openProviderEditor(null, preset);
+        if (!preset) return;
+        const existing = (hubState?.providers || []).find(p => normBaseUrl(p.baseUrl) === normBaseUrl(preset.baseUrl));
+        if (existing) openProviderEditor(existing);
+        else openProviderEditor(null, preset);
       };
     });
     el('aiHubShowAddBtn').onclick = () => openProviderEditor(null, null);

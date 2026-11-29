@@ -111,7 +111,7 @@
       triggerBtn.title = '查看后台下载、识别、翻译、备份与同步进度';
       triggerBtn.onclick = () => togglePopover(triggerBtn);
       const actions = intro.querySelector('.workspace-intro-actions');
-      if (actions) intro.insertBefore(triggerBtn, actions);
+      if (actions) actions.prepend(triggerBtn);
       else intro.append(triggerBtn);
     }
 
@@ -195,12 +195,14 @@
       if (running.length > 0) {
         const pct = primary.percent !== null ? ' · ' + primary.percent + '%' : '';
         readerPill.hidden = false;
+        readerPill.title = primary.title + pct;
         readerPill.innerHTML =
           '<span class="task-ring is-spinning" aria-hidden="true"></span>' +
-          '<span>' + esc(primary.title + pct) + '</span>' +
+          '<span class="reader-task-pill-text">' + esc(primary.title + pct) + '</span>' +
           (running.length > 1 ? '<span class="task-trigger-badge">' + running.length + '</span>' : '');
       } else {
         readerPill.hidden = true;
+        readerPill.title = '';
         readerPill.innerHTML = '';
       }
     }
