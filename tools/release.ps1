@@ -65,8 +65,12 @@ try {
     & (Join-Path $desktop 'build.ps1') -RuntimeArchive $runtime -Output $stage -ReleaseVersion $Version -SourceCommit $sourceCommit
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-static-gate.mjs')
     if ($LASTEXITCODE -ne 0) { throw '前端静态符号与体量门禁验证失败。' }
+    & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-release-consistency.mjs')
+    if ($LASTEXITCODE -ne 0) { throw '发布修订号与文档版本一致性校验失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-sync-and-crdt.mjs')
     if ($LASTEXITCODE -ne 0) { throw '批注 CRDT 与多账号附件归属隔离验证失败。' }
+    & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-r145-audit.mjs') (Join-Path $stage 'workspace')
+    if ($LASTEXITCODE -ne 0) { throw 'CSP 严格策略、万级 DOM 检索与并发批注合并审计验证失败。' }
     & (Join-Path $desktop 'make-update-patch.ps1') -Baseline $baseline -Target $stage -Destination $patch -BaseVersion $base.version -ReleaseVersion $Version
     if ($LASTEXITCODE -ne 0) { throw '增量更新补丁构建失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-workspace.mjs') (Join-Path $stage 'workspace')

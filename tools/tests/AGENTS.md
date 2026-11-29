@@ -18,6 +18,7 @@
 - `test-real-pdf.mjs` 测量真实长 PDF 与双栏论文的首次可阅读、目录树、中段摘录反向引用、多标签切换、跳末页、浏览器进程树峰值内存和索引续跑。样本不在时记为待验证。
 - `test-folder-sync-merge.mjs` 验证云盘文件夹对齐的更新时间、删除标记和目录合并，不启动桌面程序。
 - `test-sync-and-crdt.mjs` 验证批注 CRDT 零墙钟确定性合并（交换律与重入幂等）以及 `/api/sync/v1` 多账号同步附件归属隔离（跨账号读取拦截 `403`）。
+- `test-r145-audit.mjs` 在无 `bypassCSP` 的真实无头 Edge 中端到端核验严格 CSP 拦截内联脚本/属性事件、双会话批注乐观锁合并、`beforeunload` 同步草稿快照恢复与万级记录 DOM `< 50ms` 检索渲染。
 - `test-cloud-backup.mjs` 验证云备份目录和回环 WebDAV 的快照往返、先删标记后删归档的保留份数清理及失败保护。
 - `CloudBackupProbe.cs` 从命令行调用桌面云备份传输，供独立测试使用。
 - `README.md` 说明测试入口、依赖和覆盖范围。

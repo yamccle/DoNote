@@ -488,17 +488,22 @@ document.querySelectorAll('[data-tab]').forEach(b => {
   };
 });
 
-function handleSearchInput() {
+function handleSearchInput(e) {
   clearTimeout(searchDebounceTimer);
+  if (e?.isComposing) return;
   const raw = $('search').value;
-  if (raw === '' || raw.endsWith(' ')) {
+  if (raw === '' || raw.endsWith(' ') || records.length <= 1500) {
     render({ listOnly: true });
     return;
   }
-  searchDebounceTimer = setTimeout(() => render({ listOnly: true }), 140);
+  searchDebounceTimer = setTimeout(() => render({ listOnly: true }), 90);
 }
 
 $('search').oninput = handleSearchInput;
+$('search').addEventListener('compositionend', () => {
+  clearTimeout(searchDebounceTimer);
+  render({ listOnly: true });
+});
 $('search').addEventListener('keydown', e => {
   if (e.key === 'Enter') {
     clearTimeout(searchDebounceTimer);
