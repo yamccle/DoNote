@@ -19,6 +19,7 @@ import {createAccountApi} from './account-v1.mjs';
 const VERSION='1.3.0',MAX_FILE=100*1024*1024,SCOPES=['records:read','records:create','records:update','records:delete','files:read','files:write','subtitles:read','subtitles:write'];
 const subtitleScopes=['subtitles:read','subtitles:write'];
 const subtitleOperations={ 'subtitle-read':'subtitles:read', 'subtitle-translate':'subtitles:write', 'subtitle-append':'subtitles:write' };
+const evidenceOperations=new Set(['evidence-search','document-read','annotations-list']);
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
 const identifier=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(s)&&!Object.hasOwn(Object.prototype,s)&&s!=='prototype';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -65,9 +66,11 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
  let state;try{state=JSON.parse(await fs.readFile(statePath,'utf8'));if(state.version!==1)throw Error('数据版本不支持');if(Array.isArray(state.agents)&&state.agents.some(a=>a.revoked)){state.agents=state.agents.filter(a=>!a.revoked);await atomicJson(statePath,state)}}catch(error){if(error.code!=='ENOENT')throw error;state={version:1,profiles:{},agents:[],tasks:[],files:{},audit:[]};await atomicJson(statePath,state)}
  let pending=Promise.resolve();
  const subtitleResults=new Map();
+ const evidenceResults=new Map();
  const subtitleResultTimer=setInterval(()=>{
   const now=Date.now();
   for(const [id,item] of subtitleResults)if(item.expires<=now)subtitleResults.delete(id);
+  for(const [id,item] of evidenceResults)if(item.expires<=now)evidenceResults.delete(id);
  },60000);
  subtitleResultTimer.unref();
  const transact=fn=>{const result=pending.catch(()=>{}).then(async()=>{const next=structuredClone(state),value=await fn(next);await atomicJson(statePath,next);state=next;return value});pending=result;return result};
@@ -83,6 +86,35 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
   scope(who,'records:read');const profile=profileFor(who);
   return {profileId:profile.id,name:profile.name,categories:[...profile.categories,{id:'resource',name:'文献与媒体库',statuses:['待读','在读','已读']}],topics:profile.topics,syncedAt:profile.syncedAt,includeBody:profile.includeBody};
  }
+ function researchContextFor(who){
+  scope(who,'records:read');const profile=profileFor(who);
+  const openIssues=(profile.records||[]).filter(r=>r.type==='issue'&&r.status!=='已解决').slice(0,20).map(r=>({id:r.id,title:r.title,status:r.status,tags:r.tags||[]}));
+  const activePlans=(profile.records||[]).filter(r=>r.type==='plan'&&r.status==='进行中').slice(0,12).map(r=>({id:r.id,title:r.title,planStart:r.planStart,planEnd:r.planEnd}));
+  return {profileId:profile.id,name:profile.name,topics:profile.topics||[],openIssues,activePlans,syncedAt:profile.syncedAt};
+ }
+ function validateEvidenceTask(input){
+  const rec=input.record||{};
+  if(input.operation==='evidence-search'){
+   if(!bounded(rec.query,1000,true))throw fail('证据检索词无效。');
+   const sc=rec.scope??'all';
+   if(!['all','pdf','ppt','video','web','note'].includes(sc))throw fail('证据范围无效。');
+   const lim=rec.limit===undefined?8:Number(rec.limit);
+   if(!Number.isInteger(lim)||lim<1||lim>20)throw fail('limit 需在 1 到 20 之间。');
+   const sids=rec.sourceIds===undefined?[]:rec.sourceIds;
+   if(!Array.isArray(sids)||sids.length>40||sids.some(s=>!bounded(s,160,true)))throw fail('sourceIds 无效。');
+   return {query:rec.query.trim(),scope:sc,limit:lim,sourceIds:sids};
+  }
+  if(input.operation==='document-read'){
+   if(!identifier(rec.recordId)||!identifier(rec.fileId))throw fail('需要有效的 recordId 与 fileId。');
+   const ps=rec.pageStart===undefined?1:Number(rec.pageStart),pe=rec.pageEnd===undefined?ps+4:Number(rec.pageEnd);
+   if(!Number.isInteger(ps)||ps<1||ps>5000||!Number.isInteger(pe)||pe<ps||pe-ps>=20)throw fail('每次最多读取连续 20 页。');
+   return {recordId:rec.recordId,fileId:rec.fileId,pageStart:ps,pageEnd:pe};
+  }
+  if(rec.recordId!==undefined&&rec.recordId!==''&&!identifier(rec.recordId))throw fail('recordId 无效。');
+  if(rec.fileId!==undefined&&rec.fileId!==''&&!identifier(rec.fileId))throw fail('fileId 无效。');
+  if(rec.since!==undefined&&!bounded(rec.since,64))throw fail('since 时间格式无效。');
+  return {recordId:rec.recordId||'',fileId:rec.fileId||'',since:rec.since||''};
+ }
  function recordsFor(who,{query='',limit=50,offset=0}={}){
   scope(who,'records:read');const profile=profileFor(who);
   if(typeof query!=='string'||query.length>2000)throw fail('搜索内容无效。');
@@ -97,6 +129,11 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
   if(!who.owner&&task.operation==='subtitle-read'){
    scope(who,'subtitles:read');
    if(result&&result.expires>Date.now())return {...task,subtitleResult:result.value};
+  }
+  if(!who.owner&&evidenceOperations.has(task.operation)){
+   scope(who,'records:read');scope(who,'files:read');
+   const evRes=evidenceResults.get(task.id);
+   if(evRes&&evRes.expires>Date.now())return {...task,evidenceResult:evRes.value};
   }
   return task;
  }
@@ -208,17 +245,18 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
  async function enqueueTask(who,input){
         if(who.owner)throw fail('请使用独立助手令牌提交任务。');
     const operation=input?.operation,subtitleScope=Object.hasOwn(subtitleOperations,operation)?subtitleOperations[operation]:null;
-    if(!input||!identifier(input.requestId)||(!subtitleScope&&!['create','update','delete'].includes(operation)))
+    const isEvidenceOp=evidenceOperations.has(operation);
+    if(!input||!identifier(input.requestId)||(!subtitleScope&&!isEvidenceOp&&!['create','update','delete'].includes(operation)))
      throw fail('需要稳定的 requestId 和受支持的操作。');
-    const requiredScope=subtitleScope||'records:'+operation;
-    scope(who,requiredScope);
+    const requiredScopes=isEvidenceOp?['records:read','files:read']:[subtitleScope||'records:'+operation];
+    for(const perm of requiredScopes)scope(who,perm);
     const profile=profileFor(who);
-    const record=subtitleScope?validateSubtitleTask(who,input):validateRecord(input.record,profile,operation);
+    const record=isEvidenceOp?validateEvidenceTask(input):subtitleScope?validateSubtitleTask(who,input):validateRecord(input.record,profile,operation);
     for(const id of record.fileIds||[])if(state.files[id]?.profileId!==who.profileId)throw fail('附件不存在或不属于此工作台。',403);
     const task=await transact(s=>{
      const agent=s.agents.find(a=>a.id===who.id);
      if(!agent||agent.revoked)throw fail('令牌已撤销。',401);
-     scope(agent,requiredScope);
+     for(const perm of requiredScopes)scope(agent,perm);
      const linked=input.subtitleRequestId;
      if(linked!==undefined&&(!subtitleScope||operation==='subtitle-append'||!identifier(linked)))
       throw fail('字幕翻译请求编号无效。');
@@ -259,7 +297,7 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
     const agent=identity(req);
     res.removeHeader('WWW-Authenticate');
     if(agent.owner)throw fail('MCP 需要独立助手令牌。',403);
-    return await serveMcp(req,res,agent,{version:VERSION,reply,jsonBody,workspaceFor,recordsFor,enqueueTask,taskFor,uploadTextFile,lookupLiterature,listVideos,takeSubtitleRequest});
+    return await serveMcp(req,res,agent,{version:VERSION,reply,jsonBody,workspaceFor,researchContextFor,recordsFor,enqueueTask,taskFor,uploadTextFile,lookupLiterature,listVideos,takeSubtitleRequest});
    }
    const who=identity(req);
    if(route.startsWith('/api/sync/v1/')&&await handleSyncV1({req,res,url,route,who,owner,fail,identifier,bounded,jsonBody,transact,getState:()=>state,log,syncStore,reply}))return;
@@ -388,6 +426,12 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
      for(const [id,item] of subtitleResults)if(item.expires<=now)subtitleResults.delete(id);
      subtitleResults.set(value.id,{value:input.subtitleResult,expires:now+10*60*1000});
      if(subtitleResults.size>128)subtitleResults.delete(subtitleResults.keys().next().value);
+    }
+    if(evidenceOperations.has(value.operation)&&value.state==='applied'&&input.evidenceResult){
+     const now=Date.now();
+     for(const [id,item] of evidenceResults)if(item.expires<=now)evidenceResults.delete(id);
+     evidenceResults.set(value.id,{value:input.evidenceResult,expires:now+10*60*1000});
+     if(evidenceResults.size>128)evidenceResults.delete(evidenceResults.keys().next().value);
     }
     return reply(value);
    }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 ./openapi.json 数据契约与经过鉴权的 JSON-RPC 请求。
- * [OUTPUT]: 导出 MCP 协议工具描述列表与请求分发处理器（覆盖记录读写、文献元数据检索与视频字幕协同翻译）。
+ * [OUTPUT]: 导出 MCP 协议工具描述列表与请求分发处理器（覆盖记录读写、多模态证据检索/页面精读/批注读取/研究上下文、文献元数据检索与视频字幕协同翻译）。
  * [POS]: ai-bridge 的 Model Context Protocol 协议适配层，将外部助手工具调用映射为桥接队列任务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,10 @@ const tools=[
  {name:'write_video_subtitles',description:'Write new timed subtitle cues to an empty track or append to the end. Read the track first and pass total as expectedCount. Each cue needs start and end in seconds and English or Chinese text. To translate existing lines use write_subtitle_translations. Poll task_status until applied.',inputSchema:object({...videoIds,requestId,expectedCount:{type:'integer',minimum:0},cues:{type:'array',minItems:1,maxItems:40,items:object({start:{type:'number',minimum:0},end:{type:'number',minimum:0},en:{type:'string',maxLength:8000},zh:{type:'string',maxLength:8000}},['start','end'])}},['recordId','fileId','requestId','expectedCount','cues']),permission:'subtitles:write'},
  {name:'search_literature_metadata',description:'Search Crossref using the same source as the literature dialog. Returns candidates only, never saves automatically. Check title, authors, year and material type against the original PDF; course slides or proceedings may have no matching article. To save a verified candidate use update_record with title, author, literature and latest baseUpdatedAt, then poll task_status until applied.',inputSchema:object({title:{type:'string',maxLength:240},doi:{type:'string',maxLength:250}}),permission:'records:read'},
  {name:'workspace',description:'List available record categories, statuses, and the workspace snapshot timestamp.',inputSchema:object(),permission:'records:read'},
+ {name:'get_research_context',description:'Read the active workspace research topics, unresolved design issues, and active stage plans from the latest snapshot.',inputSchema:object(),permission:'records:read'},
+ {name:'search_evidence',description:'Queue a live multi-modal evidence search across PDF/PPT full text, highlights/annotations, video subtitles, web captures, and notes in DoNote. Poll task_status for evidenceResult.',inputSchema:object({requestId,query:{type:'string',maxLength:1000},scope:{type:'string',enum:['all','pdf','ppt','video','web','note']},limit:{type:'integer',minimum:1,maximum:20},sourceIds:{type:'array',maxItems:40,items:{type:'string'}}},['requestId','query']),permissions:['records:read','files:read']},
+ {name:'read_document_pages',description:'Queue a live read of normalized page text (up to 20 pages per call) from a PDF or PPT attachment in DoNote. Poll task_status for evidenceResult.',inputSchema:object({requestId,recordId:{type:'string'},fileId:{type:'string'},pageStart:{type:'integer',minimum:1,maximum:5000},pageEnd:{type:'integer',minimum:1,maximum:5000}},['requestId','recordId','fileId']),permissions:['records:read','files:read']},
+ {name:'list_annotations',description:'Queue a live read of PDF/PPT highlights, comments, and video frame notes in DoNote. Poll task_status for evidenceResult.',inputSchema:object({requestId,recordId:{type:'string'},fileId:{type:'string'},since:{type:'string',maxLength:64}},['requestId']),permissions:['records:read','files:read']},
  {name:'search_records',description:'Search the last published snapshot by title, author or tags.',inputSchema:object({query:{type:'string',maxLength:2000},limit:{type:'integer',minimum:1,maximum:20},offset:{type:'integer',minimum:0,maximum:100000}}),permission:'records:read'},
  {name:'create_record',description:'Queue a new note. Use a category ID from workspace. Pending means queued, and only applied means written to the notebook.',inputSchema:object({requestId,record:CreateRecord},['requestId','record']),permission:'records:create'},
  {name:'update_record',description:'Queue a version-checked update. Read the latest record updatedAt for baseUpdatedAt. Use appendBody to add text.',inputSchema:object({requestId,record:UpdateRecord},['requestId','record']),permission:'records:update'},
@@ -30,6 +34,7 @@ const tools=[
  {name:'task_status',description:'Check a task submitted using this assistant token. Only applied means the notebook has saved it.',inputSchema:object({id:{type:'string'}},['id'])}
 ];
 const publicTask=task=>({id:task.id,state:task.state,recordId:task.recordId??null,error:task.error||'',
+ ...(task.evidenceResult?{evidenceResult:task.evidenceResult}:{}),
  ...(task.subtitleResult?{subtitleResult:task.subtitleResult}:task.operation==='subtitle-read'&&task.state==='applied'?{notice:'Subtitle result expired. Submit a new read with a new requestId.'}:{})});
 function submitSubtitleTask(api,agent,operation,{recordId,fileId,requestId,subtitleRequestId,...fields}){
  return api.enqueueTask(agent,{operation,requestId,subtitleRequestId,record:{id:recordId,fileId,...fields}});
@@ -83,6 +88,10 @@ export async function serveMcp(req,res,agent,api){
    case 'write_subtitle_translations':return result(publicTask(await submitSubtitleTask(api,agent,'subtitle-translate',args)));
    case 'write_video_subtitles':return result(publicTask(await submitSubtitleTask(api,agent,'subtitle-append',args)));
    case 'workspace':return result(api.workspaceFor(agent));
+   case 'get_research_context':return result(api.researchContextFor(agent));
+   case 'search_evidence':{const {requestId:reqId,...rest}=args;return result(publicTask(await api.enqueueTask(agent,{operation:'evidence-search',requestId:reqId,record:rest})));}
+   case 'read_document_pages':{const {requestId:reqId,...rest}=args;return result(publicTask(await api.enqueueTask(agent,{operation:'document-read',requestId:reqId,record:rest})));}
+   case 'list_annotations':{const {requestId:reqId,...rest}=args;return result(publicTask(await api.enqueueTask(agent,{operation:'annotations-list',requestId:reqId,record:rest})));}
    case 'search_records':return result(api.recordsFor(agent,{query:args.query,limit:Math.min(20,Number(args.limit)||10),offset:args.offset}));
    case 'create_record':return result(publicTask(await api.enqueueTask(agent,{operation:'create',requestId:args.requestId,record:args.record})));
    case 'update_record':return result(publicTask(await api.enqueueTask(agent,{operation:'update',requestId:args.requestId,record:args.record})));

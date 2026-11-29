@@ -1,0 +1,673 @@
+/**
+ * [INPUT]: 承接 design-system.css 的莫兰迪纸面令牌、>=12px 字号阶梯与 6/8/12/16/999px 圆角规范。
+ * [OUTPUT]: 定义三栏「课题研究工坊」布局、勾选资料源列表、LobeHub 式三分区回答卡、三态引文胶囊与右侧四大工坊面板样式。
+ * [POS]: 研究工坊专属样式层，兼容白天/夜间、五套学术色板与舒适/紧凑两档信息密度。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+#researchStudioDialog.research-studio-dialog {
+  width: min(1440px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  height: min(880px, calc(100dvh - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+#researchStudioDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#researchStudioDialog [hidden] {
+  display: none !important;
+}
+
+.studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex: none;
+}
+.studio-head-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.studio-head-title h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.studio-head-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.studio-head-actions .secondary {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.studio-head .ai-model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12px;
+}
+.studio-head .ai-model-pill:hover {
+  border-color: var(--accent);
+}
+.studio-pane-btn[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--accent);
+}
+
+.studio-audit-drawer {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  max-height: 180px;
+  overflow-y: auto;
+  flex: none;
+}
+.studio-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+}
+.studio-audit-list { display: grid; gap: 4px; }
+.studio-audit-row {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1.35fr) 390px;
+  background: var(--paper);
+}
+.studio-grid.hide-left {
+  grid-template-columns: minmax(0, 1.45fr) 400px;
+}
+.studio-grid.hide-right {
+  grid-template-columns: 280px minmax(0, 1fr);
+}
+.studio-grid.hide-left.hide-right {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio-grid.hide-left #studioSourcesPane,
+.studio-grid.hide-right #studioToolsPane {
+  display: none;
+}
+
+/* ── 左栏：资料作用域 (Sources) ── */
+.studio-sources {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+.studio-pane-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-pane-bar strong { font-size: 13px; }
+.studio-count-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-soft));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.studio-source-filters {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 6px;
+}
+.studio-source-filters :is(select, input) {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.studio-source-Quick {
+  display: flex;
+  gap: 5px;
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-source-Quick button {
+  flex: 1;
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.studio-source-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.studio-source-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.studio-source-item:hover { background: var(--surface-soft); }
+.studio-source-item.is-checked {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.studio-source-item input[type="checkbox"] { margin-top: 3px; flex: none; }
+.studio-source-meta { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.studio-source-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.studio-source-top strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-type-chip {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.studio-source-status {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-source-status.is-pending { color: var(--warn); }
+
+/* ── 中栏：实证问答与三分区回答卡 ── */
+.studio-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--paper);
+}
+.studio-context-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--muted);
+}
+.studio-context-actions { display: inline-flex; gap: 8px; }
+.studio-chunk-preview {
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  display: grid;
+  gap: 6px;
+}
+.studio-preview-chunk {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.studio-preview-chunk p { margin: 2px 0 0; color: var(--muted); }
+
+.studio-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.studio-empty {
+  max-width: 560px;
+  margin: 28px auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: center;
+}
+.studio-empty h3 { margin: 0 0 6px; font-size: 15px; }
+.studio-empty p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+.studio-starter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.studio-starter-chip {
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.studio-starter-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.studio-exchange { display: grid; gap: 8px; }
+.studio-user-q {
+  justify-self: end;
+  max-width: 84%;
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.studio-answer-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.studio-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-token-tag, .studio-trust-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.studio-trust-tag.is-grounded {
+  background: color-mix(in srgb, var(--ok) 13%, var(--surface));
+  color: var(--ok);
+  font-weight: 600;
+}
+.studio-answer-body {
+  font-size: 14px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+.studio-cite-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.studio-cite-pill[data-cite-trust="verified"] {
+  border-color: color-mix(in srgb, var(--ok) 38%, var(--line));
+  background: color-mix(in srgb, var(--ok) 11%, var(--surface));
+  color: var(--ok);
+}
+.studio-cite-pill[data-cite-trust="approx"] {
+  border-color: color-mix(in srgb, var(--warn) 42%, var(--line));
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+  color: var(--warn);
+}
+.studio-cite-pill[data-cite-trust="inferred"] {
+  border-color: var(--line);
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+.studio-fold {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--surface-soft);
+}
+.studio-fold summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.studio-evidence-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+.studio-evidence-row {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.studio-ev-badge {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.studio-evidence-row blockquote {
+  margin: 5px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.studio-proc-line { margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+
+.studio-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-followup-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.studio-followup-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.studio-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.studio-card-actions button {
+  min-height: 29px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.studio-composer-wrap {
+  position: relative;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 7px;
+}
+.studio-composer-wrap textarea {
+  width: 100%;
+  min-height: 54px;
+  max-height: 150px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  resize: vertical;
+}
+.studio-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.studio-status { font-size: 12px; color: var(--muted); }
+.studio-send-btns { display: inline-flex; gap: 6px; }
+.studio-suggest-popup {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  left: 14px;
+  right: 14px;
+  max-width: 460px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  display: grid;
+  gap: 2px;
+  z-index: 8;
+}
+.studio-suggest-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.studio-suggest-popup button:hover { background: var(--surface-hover); }
+.studio-suggest-popup span { color: var(--muted); font-size: 12px; }
+
+/* ── 右栏：四大研究产出工坊与草稿箱 ── */
+.studio-tools {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+.studio-tool-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  overflow-x: auto;
+}
+.studio-tool-tabs button {
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 5px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.studio-tool-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+}
+.studio-tool-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+}
+.studio-tool-box {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+.studio-tool-box label { font-size: 12px; font-weight: 600; color: var(--text-soft); }
+.studio-tool-box :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.studio-muted-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.studio-tool-pane > div { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.studio-matrix-wrap { min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.studio-matrix-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.studio-matrix-table input { min-width: 112px; padding: 4px 6px; border-radius: 6px; font-size: 12px; }
+.studio-matrix-table :is(th, td) {
+  padding: 6px 7px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.studio-matrix-table th { background: var(--surface-soft); font-weight: 650; }
+.studio-map-lane {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.studio-map-lane h4 { margin: 0; font-size: 12.5px; color: var(--ink); }
+.studio-map-node {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  font-size: 12.5px;
+}
+.studio-audit-claim {
+  display: grid;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12.5px;
+}
+.studio-audit-claim[data-audit-state="missing"] {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn) 6%, var(--surface));
+}
+.studio-flashcard {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.studio-flashcard.is-mastered {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+}
+.studio-draft-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.studio-draft-card h4 { margin: 0; font-size: 13px; }
+.studio-draft-preview {
+  max-height: 96px;
+  overflow: hidden;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-soft);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1180px) {
+  .studio-grid { grid-template-columns: 240px minmax(0, 1fr); }
+  .studio-grid:not(.hide-right) #studioToolsPane {
+    position: absolute;
+    inset: 49px 0 0 auto;
+    width: min(380px, 92vw);
+    z-index: 12;
+    box-shadow: var(--shadow-float);
+  }
+}
+@media (max-width: 780px) {
+  .studio-grid { grid-template-columns: minmax(0, 1fr); }
+  .studio-starter-grid { grid-template-columns: minmax(0, 1fr); }
+}

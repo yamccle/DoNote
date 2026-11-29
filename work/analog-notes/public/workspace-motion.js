@@ -366,6 +366,7 @@
       ['pinned', '前往：' + (names.pinned || '置顶收藏'), '查看重点置顶记录']
     ];
     const actions = [
+      { group: '快捷动作', title: '课题研究工坊（Notebook Studio）', sub: '勾选本机文献/视频/笔记进行实证问答、对比表、张力图谱与出处审查', hint: '工坊', run: () => window.DoNoteStudio?.open?.() },
       { group: '快捷动作', title: '新建记录', sub: '创建笔记、问题课题、日志或阶段计划', hint: 'Ctrl+N', run: () => openNewWorkspaceRecord() },
       { group: '快捷动作', title: '收藏公开网页', sub: '单进程极速抓取正文与配图到本机', hint: 'Web', run: () => { switchView('resource'); $('captureWebPage')?.click(); } },
       { group: '快捷动作', title: '全库全文检索（PDF / PPT / 字幕 / 笔记）', sub: '跨文档搜索页码、讲义备注与视频时间轴', hint: '全文', run: () => $('openPdfSearch')?.click() },

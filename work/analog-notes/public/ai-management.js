@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取当前工作台记录快照、桌面宿主凭证消息与 AI 接入服务返回状态。
- * [OUTPUT]: 驱动精简版 #aiManager 弹窗，管理本机一键连接、助手令牌授权、MCP 校验与异步任务同步。
+ * [OUTPUT]: 驱动精简版 #aiManager 弹窗，管理本机一键连接、助手令牌授权、MCP 校验、只读证据检索回传与异步任务同步。
  * [POS]: 外部 AI 助手连接器前端控制层，桌面模式下默认收起高级地址与细粒度权限折叠区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -96,9 +96,23 @@ async function refreshBridgeLists(){
  for(const button of $('bridgeTaskList').querySelectorAll('[data-reject-task]'))button.onclick=async()=>{try{await bridgeApi('/api/admin/tasks/'+button.dataset.rejectTask+'/result',{method:'POST',body:{state:'rejected',error:'用户拒绝同步此任务。'}});await refreshBridgeLists()}catch(e){bridgeStatus(e.message,true)}};
  $('bridgeAudit').textContent=audit.audit.slice(-15).reverse().map(e=>e.at+' · '+e.event+(e.taskId?' · '+e.taskId:'')).join('\n')||'暂无操作记录。';
 }
+const bridgeEvidenceOperations=new Set(['evidence-search','document-read','annotations-list']);
+async function applyBridgeEvidenceTask(task,profileId){
+ if(!window.DoNoteEvidence)throw new Error('证据引擎尚未就绪。');
+ const r=task.record||{};
+ if(task.operation==='evidence-search'){
+  const out=await window.DoNoteEvidence.searchEvidence({query:r.query,scope:r.scope||'all',limit:r.limit||8,sourceKeys:r.sourceIds?.length?r.sourceIds:null,profileId,autoIndex:true});
+  return {evidenceResult:{...out,chunks:out.chunks.map(({id,sourceType,recordId,fileId,fileName,title,page,timecode,locLabel,quote,score})=>({id,sourceType,recordId,fileId,fileName,title,page,timecode,locLabel,quote,score}))}};
+ }
+ if(task.operation==='document-read'){
+  return {evidenceResult:await window.DoNoteEvidence.readDocumentPages({recordId:r.recordId,fileId:r.fileId,pageStart:r.pageStart,pageEnd:r.pageEnd,profileId,autoIndex:true})};
+ }
+ return {evidenceResult:await window.DoNoteEvidence.listAnnotations({recordId:r.recordId,fileId:r.fileId,since:r.since,profileId})};
+}
 async function applyBridgeTask(task){
  const profileId=appState.activeId;if(task.profileId!==profileId)throw new Error('任务所属用户不匹配。');
  if(bridgeSubtitleOperations.has(task.operation))return applyBridgeSubtitleTask(task,profileId);
+ if(bridgeEvidenceOperations.has(task.operation))return applyBridgeEvidenceTask(task,profileId);
  const already=activeProfile().aiApplied?.[task.id]||records.find(n=>n.aiSource?.taskId===task.id);if(already)return already.recordId||already.id;
  const data=task.record,now=new Date().toISOString(),type=data.type||records.find(n=>n.id===data.id)?.type;
  if(!statusOptions[type])throw new Error('目标栏目已删除，请让助手读取最新工作台配置后重试。');
@@ -147,7 +161,7 @@ async function syncBridge({silent=false,requestedSubtitlesOnly=false}={}){
  bridgeSyncing=true;const profile=appState.activeId;let applied=0,rejected=0;
  try{
   const {tasks}=await bridgeApi('/api/admin/tasks?profileId='+encodeURIComponent(profile));
-  for(const task of tasks.filter(t=>t.state==='pending'&&(!requestedSubtitlesOnly||t.subtitleRequestId))){
+  for(const task of tasks.filter(t=>t.state==='pending'&&(!requestedSubtitlesOnly||t.subtitleRequestId||bridgeEvidenceOperations.has(t.operation)))){
    if(appState.activeId!==profile)break;
    const live=await bridgeApi('/v1/tasks/'+task.id);if(live.state!=='pending')continue;
    let result;
@@ -155,7 +169,7 @@ async function syncBridge({silent=false,requestedSubtitlesOnly=false}={}){
     const outcome=await applyBridgeTask(live);
     if(!outcome)continue;
     result={state:'applied',...(typeof outcome==='string'?{recordId:outcome}:outcome)};
-    if(live.operation!=='subtitle-read')applied++;
+    if(live.operation!=='subtitle-read'&&!bridgeEvidenceOperations.has(live.operation))applied++;
    }
    catch(e){if(e.retryable||e instanceof TypeError||['TimeoutError','AbortError'].includes(e.name)||/另一个窗口|已切换|正在编辑|存储空间/.test(e.message))throw e;result={state:'rejected',error:e.message.slice(0,1000)};rejected++}
    await bridgeApi('/api/admin/tasks/'+task.id+'/result',{method:'POST',body:result});
