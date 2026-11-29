@@ -41,7 +41,7 @@
 
 ## 设置中心与网页收藏
 
-- `desktop-settings.html`、`desktop-settings.js`、`desktop-settings.css`、`desktop-ai-hub.js`、`AiModelServices.cs`、`desktop-translation.js`、`TranslationProviders.cs`、`DocumentTranslation.cs` 与 `WindowChrome.cs` 提供「外观与阅读 · AI 与翻译 · 多端协同 · 资料与系统」四栏设置中心，将「文献与划词翻译设置」（专用翻译 API：百度翻译标准/高级并发档位及 `action=1` 词库、微软 Translator、MyMemory、本地离线 GGUF、或一键复用已配 AI 大模型密钥，单一数据源持久化）与「AI 大模型服务商中心」（专管生成式 LLM/VLM 密钥，按 PDF 问答 / 视频与视觉 / 字幕精译 分配模型）正交解耦。
+- `desktop-settings.html`、`desktop-settings.js`、`desktop-settings.css`、`desktop-ai-hub.js`、`AiModelServices.cs`、`AiChatProxy.cs`、`desktop-translation.js`、`TranslationProviders.cs`、`DocumentTranslation.cs` 与 `WindowChrome.cs` 提供「外观与阅读 · AI 与翻译 · 多端协同 · 资料与系统」四栏设置中心，将「文献与划词翻译设置」与「AI 大模型服务商中心」正交解耦；所有明文 API Key 由宿主侧 DPAPI 保管并经 `AiChatProxy.cs`（`donote-ai-chat`）代理 SSE 流式对话，永不向 WebView2 渲染进程暴露明文密钥。
 - `pdf_gguf_translation.py`、`pdfmathtranslate.py`、`bilingual-book-worker.py` 与 `enable-vulkan-gpu.ps1` 实现文献翻译多引擎加速与学科术语表直通：可选 `vulkan-dependencies` + GPU 自适应（`llama_supports_gpu_offload`）+ `n_batch=512`、极速轻模型级联与 GGUF `@@id@@` 流式多段批译、OpenAI-Compatible 并发池、百度 QPS 自适应并发 / 微软批量专用翻译 API、原生 C++ 字库子集化，以及跨划词、整页与排版模式的保公式学科术语表注入与预对齐。
 - `MinerUReflow.cs`、`mineru-reflow.py` 与 `pdf_font_decoder.py` 构成混合矢量护航智能排版引擎：基于常驻 ONNX `DocLayout-YOLO` 与分栏优先递归 XY-Cut 算法精准识别行间公式、图表与多栏阅读序，解码 PostScript `/Differences`、Advent 3B2 自定义数学编码及 Wingdings/Symbol 私用区码位，消除学术文献智能排版乱码。
 - `web-fetch.mjs` 执行公网 IP 校验防 SSRF，复用 TLS Keep-Alive 连接与 `gzip/deflate/br` 流式限额解压，单进程 8 路并发限时抓取网页正文与配图样式。

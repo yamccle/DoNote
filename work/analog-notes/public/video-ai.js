@@ -321,18 +321,6 @@
       wrap.scrollIntoView({ block: 'nearest' });
     }
 
-    async function sendChatCompletion(config, messages, signal) {
-      return fetch(aiEndpoint(config.base), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(config.key ? { Authorization: 'Bearer ' + config.key } : {})
-        },
-        body: JSON.stringify({ model: config.model, stream: true, messages }),
-        signal
-      });
-    }
-
     async function askVideoAi(rawQuestion) {
       if (controller) return;
       const question = String(rawQuestion || '').trim();
@@ -390,26 +378,45 @@
       pendingWrap.scrollIntoView({ block: 'nearest' });
       const liveBody = pendingWrap.querySelector('.ai-answer-body');
 
+      let paintTimer = 0;
+      const onPartial = partial => {
+        if (paintTimer) return;
+        paintTimer = setTimeout(() => {
+          paintTimer = 0;
+          renderVideoAiAnswer(liveBody, partial, video, session);
+        }, 90);
+      };
+
       try {
         const userContent = frameDataUrl
           ? [{ type: 'text', text: textPrompt }, { type: 'image_url', image_url: { url: frameDataUrl } }]
           : textPrompt;
-        let res = await sendChatCompletion(config, [systemMsg, ...history.slice(-6), { role: 'user', content: userContent }], controller.signal);
-        if (!res.ok && frameDataUrl && [400, 415, 422].includes(res.status) && transcript) {
-          // 若当前模型不支持多模态图片输入但已有字幕，自动优雅回退为纯字幕文本请求
-          statusEl.textContent = '当前模型不支持画面输入，已自动切换为字幕上下文回答…';
-          res = await sendChatCompletion(config, [systemMsg, ...history.slice(-6), { role: 'user', content: textPrompt }], controller.signal);
+        const targetScene = activeVideoScene();
+        let answer;
+        try {
+          answer = await requestAiChatStream({
+            config,
+            scene: targetScene,
+            profileId: session.profileId,
+            messages: [systemMsg, ...history.slice(-6), { role: 'user', content: userContent }],
+            signal: controller.signal,
+            onDelta: onPartial
+          });
+        } catch (firstErr) {
+          if (frameDataUrl && [400, 415, 422].includes(firstErr?.status) && transcript) {
+            statusEl.textContent = '当前模型不支持画面输入，已自动切换为字幕上下文回答…';
+            answer = await requestAiChatStream({
+              config,
+              scene: 'reader',
+              profileId: session.profileId,
+              messages: [systemMsg, ...history.slice(-6), { role: 'user', content: textPrompt }],
+              signal: controller.signal,
+              onDelta: onPartial
+            });
+          } else {
+            throw firstErr;
+          }
         }
-        if (!res.ok) throw new Error('模型服务返回 HTTP ' + res.status + '，请检查模型名称、地址或密钥。');
-
-        let paintTimer = 0;
-        const answer = await readAiCompletionText(res, partial => {
-          if (paintTimer) return;
-          paintTimer = setTimeout(() => {
-            paintTimer = 0;
-            renderVideoAiAnswer(liveBody, partial, video, session);
-          }, 90);
-        });
         clearTimeout(paintTimer);
         if (!answer || !answer.trim()) throw new Error('模型未返回有效内容。');
 

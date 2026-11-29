@@ -8,6 +8,7 @@
 const aiCredentials=new Map();
 const aiModelHost=location.origin==='https://yams-one.example'?window.chrome?.webview:null;
 const pendingAiModelRequests=new Map();
+const pendingAiChatStreams=new Map();
 const READER_AI_PROMPTS=[
  ['凝练本页核心观点','请用简明中文凝练本页的核心论点、方法框架与关键逻辑，并标出前提假设。'],
  ['推导关键公式','请逐步推导并解释本页关键公式、模型或关系式中各符号的含义与内在联系。'],
@@ -18,6 +19,7 @@ const READER_AI_PROMPTS=[
 aiModelHost?.addEventListener('message',event=>{
  const data=event.data;
  if(data?.type==='donote-ai-model-result')pendingAiModelRequests.get(data.id)?.(data);
+ else if(data?.type==='donote-ai-chat-delta'||data?.type==='donote-ai-chat-done')pendingAiChatStreams.get(data.id)?.(data);
 });
 function aiModelRequest(action,profileId,config){
  const id=crypto.randomUUID();
@@ -43,7 +45,7 @@ async function getAiModelConfig(profileId,scene='reader'){
  const stored=await aiModelRequest('read',profileId);
  const latest=aiCredentials.get(profileId);
  if(latest||!stored?.model)return latest;
- const config={base:stored.baseUrl,model:stored.model,key:stored.key};
+ const config={base:stored.baseUrl,model:stored.model,key:'',hasKey:Boolean(stored.hasKey),hostProxy:true};
  aiCredentials.set(profileId,config);
  return config;
 }
@@ -87,7 +89,7 @@ async function openAiModelSettings(scene='reader'){
  $('readerAiUrl').value=config?.base||stored.base||'https://api.openai.com/v1';
  $('readerAiModel').value=config?.model||stored.model||'';
  $('readerAiKey').value='';
- $('readerAiKey').placeholder=config?.key?'已保存密钥，留空保留':'本地服务无需密钥时可留空';
+ $('readerAiKey').placeholder=(config?.hasKey||config?.key)?'已保存密钥，留空保留':'本地服务无需密钥时可留空';
  status.textContent=error?.message||'此处用于字幕翻译和文献问答。外部助手的 AI 接入令牌不能用于模型请求。';
  dialog.showModal();
 }
@@ -186,6 +188,60 @@ async function readAiCompletionText(response,onDelta){
   }
  }
  return full;
+}
+
+async function requestAiChatStream({config,scene='reader',profileId='',messages,signal,onDelta}){
+ if(aiModelHost&&config?.hostProxy){
+  const id=crypto.randomUUID();
+  return new Promise((resolve,reject)=>{
+   if(signal?.aborted){const abortErr=new DOMException('Aborted','AbortError');reject(abortErr);return}
+   let settled=false;
+   const cleanup=()=>{
+    pendingAiChatStreams.delete(id);
+    signal?.removeEventListener('abort',onAbort);
+   };
+   const onAbort=()=>{
+    if(settled)return;
+    settled=true;cleanup();
+    try{aiModelHost.postMessage({type:'donote-ai-chat',action:'cancel',id});}catch{}
+    reject(new DOMException('Aborted','AbortError'));
+   };
+   signal?.addEventListener('abort',onAbort,{once:true});
+   pendingAiChatStreams.set(id,data=>{
+    if(settled)return;
+    if(data.type==='donote-ai-chat-delta'){
+     if(typeof data.content==='string'&&data.content)onDelta?.(data.content);
+     return;
+    }
+    settled=true;cleanup();
+    if(data.cancelled){reject(new DOMException('Aborted','AbortError'));return}
+    if(data.error){
+     const err=new Error(data.error);
+     if(Number.isInteger(data.status))err.status=data.status;
+     reject(err);
+     return;
+    }
+    resolve(String(data.content||''));
+   });
+   try{
+    aiModelHost.postMessage({type:'donote-ai-chat',action:'start',id,scene,profileId:profileId||'',messages});
+   }catch(err){
+    settled=true;cleanup();reject(err);
+   }
+  });
+ }
+ const response=await fetch(aiEndpoint(config.base),{
+  method:'POST',
+  headers:{'Content-Type':'application/json',...(config.key?{Authorization:'Bearer '+config.key}:{})},
+  body:JSON.stringify({model:config.model,stream:true,messages}),
+  signal
+ });
+ if(!response.ok){
+  const err=new Error('服务返回 HTTP '+response.status+'，请检查地址、模型、额度或密钥。');
+  err.status=response.status;
+  throw err;
+ }
+ return readAiCompletionText(response,onDelta);
 }
 
 function installReaderAi(session){
@@ -363,11 +419,16 @@ function installReaderAi(session){
    $('readerAiMessages').append(pendingWrap);syncEmpty();pendingWrap.scrollIntoView({block:'nearest'});
    const liveBody=pendingWrap.querySelector('.ai-answer-body');
    let paintTimer=0;
-   const response=await fetch(aiEndpoint(config.base),{method:'POST',headers:{'Content-Type':'application/json',...(config.key?{Authorization:'Bearer '+config.key}:{})},body:JSON.stringify(request),signal:controller.signal});
-   if(!response.ok)throw new Error('服务返回 HTTP '+response.status+'，请检查地址、模型、额度或密钥。');
-   const answer=await readAiCompletionText(response,partial=>{
-    if(paintTimer||readingSession!==session)return;
-    paintTimer=setTimeout(()=>{paintTimer=0;if(readingSession===session)renderAiAnswerRich(liveBody,partial,pages,session)},90);
+   const answer=await requestAiChatStream({
+    config,
+    scene:targetScene,
+    profileId:session.profileId,
+    messages:request.messages,
+    signal:controller.signal,
+    onDelta:partial=>{
+     if(paintTimer||readingSession!==session)return;
+     paintTimer=setTimeout(()=>{paintTimer=0;if(readingSession===session)renderAiAnswerRich(liveBody,partial,pages,session)},90);
+    }
    });
    clearTimeout(paintTimer);
    if(typeof answer!=='string'||!answer.trim())throw new Error('服务未返回可显示的回答。');
@@ -404,10 +465,14 @@ $('saveReaderAiSettings').onclick=async()=>{
   const base=$('readerAiUrl').value.trim(),model=$('readerAiModel').value.trim();
   const current=aiCredentials.get(profileId);
   const sameEndpoint=current && aiEndpoint(current.base)===aiEndpoint(base);
-  const key=$('readerAiKey').value.trim()||(sameEndpoint?current.key:'');
+  const key=$('readerAiKey').value.trim()||(sameEndpoint&&!aiModelHost?current.key:'');
   aiEndpoint(base);if(!model)throw new Error('请填写模型名称。');
-  if(aiModelHost)await aiModelRequest('save',profileId,{baseUrl:base,model,key});
-  aiCredentials.set(profileId,{base,model,key});
+  if(aiModelHost){
+   const saved=await aiModelRequest('save',profileId,{baseUrl:base,model,key});
+   aiCredentials.set(profileId,{base,model,key:'',hasKey:Boolean(saved?.hasKey||key),hostProxy:true});
+  }else{
+   aiCredentials.set(profileId,{base,model,key});
+  }
   localStorage.setItem('analog-ai-settings/'+profileId,JSON.stringify({base,model}));
   $('readerAiKey').value='';
   $('aiModelStatus').textContent='';$('aiModelDialog').close();

@@ -33,6 +33,7 @@ try {
         "$desktop\VideoSubtitleTranslation.cs",
         "$desktop\AiCredentials.cs",
         "$desktop\AiModelServices.cs",
+        "$desktop\AiChatProxy.cs",
         "$desktop\AiCredentialStore.cs",
         "$desktop\WindowChrome.cs",
         "$desktop\WebPageWindow.cs",

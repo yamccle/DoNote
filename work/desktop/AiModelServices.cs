@@ -322,6 +322,11 @@ internal sealed partial class WorkspaceWindow
 
     private Dictionary<string, object> ResolveHubScenarioConfig(AiHubSettings hub, string scene)
     {
+        return ResolveHubScenarioConfigInternal(hub, scene, false);
+    }
+
+    private Dictionary<string, object> ResolveHubScenarioConfigInternal(AiHubSettings hub, string scene, bool includeSecret)
+    {
         AiScenarioBinding binding = hub.reader;
         if (scene == "vision")
         {
@@ -341,13 +346,16 @@ internal sealed partial class WorkspaceWindow
         if (prov == null) return null;
         var model = binding != null && !string.IsNullOrWhiteSpace(binding.model) ? binding.model.Trim() : prov.defaultModel;
         if (string.IsNullOrWhiteSpace(model)) return null;
+        var rawSecret = prov.apiKey == "local" ? "" : (prov.apiKey ?? "");
         return new Dictionary<string, object>
         {
             { "providerId", prov.id },
             { "providerName", prov.name },
             { "baseUrl", prov.baseUrl },
             { "model", model },
-            { "key", prov.apiKey == "local" ? "" : (prov.apiKey ?? "") }
+            { "hasKey", rawSecret.Length > 0 },
+            { "hostProxy", true },
+            { "key", includeSecret ? rawSecret : "" }
         };
     }
 
@@ -464,7 +472,9 @@ internal sealed partial class WorkspaceWindow
                     providerName = found.name,
                     baseUrl = found.baseUrl,
                     model = found.defaultModel,
-                    key = found.apiKey == "local" ? "" : (found.apiKey ?? "")
+                    hasKey = !string.IsNullOrEmpty(found.apiKey) && found.apiKey != "local",
+                    hostProxy = true,
+                    key = ""
                 };
                 PostWorkspaceMessage(web, new { type = "donote-ai-hub-result", id, config = cfg });
                 return true;
@@ -633,10 +643,21 @@ internal sealed partial class WorkspaceWindow
         {
             string folder = Path.Combine(dataRoot, "AiModelServices");
             string path = Path.Combine(folder, profile.ToString("D") + ".bin");
-            AiModelServiceConfig config = null;
+            object clientConfig = null;
             if (request.action == "save")
             {
-                config = request.config;
+                AiModelServiceConfig config = request.config;
+                if (config != null && string.IsNullOrEmpty(config.key) && File.Exists(path))
+                {
+                    try
+                    {
+                        byte[] existingBytes = ProtectedData.Unprotect(File.ReadAllBytes(path), ModelCredentialEntropy, DataProtectionScope.CurrentUser);
+                        var existingCfg = serializer.Deserialize<AiModelServiceConfig>(Encoding.UTF8.GetString(existingBytes));
+                        if (existingCfg != null && string.Equals(NormalizeOpenAiChatUrl(existingCfg.baseUrl), NormalizeOpenAiChatUrl(config.baseUrl), StringComparison.OrdinalIgnoreCase))
+                            config.key = existingCfg.key ?? "";
+                    }
+                    catch { }
+                }
                 ValidateAiModelConfig(config);
                 byte[] bytes = Encoding.UTF8.GetBytes(serializer.Serialize(config));
                 byte[] encrypted = ProtectedData.Protect(bytes, ModelCredentialEntropy, DataProtectionScope.CurrentUser);
@@ -645,28 +666,32 @@ internal sealed partial class WorkspaceWindow
                 File.WriteAllBytes(pending, encrypted);
                 if (File.Exists(path)) File.Replace(pending, path, null);
                 else File.Move(pending, path);
+                clientConfig = new { baseUrl = config.baseUrl, model = config.model, key = "", hasKey = !string.IsNullOrEmpty(config.key), hostProxy = true };
             }
             else if (request.action == "read")
             {
-                var resolved = ResolveHubScenarioConfig(LoadAiHubSettings(), "reader");
+                var resolved = ResolveHubScenarioConfigInternal(LoadAiHubSettings(), "reader", false);
                 if (resolved != null)
                 {
-                    config = new AiModelServiceConfig
+                    clientConfig = new
                     {
                         baseUrl = Convert.ToString(resolved["baseUrl"]),
                         model = Convert.ToString(resolved["model"]),
-                        key = Convert.ToString(resolved["key"])
+                        key = "",
+                        hasKey = Convert.ToBoolean(resolved["hasKey"]),
+                        hostProxy = true
                     };
                 }
                 else if (File.Exists(path))
                 {
                     byte[] bytes = ProtectedData.Unprotect(File.ReadAllBytes(path), ModelCredentialEntropy, DataProtectionScope.CurrentUser);
-                    config = serializer.Deserialize<AiModelServiceConfig>(Encoding.UTF8.GetString(bytes));
-                    ValidateAiModelConfig(config);
+                    AiModelServiceConfig storedCfg = serializer.Deserialize<AiModelServiceConfig>(Encoding.UTF8.GetString(bytes));
+                    ValidateAiModelConfig(storedCfg);
+                    clientConfig = new { baseUrl = storedCfg.baseUrl, model = storedCfg.model, key = "", hasKey = !string.IsNullOrEmpty(storedCfg.key), hostProxy = true };
                 }
             }
             else return true;
-            PostWorkspaceMessage(web, new { type = "donote-ai-model-result", id = request.id, config });
+            PostWorkspaceMessage(web, new { type = "donote-ai-model-result", id = request.id, config = clientConfig });
         }
         catch (Exception error)
         {

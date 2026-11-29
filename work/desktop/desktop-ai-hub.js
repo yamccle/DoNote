@@ -394,16 +394,19 @@
         if (!hubState) return '';
         return hubState.summaries?.[scene] || hubState.summaries?.reader || '';
       },
-      async resolveProviderKey(providerId) {
-        const res = await hubRequest({ action: 'resolve-provider', providerId }, 6000).catch(() => null);
-        return res?.config?.key || '';
-      },
       async resolve(scene = 'reader') {
         if (!hubState) await refreshFromHost(6000).catch(() => {});
         const res = await hubRequest({ action: 'resolve', scene }, 8000);
         const cfg = res?.config;
         if (!cfg?.baseUrl || !cfg?.model) return null;
-        return { base: cfg.baseUrl, model: cfg.model, key: cfg.key || '', providerName: cfg.providerName || '' };
+        return {
+          base: cfg.baseUrl,
+          model: cfg.model,
+          key: '',
+          hasKey: Boolean(cfg.hasKey),
+          hostProxy: Boolean(cfg.hostProxy),
+          providerName: cfg.providerName || ''
+        };
       }
     };
 

@@ -123,24 +123,21 @@
    let baseUrl=$('translationOpenAiBaseUrl').value;
    let key=$('translationKey').value;
    let model=$('translationOpenAiModel').value;
+   let hubProviderId='';
    if(chosen==='openai'&&hubSelect&&hubSelect.value&&hubSelect.value!=='__custom__'&&window.desktopAiHub){
     const hubState=window.desktopAiHub.getState?.();
     const picked=(hubState?.providers||[]).find(p=>p.id===hubSelect.value);
     if(picked){
      baseUrl=picked.baseUrl;
      model=model.trim()||picked.defaultModel;
-     if(!key.trim()){
-      if(picked.isLocal)key='local';
-      else if(window.desktopAiHub.resolveProviderKey){
-       const resolvedKey=await window.desktopAiHub.resolveProviderKey(picked.id);
-       if(resolvedKey)key=resolvedKey;
-      }
-     }
+     hubProviderId=picked.id;
+     if(!key.trim()&&picked.isLocal)key='local';
     }
    }
    return {
     action,
     provider:chosen,
+    hubProviderId,
     appId:$('translationAppId').value,
     baiduQpsMode:$('translationBaiduQpsMode')?.value||'standard',
     baiduCustomDict:$('translationBaiduCustomDict')?.checked?'true':'false',

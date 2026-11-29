@@ -400,6 +400,7 @@ internal sealed partial class WorkspaceWindow : Form
             if (await HandleCloudBackupMessage(web, objectMessage)) return;
             if (await HandleOnlineUpdateMessage(web, objectMessage)) return;
             if (await HandleLargeBackupMessage(web, objectMessage)) return;
+            if (HandleAiChatMessage(web, objectMessage)) return;
             if (await HandleAiHubMessage(web, objectMessage)) return;
             if (HandleAiModelMessage(web, args.WebMessageAsJson)) return;
             if (await HandleAiCredentialMessage(web, args.WebMessageAsJson)) return;

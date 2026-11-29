@@ -127,6 +127,13 @@ internal sealed partial class WorkspaceWindow
         {
             var baseUrl = ReadTranslationValue(request, "openaiBaseUrl").TrimEnd('/');
             var key = NormalizeApiKeyInput(ReadTranslationValue(request, "key"));
+            var hubProviderId = ReadTranslationValue(request, "hubProviderId");
+            if (key.Length == 0 && !string.IsNullOrEmpty(hubProviderId))
+            {
+                var hubProv = FindProviderById(LoadAiHubSettings().providers, hubProviderId);
+                if (hubProv != null && !string.IsNullOrEmpty(hubProv.apiKey))
+                    key = hubProv.apiKey;
+            }
             var model = ReadTranslationValue(request, "openaiModel");
             int concurrency;
             if (!int.TryParse(ReadTranslationValue(request, "openaiConcurrency"), out concurrency)) concurrency = 8;
