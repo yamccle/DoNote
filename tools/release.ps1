@@ -80,16 +80,46 @@ try {
 
     $manifestPath = Join-Path $stage 'release-manifest.json'
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+    $artifactEntries = @(foreach ($item in $patch,$full,$setup) {
+        [ordered]@{ name = [IO.Path]::GetFileName($item); sha256 = (Get-FileHash -LiteralPath $item).Hash.ToLowerInvariant() }
+    })
+    $signingKeyPath = if ($env:DONOTE_RELEASE_SIGNING_KEY) {
+        $env:DONOTE_RELEASE_SIGNING_KEY
+    } else {
+        Join-Path (Split-Path -Parent $repo) '.donote-signing/release-signing-private.xml'
+    }
+    if (!(Test-Path -LiteralPath $signingKeyPath)) {
+        throw "未找到发布签名私钥：$signingKeyPath（可通过环境变量 DONOTE_RELEASE_SIGNING_KEY 指定仓库外的私钥 XML）。"
+    }
+    $canonicalLines = [System.Collections.Generic.List[string]]::new()
+    $canonicalLines.Add('donote-release-v1')
+    $canonicalLines.Add("revision=$($Revision.Trim())")
+    $canonicalLines.Add("version=$($Version.Trim())")
+    $canonicalLines.Add("baseVersion=$($base.version.Trim())")
+    foreach ($art in ($artifactEntries | Sort-Object { $_.name.ToLowerInvariant() })) {
+        $canonicalLines.Add("artifact:$($art.name.ToLowerInvariant())=$($art.sha256.ToLowerInvariant())")
+    }
+    $canonicalBytes = [Text.Encoding]::UTF8.GetBytes(($canonicalLines -join "`n") + "`n")
+    $rsaSigner = [System.Security.Cryptography.RSACryptoServiceProvider]::new()
+    try {
+        $rsaSigner.PersistKeyInCsp = $false
+        $rsaSigner.FromXmlString([IO.File]::ReadAllText($signingKeyPath, [Text.Encoding]::UTF8))
+        $sigBytes = $rsaSigner.SignData($canonicalBytes, [System.Security.Cryptography.CryptoConfig]::MapNameToOID('SHA256'))
+        $signatureBase64 = [Convert]::ToBase64String($sigBytes)
+    } finally {
+        $rsaSigner.Clear()
+    }
+
     $report = [ordered]@{
         revision = $Revision
         version = $Version
         baseVersion = $base.version
         previousArchiveSha256 = (Get-FileHash -LiteralPath $previous).Hash.ToLowerInvariant()
         provenance = $manifest.provenance
-        checks = @('static-gate', 'workspace', 'cloud-backup-transport', 'translation-acceleration', 'upgrade-and-rollback', 'online-update-chain', 'setup-installer', 'package-checksums')
-        artifacts = @(foreach ($item in $patch,$full,$setup) {
-            @{ name = [IO.Path]::GetFileName($item); sha256 = (Get-FileHash -LiteralPath $item).Hash.ToLowerInvariant() }
-        })
+        checks = @('static-gate', 'workspace', 'cloud-backup-transport', 'translation-acceleration', 'upgrade-and-rollback', 'online-update-chain', 'setup-installer', 'package-checksums', 'rsa-manifest-signature')
+        artifacts = $artifactEntries
+        signatureAlgorithm = 'RSA-SHA256'
+        signature = $signatureBase64
     }
     [void][IO.Directory]::CreateDirectory($incoming)
     [IO.File]::Copy($full, (Join-Path $incoming $fullName))

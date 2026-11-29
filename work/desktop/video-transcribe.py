@@ -1,19 +1,42 @@
-import contextlib
+"""
+[INPUT]: 接收来自 VideoTranscribe.cs 的识别请求 JSON、本地音频/视频流及离线 faster-whisper 模型目录。
+[OUTPUT]: 通过 stderr 输出实时识别进度，并在结束时通过 stdout 输出带时间轴的转写片段 JSON。
+[POS]: 桌面端离线视频语音识别工作进程，强制加载随包发行的离线依赖并校验本地 ASR 模型 SHA-256。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
+import hashlib
 import io
 import itertools
 import json
 import os
 import sys
-import uuid
 from collections import OrderedDict
 
 WORKER_ROOT = os.path.dirname(os.path.abspath(__file__))
 RUNTIME_ROOT = os.path.dirname(WORKER_ROOT)
 APP_ROOT = os.path.dirname(RUNTIME_ROOT)
 
+MODEL_SPECS = {
+    'base': {
+        'size': 145217532,
+        'sha256': 'd01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9',
+    },
+    'small': {
+        'size': 483546902,
+        'sha256': '3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671',
+    },
+    'large-v3-turbo': {
+        'size': 1617884929,
+        'sha256': 'e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da',
+    },
+    'large-v3': {
+        'size': 3087284237,
+        'sha256': '69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1',
+    },
+}
+
+
 def prepare_hf_endpoint():
-    # 国内网络通常无法直连 huggingface.co。默认使用社区镜像，可用环境变量覆盖：
-    #   DONOTE_HF_ENDPOINT=https://huggingface.co  或直接设置 HF_ENDPOINT。
     if os.environ.get('HF_ENDPOINT'):
         return
     override = os.environ.get('DONOTE_HF_ENDPOINT', '').strip()
@@ -24,7 +47,7 @@ def prepare_hf_endpoint():
 
 def prepare_engine():
     prepare_hf_endpoint()
-    # Prefer the offline dependencies shipped alongside the application.
+    # Strictly load offline dependencies shipped alongside the application (never pip install at runtime).
     bundled = os.path.join(RUNTIME_ROOT, 'dependencies')
     if os.path.isdir(bundled):
         sys.path.insert(0, bundled)
@@ -33,52 +56,95 @@ def prepare_engine():
             return faster_whisper
         except ImportError as exc:
             raise RuntimeError('离线识别组件不完整，请重新解压完整安装包。') from exc
-    root = os.environ.get('DONOTE_VIDEO_DEPS')
-    if not root:
-        raise RuntimeError('缺少识别组件目录，请使用新版 DoNote 启动。')
-    os.makedirs(root, exist_ok=True)
-    marker = os.path.join(root, 'active.txt')
-    if os.path.isfile(marker):
-        with open(marker, encoding='ascii') as f:
-            name = f.read().strip()
-        if len(name) == 32 and all(c in '0123456789abcdef' for c in name):
-            sys.path.insert(0, os.path.join(root, name))
-            try:
-                import faster_whisper
-                return faster_whisper
-            except ImportError:
-                sys.path.pop(0)
-    target = os.path.join(root, uuid.uuid4().hex)
-    os.makedirs(target)
-    from pip._internal.cli.main import main as pip_main
-    packages = ['faster-whisper==1.2.1', 'huggingface-hub==0.36.2', 'av<19']
-    # pip logs go to stderr so stdout remains a single JSON result.
-    with contextlib.redirect_stdout(sys.stderr):
-        code = pip_main(['install', '--disable-pip-version-check', '--no-input', '--target', target] + packages)
-        if code != 0:
-            # 部分网络无法直连 PyPI，退回到国内镜像重试一次。
-            code = pip_main(['install', '--disable-pip-version-check', '--no-input', '--target', target,
-                             '--index-url', 'https://pypi.tuna.tsinghua.edu.cn/simple'] + packages)
-    if code != 0:
-        raise RuntimeError('自动安装识别组件失败，请检查网络后重试。')
-    sys.path.insert(0, target)
-    import faster_whisper
-    with open(marker, 'w', encoding='ascii') as f:
-        f.write(os.path.basename(target))
-    return faster_whisper
+    root = os.environ.get('DONOTE_VIDEO_DEPS', '').strip()
+    if root and os.path.isdir(root):
+        marker = os.path.join(root, 'active.txt')
+        if os.path.isfile(marker):
+            with open(marker, encoding='ascii') as f:
+                name = f.read().strip()
+            candidate = os.path.join(root, name)
+            if len(name) == 32 and all(c in '0123456789abcdef' for c in name) and os.path.isdir(candidate):
+                sys.path.insert(0, candidate)
+                try:
+                    import faster_whisper
+                    return faster_whisper
+                except ImportError:
+                    sys.path.pop(0)
+        sys.path.insert(0, root)
+        try:
+            import faster_whisper
+            return faster_whisper
+        except ImportError:
+            sys.path.pop(0)
+    raise RuntimeError('缺少离线语音识别运行库（video-runtime/dependencies），请使用完整版安装包修复安装。')
+
+
+def compute_file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        while True:
+            chunk = fh.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest().lower()
+
+
+def verify_model_integrity(folder, name):
+    spec = MODEL_SPECS[name]
+    model_bin = os.path.join(folder, 'model.bin')
+    st = os.stat(model_bin)
+    if st.st_size != spec['size']:
+        raise RuntimeError(
+            '模型权重大小不正确，文件可能未下载完整：' + model_bin + '；应为 ' + str(spec['size']) + ' 字节。'
+        )
+    for json_name in ('config.json', 'tokenizer.json'):
+        json_path = os.path.join(folder, json_name)
+        try:
+            with open(json_path, 'r', encoding='utf-8') as jf:
+                parsed = json.load(jf)
+            if not isinstance(parsed, dict):
+                raise ValueError('not a JSON object')
+        except Exception as exc:
+            raise RuntimeError('模型配置文件损坏：' + json_path) from exc
+
+    stamp_path = os.path.join(folder, '.donote-verified-sha256.json')
+    if os.environ.get('DONOTE_SKIP_ASR_HASH_CACHE') != '1' and os.path.isfile(stamp_path):
+        try:
+            with open(stamp_path, 'r', encoding='utf-8') as sf:
+                cached = json.load(sf)
+            if (
+                isinstance(cached, dict)
+                and cached.get('size') == st.st_size
+                and cached.get('mtime_ns') == st.st_mtime_ns
+                and cached.get('sha256') == spec['sha256']
+            ):
+                return
+        except Exception:
+            pass
+
+    actual_hash = compute_file_sha256(model_bin)
+    if actual_hash != spec['sha256']:
+        raise RuntimeError(
+            '模型权重 SHA-256 校验未通过，文件可能已损坏或被篡改：' + model_bin
+        )
+    try:
+        with open(stamp_path, 'w', encoding='utf-8') as sf:
+            json.dump(
+                {'size': st.st_size, 'mtime_ns': st.st_mtime_ns, 'sha256': actual_hash},
+                sf,
+            )
+    except OSError:
+        pass
+
 
 def local_model_path(name):
-    # A manually downloaded official CTranslate2 model takes priority over Hub downloads.
-    sizes = {'base': 145217532, 'small': 483546902,
-             'large-v3-turbo': 1617884929, 'large-v3': 3087284237}
-    if name not in sizes:
+    if name not in MODEL_SPECS:
         raise RuntimeError('不支持的识别模型。')
     model_root = os.path.join(APP_ROOT, 'models', 'asr')
     folder = os.path.join(model_root, name)
     legacy = os.path.join(APP_ROOT, 'models', name)
     if not os.path.isdir(folder) and os.path.isdir(legacy):
-        # Preserve existing downloads while moving model packs out of the
-        # cluttered models root. If writes are unavailable, keep using legacy.
         try:
             os.makedirs(model_root, exist_ok=True)
             os.replace(legacy, folder)
@@ -94,8 +160,7 @@ def local_model_path(name):
         missing.append('vocabulary.txt 或 vocabulary.json')
     if missing:
         raise RuntimeError('模型目录不完整：' + folder + '；缺少 ' + '、'.join(missing))
-    if os.path.getsize(os.path.join(folder, 'model.bin')) != sizes[name]:
-        raise RuntimeError('模型权重大小不正确，文件可能未下载完整：' + os.path.join(folder, 'model.bin') + '；应为 ' + str(sizes[name]) + ' 字节。')
+    verify_model_integrity(folder, name)
     return folder
 
 def notify(kind, **fields):

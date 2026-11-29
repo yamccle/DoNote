@@ -236,12 +236,6 @@ internal sealed partial class WorkspaceWindow
     private async Task<string> UpdateAssetHash(HttpClient client, JavaScriptSerializer serializer, OnlineUpdateStep step,
         Dictionary<GitHubUpdateRelease, Dictionary<string, string>> checksums)
     {
-        var digest = step.Asset.digest ?? "";
-        if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
-        {
-            var sha256 = digest.Substring(7).Trim();
-            if (Regex.IsMatch(sha256, @"\A[0-9a-fA-F]{64}\z")) return sha256;
-        }
         Dictionary<string, string> byName;
         if (!checksums.TryGetValue(step.Release, out byName))
         {
@@ -253,22 +247,38 @@ internal sealed partial class WorkspaceWindow
             {
                 try
                 {
-                    var report = serializer.Deserialize<Dictionary<string, object>>(await client.GetStringAsync(meta.browser_download_url));
-                    object artifacts;
-                    if (report != null && report.TryGetValue("artifacts", out artifacts) && artifacts is System.Collections.IList)
-                        foreach (var item in (System.Collections.IList)artifacts)
-                        {
-                            var entry = item as Dictionary<string, object>;
-                            byName[GetUpdateString(entry, "name")] = GetUpdateString(entry, "sha256");
-                        }
+                    var rawReport = await client.GetStringAsync(meta.browser_download_url);
+                    var verified = UpdateSignature.VerifySignedReleaseReport(rawReport, step.Release.tag_name, step.Release.VersionText());
+                    foreach (var pair in verified)
+                        byName[pair.Key] = pair.Value;
                 }
-                catch (HttpRequestException) { }
-                catch (ArgumentException) { }
-                catch (InvalidOperationException) { }
+                catch (Exception ex)
+                {
+                    DesktopDiagnostics.AppendAuditLog("update.log",
+                        "REJECT release=" + (step.Release.tag_name ?? "?") + " reason=" + ex.Message);
+                }
+            }
+            else
+            {
+                DesktopDiagnostics.AppendAuditLog("update.log",
+                    "REJECT release=" + (step.Release.tag_name ?? "?") + " reason=missing DoNote-*-release.json");
             }
         }
-        string hash;
-        return byName.TryGetValue(step.Asset.name, out hash) ? hash : "";
+        string signedHash;
+        if (!byName.TryGetValue(step.Asset.name, out signedHash) || string.IsNullOrEmpty(signedHash))
+            return "";
+        var digest = step.Asset.digest ?? "";
+        if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            var apiSha = digest.Substring(7).Trim();
+            if (!String.Equals(apiSha, signedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                DesktopDiagnostics.AppendAuditLog("update.log",
+                    "REJECT asset=" + step.Asset.name + " reason=API digest mismatch vs signed manifest");
+                return "";
+            }
+        }
+        return signedHash;
     }
 
     private async Task DownloadAndInstallOnlineUpdate(CoreWebView2 web, string id, string installDirectory, List<OnlineUpdateStep> plan)

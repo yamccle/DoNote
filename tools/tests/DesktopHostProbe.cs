@@ -5,9 +5,12 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 
 internal static class DesktopHostProbe
 {
@@ -76,8 +79,111 @@ internal static class DesktopHostProbe
         Assert(!DesktopDiagnostics.CheckPublicHostCachedOrResolve("http://127.0.0.1.sslip.io/"),
             "Sync cache/resolve guard must reject 127.0.0.1.sslip.io");
 
+        // 4. RSA-2048 release manifest signing & rejection of unsigned / tampered / wrong-key manifests
+        VerifyUpdateSignatureCases();
+
+        // 5. Atomic file replacement (including read-only overwrite & locked-file rollback safety)
+        VerifyAtomicFileReplacement(tempRoot);
+
         Console.WriteLine("DESKTOP_HOST_PROBE_OK");
         return 0;
+    }
+
+    private static void VerifyUpdateSignatureCases()
+    {
+        string testPrivXml, testPubXml, attackerPrivXml;
+        using (var rsa1 = new RSACryptoServiceProvider(2048))
+        {
+            rsa1.PersistKeyInCsp = false;
+            testPrivXml = rsa1.ToXmlString(true);
+            testPubXml = rsa1.ToXmlString(false);
+        }
+        using (var rsa2 = new RSACryptoServiceProvider(2048))
+        {
+            rsa2.PersistKeyInCsp = false;
+            attackerPrivXml = rsa2.ToXmlString(true);
+        }
+        var shaA = new string('a', 64);
+        var shaB = new string('b', 64);
+        var artifacts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "DoNote-Windows-x64-r146.zip", shaA },
+            { "DoNote-Update-26.1145.0091-to-r146.zip", shaB }
+        };
+        var canonical = UpdateSignature.BuildCanonicalPayload("r146", "26.1146.0092", "26.1145.0091", artifacts);
+        var goodSig = UpdateSignature.SignPayload(canonical, testPrivXml);
+        var serializer = new JavaScriptSerializer();
+        var validJson = serializer.Serialize(new
+        {
+            revision = "r146",
+            version = "26.1146.0092",
+            baseVersion = "26.1145.0091",
+            signatureAlgorithm = "RSA-SHA256",
+            signature = goodSig,
+            artifacts = new object[]
+            {
+                new { name = "DoNote-Windows-x64-r146.zip", sha256 = shaA },
+                new { name = "DoNote-Update-26.1145.0091-to-r146.zip", sha256 = shaB }
+            }
+        });
+        var verified = UpdateSignature.VerifySignedReleaseReport(validJson, "r146", "26.1146.0092", testPubXml);
+        Assert(verified["DoNote-Windows-x64-r146.zip"] == shaA, "Signed artifact hash mismatch");
+
+        // Reject unsigned manifest
+        var unsignedJson = serializer.Serialize(new
+        {
+            revision = "r146",
+            version = "26.1146.0092",
+            baseVersion = "26.1145.0091",
+            artifacts = new object[] { new { name = "DoNote-Windows-x64-r146.zip", sha256 = shaA } }
+        });
+        AssertThrows(delegate { UpdateSignature.VerifySignedReleaseReport(unsignedJson, "r146", "26.1146.0092", testPubXml); },
+            "Unsigned release manifest must be rejected");
+
+        // Reject tampered hash with original signature
+        var tamperedJson = validJson.Replace(shaA, new string('c', 64));
+        AssertThrows(delegate { UpdateSignature.VerifySignedReleaseReport(tamperedJson, "r146", "26.1146.0092", testPubXml); },
+            "Tampered artifact hash must be rejected");
+
+        // Reject manifest signed by attacker private key
+        var attackerSig = UpdateSignature.SignPayload(canonical, attackerPrivXml);
+        var attackerJson = validJson.Replace(goodSig, attackerSig);
+        AssertThrows(delegate { UpdateSignature.VerifySignedReleaseReport(attackerJson, "r146", "26.1146.0092", testPubXml); },
+            "Wrong-key signed manifest must be rejected");
+    }
+
+    private static void VerifyAtomicFileReplacement(string tempRoot)
+    {
+        var atomicDir = Path.Combine(tempRoot, "atomic");
+        Directory.CreateDirectory(atomicDir);
+        var target = Path.Combine(atomicDir, "DoNote.dll");
+        File.WriteAllText(target, "ORIGINAL-V1");
+        File.SetAttributes(target, FileAttributes.ReadOnly);
+
+        var incoming1 = Path.Combine(tempRoot, "incoming-v2.tmp");
+        File.WriteAllText(incoming1, "UPDATED-V2");
+        SetupPackage.ReplaceFileAtomically(incoming1, target);
+        Assert(File.ReadAllText(target) == "UPDATED-V2", "Atomic replace must update read-only target");
+        Assert(Directory.GetFiles(atomicDir).Length == 1, "Atomic replace must clean up temporary staging/backup files");
+
+        // Simulate failure during replace (locked target): original V2 content MUST survive intact!
+        var incoming2 = Path.Combine(tempRoot, "incoming-v3.tmp");
+        File.WriteAllText(incoming2, "BROKEN-V3");
+        using (var lockStream = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            AssertThrows(delegate { SetupPackage.ReplaceFileAtomically(incoming2, target); },
+                "Locked target replace should throw IOException");
+        }
+        Assert(File.ReadAllText(target) == "UPDATED-V2", "Original target must remain intact when atomic replace fails");
+        Assert(Directory.GetFiles(atomicDir).Length == 1, "Failed atomic replace must clean up staged file");
+    }
+
+    private static void AssertThrows(Action action, string message)
+    {
+        bool threw = false;
+        try { action(); }
+        catch { threw = true; }
+        Assert(threw, message);
     }
 
     private static async Task AssertRejectedAsync(string url)

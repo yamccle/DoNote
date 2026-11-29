@@ -57,7 +57,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'DoNote.exe C# 5 compilation failed.' }
 
     $probeOut = Join-Path $tempRoot 'DesktopHostProbe.exe'
-    & $csc /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$probeOut" /reference:System.Windows.Forms.dll "$desktop\DesktopDiagnostics.cs" "$PSScriptRoot\DesktopHostProbe.cs"
+    & $csc /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$probeOut" /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$desktop\DesktopDiagnostics.cs" "$desktop\UpdateSignature.cs" "$desktop\UpdatePackage.cs" "$desktop\SetupPackage.cs" "$PSScriptRoot\DesktopHostProbe.cs"
     if ($LASTEXITCODE -ne 0) { throw 'DesktopHostProbe.exe compilation failed.' }
 
     $probeOutput = & $probeOut $tempRoot

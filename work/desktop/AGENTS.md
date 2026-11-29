@@ -9,7 +9,8 @@
 - `make-update-patch.ps1` 比较两个完整清单，生成已验证的增量 ZIP。
 - `UpdatePackage.cs` 校验包内容、版本和基础版本。保护资料与模型路径。
 - `OnlineUpdatePlan.cs` 计算从本机到最新正式版的更新路径。按总下载量比较增量包和完整包。
-- `LocalUpdate.cs` 查询 GitHub Releases。逐包下载并校验 SHA-256。完成后启动独立更新器。
+- `LocalUpdate.cs` 查询 GitHub Releases，经 `UpdateSignature.cs` 强制核验 `DoNote-*-release.json` 的 RSA-2048 数字签名后下载并校验 SHA-256，完成后启动独立更新器。
+- `UpdateSignature.cs` 内嵌官方 RSA-2048 公钥，对在线发行清单执行 `RSA-SHA256` 非对称签名验签，拦截未签名、哈希被篡改或伪造密钥的更新源。
 - `UpdateHost.cs` 持有单实例锁逐包安装。单步失败时回退该步，安装结束后重新打开 DoNote。
 - `SetupPackage.cs` 读取 `DNSETUP1` 自解压尾部并流式校验内嵌完整包，执行用户级安装/覆盖升级、写出纯卸载器、创建快捷方式、注册 `HKCU` 卸载项以及默认保留 `Data`/`models` 的安全卸载。
 - `SetupHost.cs` 提供中文用户级安装向导与安全卸载 WinForms 界面，同时支持 `--verify-only`、`--silent`、`--uninstall` 命令行模式。

@@ -610,14 +610,44 @@ internal static class SetupPackage
         }
     }
 
-    private static void ReplaceFileAtomically(string tempPath, string targetPath)
+    internal static void ReplaceFileAtomically(string tempPath, string targetPath)
     {
-        if (File.Exists(targetPath))
+        var fullTarget = Path.GetFullPath(targetPath);
+        var fullTemp = Path.GetFullPath(tempPath);
+        var targetDir = Path.GetDirectoryName(fullTarget);
+        if (!string.IsNullOrEmpty(targetDir)) Directory.CreateDirectory(targetDir);
+        var stagedPath = fullTarget + "." + Guid.NewGuid().ToString("N") + ".donote-stage";
+        try
         {
-            File.SetAttributes(targetPath, FileAttributes.Normal);
-            File.Delete(targetPath);
+            var sameVolume = string.Equals(
+                Path.GetPathRoot(fullTemp),
+                Path.GetPathRoot(fullTarget),
+                StringComparison.OrdinalIgnoreCase);
+            if (sameVolume)
+                File.Move(fullTemp, stagedPath);
+            else
+            {
+                File.Copy(fullTemp, stagedPath, true);
+                File.Delete(fullTemp);
+            }
+            if (File.Exists(fullTarget))
+            {
+                var attrs = File.GetAttributes(fullTarget);
+                if ((attrs & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(fullTarget, attrs & ~FileAttributes.ReadOnly);
+                var backupPath = fullTarget + "." + Guid.NewGuid().ToString("N") + ".donote-old";
+                File.Replace(stagedPath, fullTarget, backupPath, true);
+                try { if (File.Exists(backupPath)) File.Delete(backupPath); } catch { }
+            }
+            else
+            {
+                File.Move(stagedPath, fullTarget);
+            }
         }
-        File.Move(tempPath, targetPath);
+        finally
+        {
+            try { if (File.Exists(stagedPath)) File.Delete(stagedPath); } catch { }
+        }
     }
 
     private static void RemoveEmptySubdirectories(string rootDir, bool includeUserDirs)
