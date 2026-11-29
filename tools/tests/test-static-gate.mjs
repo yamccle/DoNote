@@ -42,10 +42,12 @@ const VENDOR_PUBLIC_FILES = new Set([
   'pdf-assets.js',
   'pdf-lib.min.js',
   'jszip.min.js',
+  'marked.min.js',
   'marked.umd.js',
   'minisearch.min.js',
   'sha256.min.js',
   'readability.js',
+  'citation-bundle.min.js',
   'citation-engine.js',
   'ppt-preview-engine.mjs'
 ]);
@@ -55,7 +57,7 @@ const VENDOR_DESKTOP_FILES = new Set([
 const VENDOR_DIRS = new Set([
   'node_modules', 'katex', 'ocr', 'pdfjs',
   'pdfmathtranslate-src', 'bilingual-book-maker-src',
-  'vendor-citation', 'connector-preview', 'vite'
+  'video-runtime-build', 'examples'
 ]);
 
 function walkFiles(dir, predicate, bucket = []) {
@@ -88,6 +90,21 @@ if (oversized.length) {
   throw new Error('Static Gate [max-lines <= 800] failed:\n  ' + oversized.join('\n  '));
 }
 
+// ── Gate 1B (Gate 5): Enforce GEB L3 [INPUT]/[OUTPUT]/[POS] header on all authored code files ──
+const L3_EXT = new Set(['.js', '.mjs', '.cs', '.py', '.css', '.ps1']);
+const missingL3 = [];
+for (const file of workFiles) {
+  const ext = path.extname(file).toLowerCase();
+  if (!L3_EXT.has(ext)) continue;
+  const topLines = readFileSync(file, 'utf8').split(/\r?\n/).slice(0, 20).join('\n');
+  if (!topLines.includes('[INPUT]') || !topLines.includes('[OUTPUT]') || !topLines.includes('[POS]')) {
+    missingL3.push(path.relative(repoRoot, file).replace(/\\/g, '/'));
+  }
+}
+if (missingL3.length) {
+  throw new Error(`Static Gate [GEB L3 header] found ${missingL3.length} file(s) missing [INPUT]/[OUTPUT]/[POS]:\n  ` + missingL3.join('\n  '));
+}
+
 // ── Gate 2: Parse classic script load graph & detect cross-file top-level lexical collisions ──
 const publicDir = path.join(repoRoot, 'work/analog-notes/public');
 const desktopDir = path.join(repoRoot, 'work/desktop');
@@ -102,6 +119,9 @@ for (const match of notebookHtml.matchAll(inlineScriptRe)) {
     virtualName: `work/analog-notes/public/notebook.html#inline-${++inlineIdx}(L${lineOffset})`,
     code: match[1]
   });
+}
+if (inlineScripts.length > 0) {
+  throw new Error('Static Gate [CSP strict script-src] failed: notebook.html must not contain inline <script> blocks.');
 }
 
 const scriptSrcRe = /<script\s+src="([^"]+\.js)"\s*><\/script>/gi;

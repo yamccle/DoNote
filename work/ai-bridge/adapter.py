@@ -1,5 +1,9 @@
-"""HTTP client for an assistant authorized by a Yam's ONE user."""
-
+"""
+[INPUT]: 读取 YAMS_ONE_URL / YAMS_ONE_TOKEN 环境变量或显式传入的服务地址与外部助手令牌。
+[OUTPUT]: 提供 YamsOne 客户端类，封装记录查询、版本化增删改、文本附件上传与任务轮询 HTTP 调用。
+[POS]: 供获授权外部 AI 助手或本地自动化脚本调用 DoNote ai-bridge 的零依赖 Python SDK。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import json
 import mimetypes
 import os

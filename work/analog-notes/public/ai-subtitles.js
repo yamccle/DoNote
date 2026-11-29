@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取外部助手桥接队列下发的 subtitle-read / subtitle-translate / subtitle-append 任务与当前工作台视频记录。
+ * [OUTPUT]: 提供 bridgeSubtitleOperations、subtitleCueRevision 与 applyBridgeSubtitleTask，执行带行级哈希校验的字幕分页读取与回写。
+ * [POS]: 视频字幕与外部 AI 助手 MCP 协同翻译的数据应用层，防止过期译文覆盖用户新字幕。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 const bridgeSubtitleOperations=new Set(['subtitle-read','subtitle-translate','subtitle-append']);

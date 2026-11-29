@@ -1,3 +1,9 @@
+"""
+[INPUT]: 接收 faster-whisper 产出的词级时间戳或原始短碎字幕片段序列。
+[OUTPUT]: 提供按句末标点、停顿间隔与长度上限智能断句合并的规整双语字幕切片函数。
+[POS]: 离线视频语音识别后处理工具模块，供 video-transcribe.py 生成自然易读的时间轴字幕。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import re
 
 

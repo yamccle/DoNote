@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取当前视频字幕识别任务状态、本机离线/大模型翻译配置与外部助手 ai-bridge 连接状态。
+ * [OUTPUT]: 提供 installVideoTranslationChooser，管理字幕翻译方式切换及外部助手任务发布/复制指令/撤回。
+ * [POS]: 视频字幕面板的翻译通道选择器，衔接内置翻译引擎与外部 MCP 助手协同翻译。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 function installVideoTranslationChooser(root,job,session,runTranslation){

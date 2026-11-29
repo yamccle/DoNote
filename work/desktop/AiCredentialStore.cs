@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收当前工作台 profileId 与外部 AI 助手桥接地址及管理令牌。
+ * [OUTPUT]: 提供 StoredAiCredential 与 AiCredentialStore，以 Windows DPAPI CurrentUser 加密读写每账户凭证文件。
+ * [POS]: 外部助手 MCP 桥接令牌的本机安全持久化组件，避免管理令牌明文落盘。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.IO;
 using System.Security.Cryptography;

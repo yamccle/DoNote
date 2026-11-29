@@ -1,3 +1,9 @@
+"""
+[INPUT]: 从标准输入读取英文字幕条目 JSON 数组，调用内置 OfflineEnglishToChinese 模型。
+[OUTPUT]: 分批执行离线英译中并清洗非法代理项字符，向标准输出打印进度与最终中文字幕数组。
+[POS]: 桌面端视频字幕本地离线翻译工作进程，由 VideoSubtitleTranslation.cs 按需拉起。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import json
 import re
 import sys

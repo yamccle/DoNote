@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取富文本编辑器与详情弹窗中的 [data-image-id] 媒体槽位、暂存文件 stagedFiles 与 IndexedDB 附件。
+ * [OUTPUT]: 提供 setEditorMode、releaseDocumentImages、hydrateDocumentImages 及行内图片缩放/对齐工具栏交互。
+ * [POS]: 记录编辑器整页文档排版与内嵌图片生命周期管理层，在关闭弹窗时自动释放 Object URL。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 let selectedInlineImage=null,documentImageEpoch=0;
 const documentImageUrls=new Map();

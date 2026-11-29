@@ -1,3 +1,9 @@
+﻿<#
+[INPUT]: 读取上一正式版基线目录与新构建目录各自的 release-manifest.json。
+[OUTPUT]: 筛选发生变化的程序文件并记录待删除旧文件，打包生成带 baseVersion 的增量更新 ZIP。
+[POS]: 正式发布链的增量补丁包生成器，严格跳过 Data/ 与 models/ 目录并执行 UpdateProbe 自检。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+#>
 param(
     [Parameter(Mandatory=$true)][string]$Baseline,
     [Parameter(Mandatory=$true)][string]$Target,

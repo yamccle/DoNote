@@ -1,5 +1,9 @@
-"""Bundled English-to-Chinese translation for PDF and video workers."""
-
+"""
+[INPUT]: 加载 video-runtime/translation-en-zh 下的离线 CTranslate2 + SentencePiece 英译中翻译模型。
+[OUTPUT]: 提供 OfflineEnglishToChinese 批量束搜索翻译器与 valid_english_to_chinese 幻觉/复读校验函数。
+[POS]: PDF 极速离线翻译、轻模型级联与视频离线字幕翻译共用的底层神经机器翻译引擎。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import os
 import re
 

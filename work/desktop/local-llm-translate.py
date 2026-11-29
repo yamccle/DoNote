@@ -1,3 +1,9 @@
+"""
+[INPUT]: 从标准输入按行读取翻译请求 JSON（源语言、目标语言、正文、上下文及本地 GGUF 模型路径）。
+[OUTPUT]: 常驻持有 llama.cpp（支持可选 Vulkan GPU 卸载）模型实例，向标准输出逐行返回译文 JSON。
+[POS]: 桌面端划词与短文本本地离线 GGUF 翻译常驻工作进程，由 LocalLlmTranslation.cs 托管。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+"""
 import json
 import os
 import re

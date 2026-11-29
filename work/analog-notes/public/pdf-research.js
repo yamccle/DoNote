@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取已入库 PDF 全文检索索引（pdf-search.js）与预设学科关键指标正则模板。
+ * [OUTPUT]: 提供 researchPdfOptions、relevantPdfPassages 与跨文献指标抽取对比交互。
+ * [POS]: PDF 深度精读辅助模块，从多篇文献页面索引中定位并提取可核对的参数与原文段落。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 const engineeringMetrics={

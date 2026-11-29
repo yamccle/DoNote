@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 WebView2 发来的 ai-credential 消息（读取/保存/忘却外部助手连接或自动拉起本机桥接服务）。
+ * [OUTPUT]: 校验本机或远程桥接健康状态，管理内置 Node ai-bridge 子进程并同步加密凭证状态。
+ * [POS]: WorkspaceWindow 外部 AI 助手连接器宿主分部类，衔接前端 ai-management.js 与 AiCredentialStore。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Diagnostics;
 using System.IO;

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取 ./openapi.json 数据契约与经过鉴权的 JSON-RPC 请求。
+ * [OUTPUT]: 导出 MCP 协议工具描述列表与请求分发处理器（覆盖记录读写、文献元数据检索与视频字幕协同翻译）。
+ * [POS]: ai-bridge 的 Model Context Protocol 协议适配层，将外部助手工具调用映射为桥接队列任务。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import {readFileSync} from 'node:fs';
 
 const MODERN='2026-07-28';

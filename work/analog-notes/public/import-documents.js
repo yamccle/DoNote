@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取用户选择的本地 Markdown / DOCX / PPTX / PDF 等文件及同批导入的配图文件。
+ * [OUTPUT]: 提供 attachmentFromFile、parseMarkdown、legacyPptxExcerpt、hideLegacyPptxExcerpt 与既有文档批量入库流程。
+ * [POS]: 工作台外部文档解析与结构化入库层，衔接 import-progress.js 进度反馈与记录持久化。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 $('importExisting').onclick=()=>$('existingFileInput').click();
 function attachmentFromFile(file){return {id:crypto.randomUUID(),name:file.name,size:file.size,mime:inferredMime(file),addedAt:new Date().toISOString()}}

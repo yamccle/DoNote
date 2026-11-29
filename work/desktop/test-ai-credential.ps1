@@ -1,3 +1,9 @@
+﻿<#
+[INPUT]: 编译 AiCredentialStore.cs 与 AiCredentialProbe.cs 到独立临时目录。
+[OUTPUT]: 依次执行 save / check / forget 探针测试，验证外部助手令牌加密落盘且无明文残留。
+[POS]: 桌面端外部助手凭证 DPAPI 加密存储的独立回归测试脚本。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+#>
 $ErrorActionPreference = 'Stop'
 $root = Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..')).Path ('ai-credential-qa-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Force $root

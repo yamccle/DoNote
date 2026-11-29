@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取视频阅读器双栏容器、定格截图卡片、焦点框选画布与右侧页签节点。
+ * [OUTPUT]: 提供视频播放器与右侧「定格批注 / AI 助教问答」双页签侧栏的网格布局和卡片交互样式。
+ * [POS]: 视频精读工作台专属样式层，服务于 video-frame-notes.js 与 video-ai.js。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 .video-review-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(310px, 29%, 400px);

@@ -1,3 +1,9 @@
+﻿<#
+[INPUT]: 编译 UpdateProbe.cs、UpdateHost.cs 与 UpdatePackage.cs，构造合成新旧版安装目录与补丁包。
+[OUTPUT]: 验证完整包校验、增量升级覆盖、文件锁占用时的自动回滚及 Data/models 零误伤保护。
+[POS]: 桌面更新器核心安装与回滚机制的本地合成回归测试脚本。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+#>
 param([string]$Root = (Join-Path $PSScriptRoot '../update-qa'), [string]$ReleaseZip)
 $ErrorActionPreference = 'Stop'
 $Root = [IO.Path]::GetFullPath($Root)

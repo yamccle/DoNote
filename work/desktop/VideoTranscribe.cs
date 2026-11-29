@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 WebView2 发来的视频语音识别启动、分块/按需 Range 读取与取消指令。
+ * [OUTPUT]: 管理 video-transcribe.py 子进程，按块响应 Python 端随机 Seek 读取请求并实时推送转写字幕片段。
+ * [POS]: WorkspaceWindow 本地离线视频语音识别宿主分部类，支持最大 2 GB 视频免全量复制流式识别。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

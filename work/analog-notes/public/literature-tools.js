@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取 PDF 首页文本/元数据、Crossref 公开接口响应、翻译服务桥与文献批注记录。
+ * [OUTPUT]: 提供 validLiteratureData、queueLiteratureRecognition、文献元数据编辑弹窗与跨文献批注汇总矩阵。
+ * [POS]: 学术文献 DOI/期刊/年份/摘要自动识别与横向批注对比模块，支撑 core.js 校验与详情展示。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 for(const id of ['literatureDialog','literatureMatrix'])$(id).querySelector('[data-close]').onclick=()=>$(id).close();
 const LITERATURE_FIELDS={doi:'DOI',publication:'期刊 / 会议',year:'出版年份',abstract:'摘要',translatedTitle:'标题译文',translatedAbstract:'摘要译文'};

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 调用 ./server.mjs 的 createBridge，在临时目录中启动本机回环桥接服务。
+ * [OUTPUT]: 端到端校验账号注册、登录令牌签发与隔离同步状态接口后退出。
+ * [POS]: ai-bridge 账号中转自检脚本，供开发与回归验证账号鉴权链路。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

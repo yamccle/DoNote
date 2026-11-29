@@ -4,21 +4,6 @@
  * [POS]: 与阅读器和编辑器样式共享界面颜色。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-:root {
- --paper:#f6f7f9; --surface:#ffffff; --surface-soft:#f0f2f6; --surface-hover:#e6eaf0;
- --ink:#111827; --text-soft:#374151; --muted:#6b7280; --line:#e4e7ec; --field-border:#cfd5df;
- --strong:#365cc6; --on-strong:#ffffff; --strong-hover:#2b4dad; --cover:#ebeef4; --reader-bg:#eaedf3;
- --heat-1:#dce5f9; --heat-2:#8ca8ec; --heat-3:#365cc6; --scrim:#0f172a5c;
- --orange:var(--strong); --green:#267359; --purple:#5258a6;
- --type-caption:.75rem; --type-label:.8125rem; --type-control:.875rem; --type-body:.9375rem;
- --type-section:1.0625rem; --type-page:clamp(1.35rem,1.25rem + .35vw,1.65rem);
-}
-:root[data-theme=dark] {
- --paper:#0f131a; --surface:#161b24; --surface-soft:#1d2430; --surface-hover:#252e3d;
- --ink:#edf2f7; --text-soft:#cbd5e1; --muted:#8b98ab; --line:#252f3f; --field-border:#334155;
- --strong:#6d92f4; --on-strong:#0b111e; --strong-hover:#85a5f8; --cover:#1c2330; --reader-bg:#0b0f16;
- --heat-1:#1e2f56; --heat-2:#3c61b8; --heat-3:#6d92f4; --scrim:#020617b0;
-}
 body {
  background-color:var(--paper);
  background-image:none;

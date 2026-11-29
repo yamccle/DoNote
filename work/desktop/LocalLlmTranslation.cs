@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取 models/translation 下的本地 Qwen3 GGUF 模型文件与划词/文献即时翻译请求。
+ * [OUTPUT]: 提供本地 GGUF 三档模型探测、缓存键计算，以及常驻 local-llm-translate.py 翻译进程管理。
+ * [POS]: WorkspaceWindow 本地离线大模型翻译分部类，支持自动探测 Vulkan GPU 加速环境。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

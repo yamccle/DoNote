@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 PDF Blob 与阅读会话 AbortSignal，经 WebView2 与宿主 MinerUReflow.cs 分块通信。
+ * [OUTPUT]: 在桌面端挂载 window.MinerUReflow，提供 create/parseWindow/pageBlocks/pageWarning/close 接口。
+ * [POS]: 智能排版前端协议桥，将宿主常驻混合版面引擎输出的结构化块与降级提示交给 pdf-reflow.js。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 // Desktop bridge for MinerU 4.x native PDF parsing.
 (() => {

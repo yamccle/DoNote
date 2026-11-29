@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收批量文档或资料库导入流程传入的总数、已完成数与当前文件名。
+ * [OUTPUT]: 提供 startImportProgress、updateImportProgress、isImportCancelled 与 finishImportProgress 模态进度控制。
+ * [POS]: 大批量文件导入期间的可取消进度反馈浮窗，保证中断后已入库资料完整保留。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 // 大批量导入时的进度面板：显示已处理数量、当前文件与可取消按钮。
 let importProgressDialog=null,importProgressCancel=false;

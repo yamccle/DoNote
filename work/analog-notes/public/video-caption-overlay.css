@@ -1,1 +1,7 @@
+/**
+ * [INPUT]: 读取视频学习控制栏中的 .video-caption-settings 折叠面板节点。
+ * [OUTPUT]: 定义视频全屏字幕字号滑块、颜色选择器与透明度调节行的弹性排布样式。
+ * [POS]: 配合 video-caption-overlay.js 的字幕外观设置控件样式表。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 .video-caption-settings{margin:8px 0;color:inherit;font-size:13px}.video-caption-settings summary{cursor:pointer;user-select:none}.video-caption-settings-fields{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0}.video-caption-settings-fields label{display:flex;align-items:center;gap:6px}.video-caption-settings-fields input[type=range]{width:110px}.video-caption-settings-fields input[type=color]{width:36px;height:28px;padding:1px}.video-caption-settings-fields output{min-width:36px}

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取工作台文献记录、内置 Citation.js 引擎（citation-engine.js）及用户导入的 BibTeX / RIS 文件。
+ * [OUTPUT]: 提供 validCitationRecord、引用导入导出弹窗控制、标准/带序号引文格式化与单篇/批量 BibTeX/RIS 下载。
+ * [POS]: 文献与媒体库的学术引文管理模块，与 literature-tools.js 共享文献元数据字段。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 const CITATION_TEXT_LIMITS = {

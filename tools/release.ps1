@@ -65,7 +65,10 @@ try {
     & (Join-Path $desktop 'build.ps1') -RuntimeArchive $runtime -Output $stage -ReleaseVersion $Version -SourceCommit $sourceCommit
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-static-gate.mjs')
     if ($LASTEXITCODE -ne 0) { throw '前端静态符号与体量门禁验证失败。' }
+    & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-sync-and-crdt.mjs')
+    if ($LASTEXITCODE -ne 0) { throw '批注 CRDT 与多账号附件归属隔离验证失败。' }
     & (Join-Path $desktop 'make-update-patch.ps1') -Baseline $baseline -Target $stage -Destination $patch -BaseVersion $base.version -ReleaseVersion $Version
+    if ($LASTEXITCODE -ne 0) { throw '增量更新补丁构建失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-workspace.mjs') (Join-Path $stage 'workspace')
     if ($LASTEXITCODE -ne 0) { throw '工作台回归验证失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-cloud-backup.mjs')
@@ -73,10 +76,15 @@ try {
     & (Join-Path $stage 'video-runtime/python.exe') (Join-Path $tests 'test-translation-acceleration.py')
     if ($LASTEXITCODE -ne 0) { throw '文献翻译加速回归验证失败。' }
     & (Join-Path $tests 'test-release-update.ps1') -PreviousReleaseZip $previous -UpdateZip $patch
+    if ($LASTEXITCODE -ne 0) { throw '本地更新覆盖与回滚验证失败。' }
     & (Join-Path $tests 'test-update-chain.ps1')
+    if ($LASTEXITCODE -ne 0) { throw '在线多步更新规划与回滚验证失败。' }
     & (Join-Path $desktop 'package-release.ps1') -Source $stage -Destination $full
+    if ($LASTEXITCODE -ne 0) { throw '完整便携包打包与自检失败。' }
     & (Join-Path $desktop 'make-installer.ps1') -PackageZip $full -Destination $setup
+    if ($LASTEXITCODE -ne 0) { throw '用户级安装器打包与自检失败。' }
     & (Join-Path $tests 'test-setup-installer.ps1')
+    if ($LASTEXITCODE -ne 0) { throw '安装器覆盖升级与安全卸载验证失败。' }
 
     $manifestPath = Join-Path $stage 'release-manifest.json'
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json

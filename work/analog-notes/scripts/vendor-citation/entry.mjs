@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 组合 @citation-js/core、@citation-js/plugin-bibtex 与 @citation-js/plugin-ris。
+ * [OUTPUT]: 在浏览器全局挂载 window.DoNoteCitationEngine（parse / formatBibtex / formatRis / formatBibliography）。
+ * [POS]: public/citation-engine.js 的打包入口源码，保留 Zotero 兼容字段与 Unicode 引文键。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import { Cite, plugins } from '@citation-js/core';
 import '@citation-js/plugin-bibtex';
 import '@citation-js/plugin-ris';

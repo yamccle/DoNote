@@ -1,4 +1,10 @@
-﻿param(
+﻿<#
+[INPUT]: 读取离线模型压缩包解压目录下的 models 子目录与用户指定的 DoNote 安装路径。
+[OUTPUT]: 比对目标目录已有模型大小，增量补装或修复缺失的语音识别（ASR）与本地翻译（GGUF）模型。
+[POS]: 独立离线模型包随附的免重复复制安装脚本，检测运行中进程占用并保护已有完好模型。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+#>
+param(
     [string[]]$Path = @(),
     [switch]$Repair,
     [switch]$WhatIf

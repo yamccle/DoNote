@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 可选的真实长 PDF 路径与第二份双栏论文路径。默认使用本机 ISSCC 2024 会刊与电路论文。
- * [OUTPUT]: 打印首次可阅读、目录树节点数、双栏页摘录反向引用、多标签切换、跳末页、浏览器进程树峰值内存与索引续跑结果。
- * [POS]: 发布回归之外的真实工程文献压测。文件不在时记为待验证，退出码仍为 0。
+ * [INPUT]: 通过命令行参数或环境变量 DONOTE_BENCH_PDF / DONOTE_BENCH_PDF_2 接收真实长 PDF 样本路径。
+ * [OUTPUT]: 校验并打印首次可阅读耗时（<4000ms）、跳末页耗时（<2000ms）、目录树、反向引用、多标签切换与峰值内存（<1.5GB）。
+ * [POS]: 真实工程文献性能基准压测；未提供样本时输出 SKIPPED（若设置 DONOTE_REQUIRE_BENCH=1 则以非零码失败）。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict';
@@ -11,21 +11,28 @@ import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
-const pdfPath = process.argv[2] || 'C:\\Users\\PuJun\\Downloads\\ISSCC2024 - Digest.pdf';
-const secondPdfPath = process.argv[3] || 'C:\\Users\\PuJun\\Downloads\\eetop.cn_ESD power clamp.pdf';
+const pdfPath = process.argv[2] || process.env.DONOTE_BENCH_PDF || '';
+const secondPdfPath = process.argv[3] || process.env.DONOTE_BENCH_PDF_2 || '';
+const requireBench = process.env.DONOTE_REQUIRE_BENCH === '1';
 const workspace = resolve('work/analog-notes/public');
 const ORIGIN = 'https://yams-one.example';
+if (!pdfPath) {
+  console.log('SKIPPED: Set DONOTE_BENCH_PDF (or pass argv[2]) to run real PDF benchmark.');
+  process.exit(requireBench ? 1 : 0);
+}
 try {
   await access(pdfPath);
 } catch {
-  console.log('PENDING real PDF: ' + pdfPath);
-  process.exit(0);
+  console.log('SKIPPED: Benchmark PDF not found at ' + pdfPath);
+  process.exit(requireBench ? 1 : 0);
 }
 let hasSecondPdf = false;
-try {
-  await access(secondPdfPath);
-  hasSecondPdf = true;
-} catch {}
+if (secondPdfPath) {
+  try {
+    await access(secondPdfPath);
+    hasSecondPdf = true;
+  } catch {}
+}
 
 const require = createRequire(join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json'));
 const { chromium } = require('playwright');
@@ -204,6 +211,11 @@ try {
   });
 
   if (errors.length) throw new Error(errors.join('\n'));
+  assert.ok(firstReadableMs < 4000, `First readable render exceeded 4000ms (${firstReadableMs}ms)`);
+  assert.ok(lastPageMs < 2000, `Last-page jump exceeded 2000ms (${lastPageMs}ms)`);
+  if (peak > 0) {
+    assert.ok(peak < 1.5 * 1024 ** 3, `Headless browser working set exceeded 1.5 GiB (${peak} bytes)`);
+  }
   console.log(JSON.stringify({
     file: pdfPath,
     pages: pageCount,

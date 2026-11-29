@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收命令行传入的临时资料目录路径与 save / check / forget 动作参数。
+ * [OUTPUT]: 调用 AiCredentialStore 验证多工作台令牌分文件 DPAPI 加密存储、读取还原与彻底删除。
+ * [POS]: 外部助手连接凭证存储的独立命令行验证探针，由 test-ai-credential.ps1 编译运行。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.IO;
 using System.Text;

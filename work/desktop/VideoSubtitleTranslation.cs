@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 WebView2 发来的 subtitle-local:<uuid>:<json> 离线字幕批量英译中命令。
+ * [OUTPUT]: 管理 video-translate.py 子进程，流式转发进度并将本地 CTranslate2 字幕译文传回前端。
+ * [POS]: WorkspaceWindow 本地离线视频字幕翻译分部类，与在线大模型字幕精译互补。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

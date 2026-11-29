@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取视频播放器元素、实时双语字幕数组与 localStorage 字幕字号/字色/不透明度设置。
+ * [OUTPUT]: 提供 installVideoSubtitleOverlay，向原生 HTMLVideoElement TextTrack 动态注入 VTTCue 样式与双语轨。
+ * [POS]: 视频全屏与画中画原生字幕叠层模块，确保浏览器全屏态下双语字幕依然清晰可见。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 // Native text tracks remain visible in the video element's own fullscreen mode.
 function installVideoSubtitleOverlay(root,video,getCues,signal){

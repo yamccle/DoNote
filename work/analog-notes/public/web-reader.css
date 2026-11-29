@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取 #reader.web-reader 弹窗、正文阅读壳层、三档版心宽度与纸感/夜间阅读主题属性。
+ * [OUTPUT]: 提供离线网页纯正文与快照双模式阅读器、字号版心调节栏及右侧网页摘录栏样式。
+ * [POS]: 配合 web-reader.js 的离线网页精读界面样式表。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 #reader.web-reader{
  width:min(1220px,calc(100vw - 28px));height:min(880px,calc(100dvh - 28px));
  max-height:calc(100dvh - 28px);overflow:hidden;background:var(--surface);

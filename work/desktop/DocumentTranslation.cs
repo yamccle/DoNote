@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 WebView2 发来的 pdf2zh-* 整页对照消息与 bilingual-pair* 智能排版双语翻译请求。
+ * [OUTPUT]: 托管常驻 pdfmathtranslate.py 与 bilingual-book-worker.py 工作进程，支持分块传输、协作式取消与空闲回收。
+ * [POS]: WorkspaceWindow 文献整页与排版双语翻译调度分部类，与 TranslationProviders.cs 共享多翻译源凭证。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 PDF 指纹、翻译引擎配置键与段落译文或整页对照渲染字节流。
+ * [OUTPUT]: 提供 pdfPreviewFingerprint 与 PdfPreviewCache（含条数与字节配额淘汰的 IndexedDB 持久化缓存）。
+ * [POS]: PDF 整页对照与智能排版双语译文的本机二级缓存层，避免翻页或重开重复请求模型。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 function pdfPreviewFingerprint(session) {

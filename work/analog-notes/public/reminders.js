@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取当前工作台账户下的 reminders 待办数组与顶栏输入控件。
+ * [OUTPUT]: 提供 validReminders、renderReminders 与勾选完成/新增/删除轻量待办事项的原子提交。
+ * [POS]: 总览工作台临时事项提醒模块，随账户状态一同纳入备份与恢复。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 const MAX_REMINDERS=200;

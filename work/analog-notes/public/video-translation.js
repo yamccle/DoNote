@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取待译英文字幕时间轴数组、专业术语词库匹配项与当前场景 AI 模型配置（getAiModelConfig）。
+ * [OUTPUT]: 提供 translateVideoSubtitles，按首屏小批优先策略分批调用流式/对话接口并回填双语字幕。
+ * [POS]: 视频字幕大模型上下文精译执行器，保留原始时间轴并自动注入命中的学科术语。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 // Translate numbered subtitle batches with context while preserving the original timing.

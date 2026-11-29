@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取同目录 entry.mjs 与 @citation-js/* 离线解析插件，调用 esbuild 打包器。
+ * [OUTPUT]: 生成浏览器可直接加载且完全剥离网络请求的 public/citation-engine.js 单文件 IIFE。
+ * [POS]: 离线引文解析引擎的预构建脚本，拦截并禁用 sync-fetch-undici 在线请求能力。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';

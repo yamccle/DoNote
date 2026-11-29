@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收桌面程序启动时的应用根目录路径，检查新版分层目录（docs / workers / assets）是否就绪。
+ * [OUTPUT]: 提供 InstallationLayoutMigration.Migrate，清理旧版散落根目录的遗留脚本与文档副本并隐藏标记文件。
+ * [POS]: 覆盖升级后的安装目录整洁度迁移器，严禁触碰 Data/ 与 models/ 用户资产目录。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;

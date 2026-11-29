@@ -1,3 +1,9 @@
+﻿<#
+[INPUT]: 读取 work/desktop/build.ps1 构建完成的桌面端完整发布暂存目录。
+[OUTPUT]: 生成标准正斜杠路径的完整便携版 ZIP 包，并编译运行 UpdateProbe 执行安装器级自检。
+[POS]: 桌面完整版发布归档脚本，由 tools/release.ps1 在回归门禁通过后调用。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+#>
 param([Parameter(Mandatory=$true)][string]$Source,[Parameter(Mandatory=$true)][string]$Destination,[switch]$Fast)
 $ErrorActionPreference='Stop'
 $sourcePath=(Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')

@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取当前播放视频帧画面、时间码、局部框选焦点与 IndexedDB video-frame-notes 存储。
+ * [OUTPUT]: 提供 videoFrameNotesKey、checkedVideoFrameNotes、fileVideoFrameNotes 与视频右侧定格批注工作台。
+ * [POS]: 视频关键帧截图批注、时间轴回跳与沉淀研究笔记模块，并与 video-ai.js 共用右侧双页签容器。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 'use strict';
 
 const VIDEO_FRAME_NOTE_LIMIT = 100;

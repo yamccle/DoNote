@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 读取 localStorage 主题模式/纸面色板偏好与系统 prefers-color-scheme 媒体查询。
+ * [OUTPUT]: 挂载 window.DoNoteAppearance（palettes / applyPalette / applyTheme）并派发 donote-theme-change 事件。
+ * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、五套学术色板与宿主标题栏同步。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 (function(){
  'use strict';
  const key='analog-ui-theme',paletteKey='donote-ui-palette',system=matchMedia('(prefers-color-scheme: dark)');

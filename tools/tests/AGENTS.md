@@ -2,7 +2,8 @@
 
 > L2 | 项目规则来自根目录 AGENTS.md。
 
-- `test-static-gate.mjs` 零构建侵入前置静态门禁：校验 `work/` 全量自研文件 `≤ 800` 行红线、跨经典脚本顶层 `let/const/class` 重名冲突、`ESLint 9`（`no-undef` / `no-const-assign` / `no-dupe-keys` 等）AST 规则，以及 `TypeScript --allowJs` 语法与绑定诊断（内置未声明符号金丝雀自检）。
+- `test-static-gate.mjs` 零构建侵入前置五重静态门禁：校验 `work/` 全量自研文件 `≤ 800` 行红线、全量自研文件 GEB L3 `[INPUT]/[OUTPUT]/[POS]` 契约头、`notebook.html` 零内联脚本、跨经典脚本顶层 `let/const/class` 重名冲突、`ESLint 9`（`no-undef` 等）AST 规则，以及 `TypeScript --allowJs` 语法与绑定诊断。
+- `test-release-consistency.mjs` 核验 `docs/releases/runtime-lock.json`、`docs/releases/README.md` 与 `docs/HANDOFF.md` 的最新发行修订号与三段版本号严格一致。
 - `test-desktop-host.ps1` 与 `DesktopHostProbe.cs` 编译全量桌面宿主 C# 5 源码，验证全局崩溃日志落盘（`%LOCALAPPDATA%\DoNote\logs` 不污染 `Data`）以及真实 DNS 解析防 SSRF（拦截 `127.0.0.1.sslip.io`、RFC1918、Fake-IP、IPv6 映射地址）。
 - `test-release-update.ps1` 调用桌面更新器，验证真实版本替换和中断回退。
 - `test-update-chain.ps1` 编译 `UpdateChainProbe.cs`。验证最小下载路径、缺包桥接和多步回退。

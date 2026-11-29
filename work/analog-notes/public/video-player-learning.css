@@ -1,1 +1,7 @@
+/**
+ * [INPUT]: 读取视频播放器下方的 .video-learning-controls 学习控制栏与字幕搜索框。
+ * [OUTPUT]: 定义倍速、双语显示切换、字幕关键词过滤输入框与命中计数的紧凑横排样式。
+ * [POS]: 配合 video-player-learning.js 的视频学习控制栏样式表。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 .video-learning-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;color:inherit;font-size:13px}.video-learning-controls label{display:flex;align-items:center;gap:6px}.video-learning-controls select,.video-learning-controls input,.video-learning-controls button{padding:6px 8px;border:1px solid #cbd8d8;border-radius:6px;background:var(--surface,#fff);color:inherit;font:inherit}.video-learning-search{margin-left:auto}.video-learning-search input{min-width:160px}.video-learning-count{color:#68777a}.video-subtitles-current[hidden],.video-subtitles-current [hidden],.video-subtitle-row[hidden]{display:none}
