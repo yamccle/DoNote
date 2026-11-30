@@ -137,7 +137,7 @@
     if (headings.length < 3) return null;
     const details = document.createElement('details');
     details.className = 'md-toc';
-    details.open = true;
+    details.open = headings.length <= 8;
     const summary = document.createElement('summary');
     summary.textContent = '目录 · ' + headings.length + ' 节';
     details.append(summary);
@@ -154,17 +154,21 @@
     return details;
   }
 
-  function mount(container, source) {
+  function mount(container, source, { toc: withToc = true } = {}) {
     const { html, headings, meta } = render(source);
     container.replaceChildren();
     container.classList.add('md-preview');
+    const layout = document.createElement('div');
+    layout.className = 'md-preview-layout';
     const article = document.createElement('article');
     article.className = 'md-body';
     article.innerHTML = html;
     if (meta.length) article.prepend(buildMeta(meta));
-    const toc = buildToc(headings);
-    if (toc) container.append(toc);
-    container.append(article);
+    const toc = withToc ? buildToc(headings) : null;
+    if (toc) layout.append(toc);
+    layout.classList.toggle('has-toc', !!toc);
+    layout.append(article);
+    container.append(layout);
     if (typeof renderMathInElement === 'function') {
       try {
         renderMathInElement(article, {
@@ -278,7 +282,7 @@
     renderBody();
 
     let liveTimer = 0;
-    const renderLive = () => mount(live, source.value);
+    const renderLive = () => mount(live, source.value, { toc: false });
 
     const enterEdit = () => {
       state.editing = true;
