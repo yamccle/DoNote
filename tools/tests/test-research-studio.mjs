@@ -602,6 +602,20 @@ try {
   const annPolled = await mcpCall(deepToken, 'tools/call', { name: 'task_status', arguments: { id: annQueued.result.structuredContent.id } });
   assert.equal(annPolled.result.structuredContent.evidenceResult?.annotations?.length, 1, 'MCP list_annotations must return PDF highlight');
 
+  // Manual sync must always give visible feedback (status timestamp + toast) even with zero pending tasks.
+  await page.evaluate(() => { if (!document.getElementById('aiManager').open) document.getElementById('openAiManager').click(); });
+  await page.locator('#aiManager[open]').waitFor();
+  await page.locator('#bridgeSync').click();
+  await page.waitForFunction(() => /同步/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 8000 });
+  const manualSync = await page.evaluate(() => ({
+    toast: document.querySelector('.toast')?.textContent || '',
+    status: document.getElementById('bridgeStatus').textContent,
+    disabled: document.getElementById('bridgeSync').disabled
+  }));
+  assert.match(manualSync.toast, /同步/, 'Manual sync must toast a result');
+  assert.match(manualSync.status, /连接正常 ·/, 'Manual sync must leave a visible status line');
+  assert.equal(manualSync.disabled, false, 'Sync button must return to enabled state');
+
   assert.deepEqual(pageErrors, [], 'Zero uncaught page errors allowed in Research Studio');
   console.log(
     `PASS test-research-studio: 10/10 multimodal retrieval (p95=${bench.p95}ms), 3-tier citation verifier, ` +

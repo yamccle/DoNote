@@ -154,10 +154,19 @@ async function applyBridgeTask(task){
  if(data.folderPath!==undefined){const folderId=folderFromImportPath(p,folderScope(note.type),data.folderPath);if(folderId)note.folderId=folderId;else delete note.folderId;if(!validRecordFolders(p.folders))throw new Error('文件夹超过数量或层级限制。')}
  addNewTopicTags(p,note.tags);p.records=p.records.filter(n=>n.id!==id).concat(note);p.aiApplied=p.aiApplied||{};p.aiApplied[task.id]={recordId:id,at:now};await commitState(next,writes);return id;
 }
-async function syncBridge({silent=false,requestedSubtitlesOnly=false}={}){
- if(!ready||bridgeSyncing)return;
- if(!bridgeConnection||bridgeConnection.profileId!==appState.activeId){if(!silent)bridgeStatus('请先连接当前工作台的 AI 接入服务。',true);return}
- if(workspaceEditorActive()){if(!silent)bridgeStatus('请先保存或关闭编辑中的记录，再同步 AI 任务。',true);return}
+async function syncBridge({silent=false,requestedSubtitlesOnly=false,manual=false}={}){
+ if(!ready)return;
+ if(bridgeSyncing){if(manual)toast('正在同步，请稍候…');return}
+ if(!bridgeConnection||bridgeConnection.profileId!==appState.activeId){
+  if(!silent)bridgeStatus('请先连接当前工作台的 AI 接入服务。',true);
+  if(manual)toast('请先连接当前工作台的 AI 接入服务。');
+  return;
+ }
+ if(workspaceEditorActive()){
+  if(!silent)bridgeStatus('请先保存或关闭编辑中的记录，再同步 AI 任务。',true);
+  if(manual)toast('请先保存或关闭编辑中的记录，再同步 AI 任务。');
+  return;
+ }
  bridgeSyncing=true;const profile=appState.activeId;let applied=0,rejected=0;
  try{
   const {tasks}=await bridgeApi('/api/admin/tasks?profileId='+encodeURIComponent(profile));
@@ -174,7 +183,7 @@ async function syncBridge({silent=false,requestedSubtitlesOnly=false}={}){
    catch(e){if(e.retryable||e instanceof TypeError||['TimeoutError','AbortError'].includes(e.name)||/另一个窗口|已切换|正在编辑|存储空间/.test(e.message))throw e;result={state:'rejected',error:e.message.slice(0,1000)};rejected++}
    await bridgeApi('/api/admin/tasks/'+task.id+'/result',{method:'POST',body:result});
   }
-  if(appState.activeId===profile){if(applied||!silent)render();if(!requestedSubtitlesOnly)await publishBridgeSnapshot({onlyIfChanged:true});if($('aiManager').open)await refreshBridgeLists();bridgeStatus('连接正常 · 本次写入 '+applied+' 条，未写入 '+rejected+' 条。');if(applied)toast('已同步 '+applied+' 项 AI 写入')}
+  if(appState.activeId===profile){if(applied||!silent)render();if(!requestedSubtitlesOnly)await publishBridgeSnapshot({onlyIfChanged:true});if($('aiManager').open)await refreshBridgeLists();bridgeStatus(applied||rejected?'连接正常 · 本次写入 '+applied+' 条，未写入 '+rejected+' 条。':'连接正常 · 暂无待写入任务（'+new Date().toLocaleTimeString('zh-CN',{hour12:false})+' 已检查）');if(applied&&!manual)toast('已同步 '+applied+' 项 AI 写入');if(manual)toast(applied?'已同步 '+applied+' 项 AI 写入':'同步完成：暂无待写入任务')}
  }catch(e){bridgeStatus('同步未完成：'+e.message,true);if(!silent)toast(e.message)}finally{bridgeSyncing=false}
 }
 function startBridgeTimer(){
@@ -300,7 +309,14 @@ function initializeAiManager(){
  $('bridgeDisconnect').onclick=()=>disconnectBridge('已断开，保存的连接已清除。',true);
  $('bridgeRemember').onchange=()=>{if(bridgeConnection)persistBridgeConnection();else if(!$('bridgeRemember').checked)persistBridgeConnection()};
  $('bridgeImportConnection').onclick=()=>$('bridgeConnectionFile').click();$('bridgeConnectionFile').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>8192)throw new Error('连接文件过大。');const value=JSON.parse(await file.text());$('bridgeUrl').value=bridgeBase(value.baseUrl);if(typeof value.adminToken!=='string'||value.adminToken.length<24)throw new Error('管理令牌无效。');$('bridgeAdminToken').value=value.adminToken;bridgeStatus('连接文件已读取，请点击「连接并发布快照」。')}catch(error){bridgeStatus(error.message,true)}finally{e.target.value=''}};
- $('bridgeAutoSync').onchange=startBridgeTimer;$('bridgeSync').onclick=()=>syncBridge();$('bridgePublish').onclick=async()=>{try{await publishBridgeSnapshot();bridgeStatus('当前用户快照已更新。')}catch(e){bridgeStatus(e.message,true)}};
+ $('bridgeAutoSync').onchange=startBridgeTimer;
+ $('bridgeSync').onclick=async()=>{
+  const button=$('bridgeSync');if(button.disabled)return;
+  const label=button.textContent;button.disabled=true;button.textContent='同步中…';
+  try{await syncBridge({manual:true})}
+  finally{button.textContent=label;button.disabled=false}
+ };
+ $('bridgePublish').onclick=async()=>{try{await publishBridgeSnapshot();bridgeStatus('当前用户快照已更新。')}catch(e){bridgeStatus(e.message,true)}};
  $('bridgeGrantFull').onclick=()=>{document.querySelectorAll('[data-bridge-scope]').forEach(box=>box.checked=true);$('bridgeIncludeBody').checked=true;$('bridgeIncludePdf').checked=true;$('bridgeAutoSync').checked=true;startBridgeTimer()};
  for(const button of document.querySelectorAll('[data-bridge-preset]'))button.onclick=()=>{
   const preset=button.dataset.bridgePreset,set=(scope,on)=>{const box=document.querySelector('[data-bridge-scope="'+scope+'"]');if(box)box.checked=on};
