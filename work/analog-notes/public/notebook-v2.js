@@ -311,8 +311,8 @@ function renderDetailAttachments(note){
   const label=requiresExternalReader(a)?'':fileIsPresentation(a)?'预览 PPT':fileIsPdf(a)?'预览 PDF':fileIsDocx(a)?'预览 DOCX':window.DoNoteMdPreview?.isMarkdown(a)?'预览 Markdown':fileIsVideo(a)||fileIsAudio(a)?'播放':fileIsImage(a)?'查看原图':'';
   return '<div class="file-row"><span class="file-label">📎 '+esc(a.name)+'<small>'+sizeLabel(a.size)+' · '+esc(names[note.type])+' / '+esc(note.title)+'</small></span>'+(label?'<button class="secondary" data-open-attachment="'+a.id+'">'+label+'</button>':'')+'<button class="secondary" data-download-attachment="'+a.id+'">下载</button></div>';
  }).join('');
- if(files.some(a=>fileIsPresentation(a)||fileIsPdf(a)||fileIsDocx(a)))details.insertBefore(node,details.querySelector('.detail-body'));
- else details.append(node);
+ const bodyAnchor=details.querySelector('.detail-body');
+ if(bodyAnchor)details.insertBefore(node,bodyAnchor);else details.prepend(node);
  node.querySelectorAll('[data-open-attachment]').forEach(b=>b.onclick=()=>openAttachment(files.find(a=>a.id===b.dataset.openAttachment)));
  node.querySelectorAll('[data-download-attachment]').forEach(b=>b.onclick=async()=>{try{downloadBlob(b.dataset.downloadAttachment&&files.find(a=>a.id===b.dataset.downloadAttachment).name,await readBlob(b.dataset.downloadAttachment,appState.activeId,{fromSync:true}))}catch(e){toast(e.message)}});
 }

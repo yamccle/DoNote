@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 承接 design-system.css 的莫兰迪纸面令牌与 >=12px 字号阶梯。
- * [OUTPUT]: 定义 .md-preview 面板、GitHub 风格正文排版、目录、元信息、脚注、任务列表与 hljs 代码配色。
+ * [OUTPUT]: 定义 .md-preview 面板、GitHub 风格正文排版、目录、元信息、脚注、任务列表、全屏与分栏编辑布局，以及 hljs 代码配色。
  * [POS]: Markdown 预览专属样式层，供 #reader 内的 .md 附件预览复用，兼容日/夜两套主题令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,6 +20,44 @@
 }
 .md-preview-head strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-preview-head span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.md-preview-meta { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; }
+.md-preview-actions { display: flex; gap: 8px; flex: none; }
+.md-preview-actions button { min-height: 28px; padding: 3px 12px; font-size: 12px; }
+#reader.md-preview-full { width: 98vw; max-width: 98vw; height: 96vh; max-height: 96vh; }
+#reader.md-preview-full .md-preview-body { max-width: 1100px; }
+
+.md-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 60vh;
+  border-top: 1px solid var(--line);
+}
+.md-edit-grid[hidden] { display: none; }
+.md-edit-source {
+  width: 100%;
+  min-height: 60vh;
+  resize: vertical;
+  border: 0;
+  border-right: 1px solid var(--line);
+  padding: 16px 18px;
+  font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
+  font-size: 12.5px;
+  line-height: 1.65;
+  background: var(--surface-soft);
+  color: var(--ink);
+  outline: none;
+  tab-size: 2;
+}
+.md-edit-preview {
+  min-height: 60vh;
+  max-height: 78vh;
+  overflow: auto;
+  padding: 16px 20px;
+}
+@media (max-width: 860px) {
+  .md-edit-grid { grid-template-columns: minmax(0, 1fr); }
+  .md-edit-source { border-right: 0; border-bottom: 1px solid var(--line); }
+}
 .md-preview-body { max-width: 860px; margin: 0 auto; padding: 22px 28px 60px; }
 
 .md-preview { color: var(--ink); }

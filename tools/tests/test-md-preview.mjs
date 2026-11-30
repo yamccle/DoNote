@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收构建后的桌面端 workspace 目录，启动真实无头 Edge。
- * [OUTPUT]: 验证 .md 附件预览的标题锚点、目录、前置元信息、表格、代码高亮、任务列表、脚注、KaTeX 公式、安全外链与脚本清除。
+ * [OUTPUT]: 验证 .md 附件预览的标题锚点、目录、前置元信息、表格、代码高亮、任务列表、脚注、KaTeX 公式、安全外链、脚本清除，以及附件置顶、全屏切换、分栏编辑与保存回附件。
  * [POS]: Markdown 预览门禁，覆盖 markdown-it + highlight.js + KaTeX 渲染链与附件入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -66,7 +66,7 @@ try {
       date: today(), tags: ['MD'], status: statusOptions.paper[0], pinned: false,
       attachments: [{ id: fileId, name: 'preview.md', mime: 'text/markdown', size: blob.size, addedAt: new Date().toISOString() }]
     }, [{ key: fileKey(pid, fileId), blob }]);
-    return { recId };
+    return { recId, fileId };
   }, SAMPLE);
   await page.evaluate(recId => showDetail(recId), seed.recId);
   await page.locator('#detailFiles [data-open-attachment]').first().waitFor();
@@ -103,8 +103,35 @@ try {
   assert.ok(result.katex >= 2, 'Inline and display math must render via KaTeX');
   assert.ok(result.external.includes('noopener'), 'External links must carry rel=noopener');
   assert.equal(result.scripts, 0, 'Raw HTML scripts must never pass through');
+
+  const attachmentsOnTop = await page.evaluate(() => {
+    const files = document.getElementById('detailFiles');
+    const body = document.querySelector('#detailContent .detail-body');
+    return !!(files && body && (files.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  assert.equal(attachmentsOnTop, true, 'Attachment list must sit above the record body');
+
+  await page.locator('.md-preview-actions button', { hasText: '全屏' }).click();
+  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), true, 'Fullscreen toggle must enlarge the reader');
+  await page.locator('.md-preview-actions button', { hasText: '还原' }).click();
+  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Fullscreen toggle must restore the reader');
+
+  await page.locator('.md-preview-actions button', { hasText: '编辑' }).click();
+  await page.locator('.md-edit-source').fill(SAMPLE + '\n## 新增章节\n\n编辑保存测试。\n');
+  await page.waitForTimeout(400);
+  assert.ok((await page.locator('.md-edit-preview .md-body').textContent()).includes('新增章节'), 'Live preview must update while editing');
+  await page.locator('.md-preview-actions button', { hasText: '保存' }).click();
+  await page.waitForFunction(() => /Markdown 已保存/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 8000 });
+  const saved = await page.evaluate(async fileId => {
+    const blob = await readBlob(fileId, appState.activeId);
+    const record = records.find(note => (note.attachments || []).some(file => file.id === fileId));
+    return { text: await blob.text(), size: blob.size, meta: record?.attachments?.find(file => file.id === fileId)?.size };
+  }, seed.fileId);
+  assert.ok(saved.text.includes('新增章节'), 'Saved attachment must contain the edited Markdown');
+  assert.equal(saved.meta, saved.size, 'Attachment size metadata must match the saved blob');
+
   assert.deepEqual(errors, [], 'Zero page errors allowed');
-  console.log('PASS test-md-preview: markdown-it preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links');
+  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, edit & save');
 } finally {
   await browser.close().catch(() => {});
 }

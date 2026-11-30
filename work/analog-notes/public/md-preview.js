@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖全局 markdownit / markdownitFootnote / markdownitTaskLists / hljs、KaTeX auto-render 与 #reader 对话框。
- * [OUTPUT]: 挂载 window.DoNoteMdPreview，提供 isMarkdown、render 与 openAttachment，把 .md 附件渲染为带目录、脚注、任务列表、代码高亮与公式的预览。
+ * [OUTPUT]: 挂载 window.DoNoteMdPreview，提供 isMarkdown、render 与 openAttachment，把 .md 附件渲染为带目录、脚注、任务列表、代码高亮与公式的预览，并支持全屏、分栏编辑与保存回附件。
  * [POS]: Markdown 预览层，供附件打开与后续任意 MD 视图复用；只读渲染，不修改记录或附件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -188,25 +188,196 @@
     return article;
   }
 
+  function sizeText(blob) {
+    return (Number(blob?.size) / 1024).toFixed(1) + ' KB · Markdown';
+  }
+
+  function makeButton(label, cls = 'secondary') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = cls;
+    button.textContent = label;
+    return button;
+  }
+
+  function owningRecord(fileId) {
+    try {
+      return (typeof records !== 'undefined' ? records : []).find(record => (record.attachments || []).some(file => file.id === fileId)) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function writeMarkdown(state, text) {
+    const profileId = typeof appState !== 'undefined' ? appState.activeId : '';
+    if (!profileId) throw new Error('记录库尚未就绪。');
+    const blob = new Blob([text], { type: 'text/markdown' });
+    const record = owningRecord(state.file.id);
+    if (record && typeof put === 'function') {
+      const now = new Date().toISOString();
+      await put({
+        ...record,
+        attachments: record.attachments.map(file => file.id === state.file.id ? { ...file, size: blob.size, mime: 'text/markdown', updatedAt: now } : file)
+      }, [{ key: fileKey(profileId, state.file.id), blob }]);
+    } else {
+      if (typeof database === 'undefined') throw new Error('记录库尚未就绪。');
+      const tx = database.transaction('files', 'readwrite');
+      tx.objectStore('files').put(blob, fileKey(profileId, state.file.id));
+      await transactionDone(tx);
+    }
+    state.file.size = blob.size;
+    state.blob = blob;
+  }
+
   async function openAttachment(file, blob) {
+    const reader = document.getElementById('reader');
     const panel = document.createElement('div');
     panel.className = 'modalbody md-preview-panel';
     const head = document.createElement('div');
     head.className = 'md-preview-head';
+    const meta = document.createElement('div');
+    meta.className = 'md-preview-meta';
     const name = document.createElement('strong');
     name.textContent = file.name || 'Markdown';
-    const size = document.createElement('span');
-    size.textContent = (Number(blob.size) / 1024).toFixed(1) + ' KB · Markdown 预览';
-    head.append(name, size);
+    const info = document.createElement('span');
+    info.textContent = sizeText(blob);
+    meta.append(name, info);
+    const actions = document.createElement('div');
+    actions.className = 'md-preview-actions';
+    const fullButton = makeButton('全屏');
+    const editButton = makeButton('编辑');
+    const saveButton = makeButton('保存', 'primary');
+    saveButton.hidden = true;
+    actions.append(fullButton, editButton, saveButton);
+    head.append(meta, actions);
+
     const body = document.createElement('div');
     body.className = 'md-preview-body';
-    panel.append(head, body);
-    const reader = document.getElementById('reader');
+    const edit = document.createElement('div');
+    edit.className = 'md-edit-grid';
+    edit.hidden = true;
+    const source = document.createElement('textarea');
+    source.className = 'md-edit-source';
+    source.spellcheck = false;
+    source.setAttribute('aria-label', 'Markdown 源文');
+    const live = document.createElement('div');
+    live.className = 'md-edit-preview md-preview';
+    edit.append(source, live);
+    panel.append(head, body, edit);
+
     document.getElementById('readerTitle').textContent = file.name || 'Markdown';
     document.getElementById('readerContent').replaceChildren(panel);
     if (!reader.open) reader.showModal();
-    const text = await blob.text();
-    mount(body, text);
+
+    const state = { file, blob, text: '', dirty: false, editing: false };
+    state.text = await blob.text();
+    const renderBody = () => {
+      body.hidden = false;
+      mount(body, state.text);
+    };
+    renderBody();
+
+    let liveTimer = 0;
+    const renderLive = () => mount(live, source.value);
+
+    const enterEdit = () => {
+      state.editing = true;
+      state.dirty = false;
+      body.hidden = true;
+      edit.hidden = false;
+      source.value = state.text;
+      saveButton.hidden = false;
+      editButton.textContent = '取消';
+      renderLive();
+      source.focus();
+    };
+    const exitEdit = () => {
+      state.editing = false;
+      state.dirty = false;
+      edit.hidden = true;
+      saveButton.hidden = true;
+      editButton.textContent = '编辑';
+      renderBody();
+    };
+
+    const save = async () => {
+      if (!state.editing || saveButton.disabled) return;
+      saveButton.disabled = true;
+      try {
+        const text = source.value;
+        if (text === state.text) {
+          exitEdit();
+          toast('没有需要保存的修改。');
+          return;
+        }
+        await writeMarkdown(state, text);
+        state.text = text;
+        state.dirty = false;
+        info.textContent = sizeText(state.blob);
+        exitEdit();
+        toast('Markdown 已保存');
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        saveButton.disabled = false;
+      }
+    };
+
+    fullButton.onclick = () => {
+      const on = reader.classList.toggle('md-preview-full');
+      fullButton.textContent = on ? '还原' : '全屏';
+      fullButton.setAttribute('aria-pressed', String(on));
+    };
+    editButton.onclick = () => {
+      if (!state.editing) {
+        enterEdit();
+        return;
+      }
+      if (state.dirty && !confirm('放弃未保存的修改？')) return;
+      exitEdit();
+    };
+    saveButton.onclick = () => void save();
+    source.addEventListener('input', () => {
+      state.dirty = true;
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(renderLive, 220);
+    });
+    source.addEventListener('keydown', event => {
+      if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 's') {
+        event.preventDefault();
+        void save();
+      }
+    });
+
+    const guardClick = event => {
+      if (!state.dirty) return;
+      const close = event.target.closest?.('[data-close="reader"]');
+      if (!close) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (confirm('有未保存的修改，确定关闭？')) {
+        state.dirty = false;
+        close.click();
+      }
+    };
+    const guardCancel = event => {
+      if (!state.dirty) return;
+      event.preventDefault();
+      if (confirm('有未保存的修改，确定关闭？')) {
+        state.dirty = false;
+        reader.close();
+      }
+    };
+    const cleanup = () => {
+      clearTimeout(liveTimer);
+      reader.classList.remove('md-preview-full');
+      reader.removeEventListener('click', guardClick, true);
+      reader.removeEventListener('cancel', guardCancel);
+      reader.removeEventListener('close', cleanup);
+    };
+    reader.addEventListener('click', guardClick, true);
+    reader.addEventListener('cancel', guardCancel);
+    reader.addEventListener('close', cleanup);
   }
 
   function open({ title = 'Markdown', markdown = '' } = {}) {
