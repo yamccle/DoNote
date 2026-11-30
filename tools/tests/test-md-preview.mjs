@@ -111,10 +111,11 @@ try {
   });
   assert.equal(attachmentsOnTop, true, 'Attachment list must sit above the record body');
 
-  await page.locator('.md-preview-actions button', { hasText: '全屏' }).click();
-  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), true, 'Fullscreen toggle must enlarge the reader');
+  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), true, 'Markdown preview must open full screen by default');
   await page.locator('.md-preview-actions button', { hasText: '还原' }).click();
-  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Fullscreen toggle must restore the reader');
+  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Restore must shrink the reader to a floating window');
+  await page.locator('.md-preview-actions button', { hasText: '全屏' }).click();
+  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), true, 'Fullscreen toggle must enlarge the reader again');
 
   await page.locator('.md-preview-actions button', { hasText: '编辑' }).click();
   await page.locator('.md-edit-source').fill(SAMPLE + '\n## 新增章节\n\n编辑保存测试。\n');

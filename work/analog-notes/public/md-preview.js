@@ -272,6 +272,9 @@
     document.getElementById('readerTitle').textContent = file.name || 'Markdown';
     document.getElementById('readerContent').replaceChildren(panel);
     if (!reader.open) reader.showModal();
+    reader.classList.add('md-preview-full');
+    fullButton.textContent = '还原';
+    fullButton.setAttribute('aria-pressed', 'true');
 
     const state = { file, blob, text: '', dirty: false, editing: false };
     state.text = await blob.text();
