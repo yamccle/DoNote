@@ -1,6 +1,6 @@
 # DoNote · 本地优先的知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r144%20(26.1144.0090)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r144)
+[![Latest Release](https://img.shields.io/badge/Release-r147%20(26.1147.0093)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r147)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-28785a?style=flat-square)](#系统架构与仓库导览)
 [![Folder Sync](https://img.shields.io/badge/Sync-Cloud%20folder-6d529e?style=flat-square)](#5-云盘文件夹多端协同)
@@ -11,7 +11,7 @@
 
 - **本地优先**。记录、原始附件和阅读进度默认保存在本机。支持离线 OCR、全文检索、本地语音识别和本地/云端加速翻译。程序安装、覆盖升级与默认卸载均完整保留用户资料与本地模型。
 - **云盘文件夹多端协同**。两台电脑选择同一个云盘同步文件夹，就能对齐资料目录。附件在打开时读取并核对 SHA-256。
-- **当前正式版**为 **[r144 · 26.1144.0090](https://github.com/yamccle/DoNote/releases/tag/r144)**。该版本完成 **「专用翻译服务与 AI 大模型服务商中心正交解耦」**（一次填大模型 Key 按 PDF 问答 / 视频视觉 / 字幕精译分配模型；百度翻译标准/高级 QPS 档位与微软 Translator 全线打通划词、整页保公式对照与智能排版批译）、**「学科专业术语表全模式自动对齐」** 以及 **「零构建侵入四重静态门禁与重型阅读模块解耦」**。构建源码见 [r144 标签](https://github.com/yamccle/DoNote/tree/r144)。
+- **当前正式版**为 **[r147 · 26.1147.0093](https://github.com/yamccle/DoNote/releases/tag/r147)**。r146 推出全屏可拖拽的 **「课题研究工坊」**（三态确定性引文核验、同屏原文对照、多图视觉提问、对比矩阵 / 张力图谱 / 审查官 / 简报闪卡）；r147 将其改为 **「先提问后选源」**——打开不再自动勾选资料，直接提问即全库检索并自动推荐相关来源，**证据只锚定文章原文**（笔记仅作参考），点击 `[E#]` 直接打开原文预览并高亮命中的句子、返回时自动清除。构建源码见 [r147 标签](https://github.com/yamccle/DoNote/tree/r147)。
 
 ---
 
@@ -38,6 +38,7 @@
 | **PPT 讲义与网页收藏** | PPT / PPTX 胶片导航、网格总览、沉浸放映、原片讲义自动提取、逐页批注保存及一键导出双栏图文复习讲义（`.html` / `.md`）；单进程 8 路并发防 SSRF 极速收藏公开网页（支持极速纯正文模式）与原文摘录高亮回跳。 |
 | **多端协同** | 通过 Google Drive 桌面版、坚果云或 Nextcloud 同步文件夹对齐目录。按内容指纹保存附件，打开时读取和校验。 |
 | **AI 枢纽与任务中心** | **「AI 大模型服务商中心」**（一次加密保存 DeepSeek / 通义千问 / OpenAI / Ollama 密钥，按 PDF 问答、视频视觉、字幕精译独立分配模型，翻译服务亦可一键复用密钥）与独立 **「翻译服务设置」** 正交分离；内置 **MCP（Model Context Protocol）** 授权网关（8 项细粒度读写权限）；顶栏与阅读器浮标统一汇总更新、识别、翻译、备份与同步进度。 |
+| **课题研究工坊** | 多资料实证问答：**先提问后选源**（自动全库检索并推荐最多 4 份相关来源），证据只锚定文章原文（PDF / 视频 / PPT / 网页 / 批注），笔记仅作参考；三态引文核验（原文已核验 / 近似 / 推断）、点击 `[E#]` 直达原文并高亮命中句子、返回时清除；附带对比矩阵、张力图谱、审查官、简报与溯源闪卡、AI 草稿箱与「反哺为新来源」飞轮。 |
 | **系统体验与典藏** | 四栏自适应偏好设置中心（`外观与阅读 · AI 与翻译 · 多端协同 · 资料与系统`）、启动静默检查和一次确认的多步在线更新、十张里程碑卡牌「成就殿宇」（第 01 卡致敬模拟 IC 初心，支持在设置中自由隐藏）。 |
 
 ---
@@ -93,7 +94,7 @@
 - **按需打开附件**。阅读时才读取所选附件，并核对 SHA-256。云盘客户端还在传输时，阅读器会提示等待该文件。资料库封面使用本机已有的附件。
 - **访问由云盘管理**。同步文件保存在所选云盘目录中，按云盘客户端的权限共享。
 
-![r142 设置中心的多端协同页。选择文件夹后可立即对齐](docs/screenshots/multi-device-sync.png)
+![设置中心的多端协同页。选择文件夹后可立即对齐](docs/screenshots/multi-device-sync.png)
 
 ### 6. 成就殿宇十卡体系与外部 AI 助手（MCP）连接器
 
@@ -101,6 +102,15 @@
 - **精简版 AI 助手连接器（MCP）**：支持一键启动本机桥接服务，按「只读 / 可写 / 完整权限」或 8 项细粒度范围生成独立助手令牌，供 Claude Desktop、Cursor、Grok 等外部 AI 工具通过标准 MCP 协议安全读写工作台快照与视频字幕；撤销任一助手凭证即刻从状态库彻底清除，绝不堆积失效条目。
 
 ![成就殿宇：十张里程碑典藏卡牌与活跃进度统计](docs/screenshots/achievement-hall.png)
+
+### 7. 课题研究工坊：先提问后选源、证据锚定原文与引用高亮
+
+从顶栏 **「✦ 研究工坊」** 或左侧导航栏进入三栏研究工坊（`Ctrl+Shift+S`），围绕一组资料完成带出处的实证问答与产出：
+
+- **先提问后选源**。打开工坊不再预选资料，直接输入问题即可：系统全库检索并自动推荐最相关的资料（最多 4 份），左栏同步勾选，可随时手动调整。
+- **证据只锚定文章原文**。引用证据只来自 PDF、视频字幕、PPT、网页正文与文章批注；个人笔记保留在资料列表作参考，不会作为引用出处。
+- **点击引用直达原文**。点击回答中的 `[E#]` 引文胶囊，直接打开对应文章预览并定位到引用位置，命中的原文句子高亮显示；点「← 返回研究工坊」回到对话位置并自动清除高亮。
+- **三态引文核验与产出工具**。每条引用按「原文已核验 / OCR 近似 / 推断」标注，配合对比矩阵、张力图谱、审查官、简报与溯源闪卡、AI 草稿箱与「反哺为新来源」飞轮，把问答沉淀为可复用研究资产。
 
 ---
 
@@ -112,17 +122,17 @@
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
-| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r144/DoNote-Setup-x64-r144.exe) | **推荐首次安装或无损覆盖升级**（免管理员权限，自动建快捷方式与注册卸载项） | 1,070,812,945 字节 | `0030c3b0e482b02ca4badaf6396f94c0afd2e09bf6b662c24eab812d65977e42` |
-| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r144/DoNote-Windows-x64-r144.zip) | 绿色免安装解压即用（适合 U 盘或自定义路径） | 1,070,644,953 字节 | `47de3b37097c12a258042902e2e019069a025684f6babd1019a260a7a6cdbb27` |
-| [r143 → r144 增量包](https://github.com/yamccle/DoNote/releases/download/r144/DoNote-Update-26.1143.0089-to-r144.zip) | 本机已安装 `r143`（亦可软件内自动检查更新） | 638,644 字节 | `a417944f75382d405d4b0bab421856dd80b94877276a7934afe758dfd90c1a40` |
-| [r144 发布记录](https://github.com/yamccle/DoNote/releases/download/r144/DoNote-r144-release.json) | 源码提交、依赖锁与全量门禁结果 | 1,232 字节 | `d7f65f7a0a8e82f7078064d00691ac84a28ff141b16dd96fa627f9966e9b448e` |
-| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r144/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
+| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r147/DoNote-Setup-x64-r147.exe) | **推荐首次安装或无损覆盖升级**（免管理员权限，自动建快捷方式与注册卸载项） | 1,070,934,686 字节 | `82f25d5d09c72dd584a2be50da4f9939ef1c137058f0044697371203bd21afd2` |
+| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r147/DoNote-Windows-x64-r147.zip) | 绿色免安装解压即用（适合 U 盘或自定义路径） | 1,070,766,182 字节 | `c29217c83b0f44c0e7542a99a027bd72ea0a74beab349b7fb489b86cf42d95e2` |
+| [r146 → r147 增量包](https://github.com/yamccle/DoNote/releases/download/r147/DoNote-Update-26.1146.0092-to-r147.zip) | 本机已安装 `r146`（亦可软件内自动检查更新） | 597,602 字节 | `1a0efe11fba0ef94f8b3b462c7c3461ce88ac6404a10d19982c9cfc9afbbb3bf` |
+| [r147 发布记录](https://github.com/yamccle/DoNote/releases/download/r147/DoNote-r147-release.json) | 源码提交、依赖锁与全量门禁结果 | 1,666 字节 | `6296c7cacde8c7fff61c81262970c855035e032146c27ac7e07ffbf319c2d92c` |
+| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r147/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
 
 ### 双轨安装、校验提示与无损升级
 
-1. **方式 A · 用户级安装向导（推荐）**：在 Windows 10 或 11 x64 上双击 `DoNote-Setup-x64-r144.exe`，默认安装到 `%LocalAppData%\Programs\DoNote`（无需管理员权限），支持覆盖升级保留 `Data/` 与 `models/`，默认安全卸载亦完整保留个人资料库与模型。
-   - **SmartScreen 提示与 SHA-256 核对**：现阶段安装包暂未接入商业代码签名，从网络下载后首次运行如遇 Windows SmartScreen 拦截，点击 **「更多信息」→「仍要运行」** 即可；安装前可在 PowerShell 运行 `Get-FileHash .\DoNote-Setup-x64-r144.exe -Algorithm SHA256` 对照上表与 `SHA256SUMS.txt` 确认文件未被篡改。
-2. **方式 B · 便携绿色压缩包**：解压 `DoNote-Windows-x64-r144.zip` 至任意读写目录，双击 `DoNote.exe` 即可运行（依赖系统内置 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）。
+1. **方式 A · 用户级安装向导（推荐）**：在 Windows 10 或 11 x64 上双击 `DoNote-Setup-x64-r147.exe`，默认安装到 `%LocalAppData%\Programs\DoNote`（无需管理员权限），支持覆盖升级保留 `Data/` 与 `models/`，默认安全卸载亦完整保留个人资料库与模型。
+   - **SmartScreen 提示与 SHA-256 核对**：现阶段安装包暂未接入商业代码签名，从网络下载后首次运行如遇 Windows SmartScreen 拦截，点击 **「更多信息」→「仍要运行」** 即可；安装前可在 PowerShell 运行 `Get-FileHash .\DoNote-Setup-x64-r147.exe -Algorithm SHA256` 对照上表与 `SHA256SUMS.txt` 确认文件未被篡改。
+2. **方式 B · 便携绿色压缩包**：解压 `DoNote-Windows-x64-r147.zip` 至任意读写目录，双击 `DoNote.exe` 即可运行（依赖系统内置 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）。
 3. **软件内一键在线升级**：打开「设置 → 资料与系统 → 检查在线更新」（或点「选择本地 ZIP…」选增量包），DoNote 会自动计算最短更新路径、校验全部文件哈希、暂存编辑状态并按序无损升级（完整保留 `Data/` 与 `models/`）。
 4. **失败后继续**：某一步安装失败时，更新器会回退该步。再次检查更新时会从最后成功的版本选包。
 
@@ -210,7 +220,7 @@ DoNote/
 
 ### 从源码构建与发布校验
 
-重建该版本请先检出 `r144` 标签。构建环境需准备 Windows x64、PowerShell 7、.NET Framework 4.x `csc.exe`、Node.js（≥ 22）、Git、Microsoft Edge Stable 与 Playwright，并放置 [docs/releases/runtime-lock.json](docs/releases/runtime-lock.json) 锁定的 `r122` 运行依赖归档：
+重建该版本请先检出 `r147` 标签。构建环境需准备 Windows x64、PowerShell 7、.NET Framework 4.x `csc.exe`、Node.js（≥ 22）、Git、Microsoft Edge Stable 与 Playwright，并放置 [docs/releases/runtime-lock.json](docs/releases/runtime-lock.json) 锁定的 `r122` 运行依赖归档：
 
 ```powershell
 # 验证四重静态门禁（<=800行 / 跨文件词法冲突 / ESLint no-undef / TypeScript allowJs）、工作台、更新链、安装向导及翻译加速
@@ -219,10 +229,10 @@ node tools/tests/test-workspace.mjs <候选构建目录>/workspace
 pwsh -File tools/tests/test-update-chain.ps1
 pwsh -File tools/tests/test-setup-installer.ps1
 
-# 已有锁定的运行依赖和本地 r143 完整包时，可重建 r144（同步产出安装向导 .exe + 便携 .zip + 增量包 + SHA256SUMS.txt）
-pwsh -File tools/release.ps1 -Revision r144 -Version 26.1144.0090 `
+# 已有锁定的运行依赖和本地 r146 完整包时，可重建 r147（同步产出安装向导 .exe + 便携 .zip + 增量包 + SHA256SUMS.txt）
+pwsh -File tools/release.ps1 -Revision r147 -Version 26.1147.0093 `
   -RuntimeArchive .\outputs\DoNote-Windows-x64-2026-11-21-r122-交互优化.zip `
-  -PreviousReleaseZip .\outputs\r143\DoNote-Windows-x64-r143.zip `
+  -PreviousReleaseZip .\outputs\r146\DoNote-Windows-x64-r146.zip `
   -OutputDirectory .\outputs
 ```
 
