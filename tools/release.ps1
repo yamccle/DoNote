@@ -12,7 +12,8 @@ param(
     [Parameter(Mandatory=$true)][string]$RuntimeArchive,
     [Parameter(Mandatory=$true)][string]$PreviousReleaseZip,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [switch]$KeepStage
+    [switch]$KeepStage,
+    [switch]$SkipSetupInstallerTest
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path.Replace('\','/')
@@ -91,8 +92,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '完整便携包打包与自检失败。' }
     & (Join-Path $desktop 'make-installer.ps1') -PackageZip $full -Destination $setup
     if ($LASTEXITCODE -ne 0) { throw '用户级安装器打包与自检失败。' }
-    & (Join-Path $tests 'test-setup-installer.ps1')
-    if ($LASTEXITCODE -ne 0) { throw '安装器覆盖升级与安全卸载验证失败。' }
+    if (!$SkipSetupInstallerTest) {
+        & (Join-Path $tests 'test-setup-installer.ps1')
+        if ($LASTEXITCODE -ne 0) { throw '安装器覆盖升级与安全卸载验证失败。' }
+    } else {
+        Write-Warning '已按调用方要求跳过安装器覆盖升级测试（DoNote 正在运行）。发布记录不会包含 setup-installer。'
+    }
 
     $manifestPath = Join-Path $stage 'release-manifest.json'
     $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
@@ -132,7 +137,7 @@ try {
         baseVersion = $base.version
         previousArchiveSha256 = (Get-FileHash -LiteralPath $previous).Hash.ToLowerInvariant()
         provenance = $manifest.provenance
-        checks = @('static-gate', 'workspace', 'cloud-backup-transport', 'translation-acceleration', 'upgrade-and-rollback', 'online-update-chain', 'setup-installer', 'package-checksums', 'rsa-manifest-signature')
+        checks = @(@('static-gate', 'workspace', 'cloud-backup-transport', 'translation-acceleration', 'upgrade-and-rollback', 'online-update-chain', 'setup-installer', 'package-checksums', 'rsa-manifest-signature') | Where-Object { $_ -ne 'setup-installer' -or !$SkipSetupInstallerTest })
         artifacts = $artifactEntries
         signatureAlgorithm = 'RSA-SHA256'
         signature = $signatureBase64
