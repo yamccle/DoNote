@@ -135,6 +135,8 @@
 
   function buildToc(headings) {
     if (headings.length < 3) return null;
+    // 文档自带的「目录」章节优先，避免与自动目录重复。
+    if (headings.some(h => /^(目录|目 录|contents|table of contents|toc)$/i.test(h.text.trim()))) return null;
     const details = document.createElement('details');
     details.className = 'md-toc';
     details.open = headings.length <= 8;
@@ -204,6 +206,30 @@
     return button;
   }
 
+  function setNativeFullscreen(on) {
+    const web = window.chrome?.webview;
+    if (!web) return;
+    try { web.postMessage(on ? 'chrome-fullscreen:on' : 'chrome-fullscreen:off'); } catch {}
+  }
+
+  let scrollLocked = null;
+  function lockBodyScroll(on) {
+    if (on) {
+      if (scrollLocked) return;
+      scrollLocked = {
+        html: document.documentElement.style.overflow,
+        body: document.body.style.overflow
+      };
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    } else {
+      if (!scrollLocked) return;
+      document.documentElement.style.overflow = scrollLocked.html;
+      document.body.style.overflow = scrollLocked.body;
+      scrollLocked = null;
+    }
+  }
+
   function owningRecord(fileId) {
     try {
       return (typeof records !== 'undefined' ? records : []).find(record => (record.attachments || []).some(file => file.id === fileId)) || null;
@@ -252,7 +278,11 @@
     const editButton = makeButton('编辑');
     const saveButton = makeButton('保存', 'primary');
     saveButton.hidden = true;
-    actions.append(fullButton, editButton, saveButton);
+    const downloadButton = makeButton('下载');
+    downloadButton.title = '下载原文件';
+    const closeButton = makeButton('✕', 'icon-button');
+    closeButton.title = '关闭预览';
+    actions.append(fullButton, editButton, saveButton, downloadButton, closeButton);
     head.append(meta, actions);
 
     const body = document.createElement('div');
@@ -272,7 +302,9 @@
     document.getElementById('readerTitle').textContent = file.name || 'Markdown';
     document.getElementById('readerContent').replaceChildren(panel);
     if (!reader.open) reader.showModal();
-    reader.classList.add('md-preview-full');
+    reader.classList.add('md-preview-full', 'md-preview-mode');
+    lockBodyScroll(true);
+    setNativeFullscreen(true);
     fullButton.textContent = '还原';
     fullButton.setAttribute('aria-pressed', 'true');
 
@@ -334,7 +366,10 @@
       const on = reader.classList.toggle('md-preview-full');
       fullButton.textContent = on ? '还原' : '全屏';
       fullButton.setAttribute('aria-pressed', String(on));
+      setNativeFullscreen(on);
     };
+    downloadButton.onclick = () => { const dl = document.getElementById('readerDownload'); if (dl) dl.click(); };
+    closeButton.onclick = () => reader.close();
     editButton.onclick = () => {
       if (!state.editing) {
         enterEdit();
@@ -377,7 +412,9 @@
     };
     const cleanup = () => {
       clearTimeout(liveTimer);
-      reader.classList.remove('md-preview-full');
+      reader.classList.remove('md-preview-full', 'md-preview-mode');
+      lockBodyScroll(false);
+      setNativeFullscreen(false);
       reader.removeEventListener('click', guardClick, true);
       reader.removeEventListener('cancel', guardCancel);
       reader.removeEventListener('close', cleanup);

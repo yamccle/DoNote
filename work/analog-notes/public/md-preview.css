@@ -5,6 +5,8 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
+#reader.md-preview-mode .modalhead { display: none; }
+
 .md-preview-panel { display: flex; flex-direction: column; height: calc(90vh - 58px); padding: 0; }
 #reader.md-preview-full .md-preview-panel { height: calc(100dvh - 58px); }
 .md-preview-head {

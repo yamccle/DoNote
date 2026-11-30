@@ -112,6 +112,20 @@ try {
   assert.equal(attachmentsOnTop, true, 'Attachment list must sit above the record body');
 
   assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), true, 'Markdown preview must open full screen by default');
+
+  const toolbar = await page.evaluate(() => ({
+    mode: document.getElementById('reader').classList.contains('md-preview-mode'),
+    modalheadHidden: getComputedStyle(document.getElementById('reader').querySelector('.modalhead')).display === 'none',
+    hasDownload: [...document.querySelectorAll('.md-preview-actions button')].some(b => b.textContent === '下载'),
+    hasClose: [...document.querySelectorAll('.md-preview-actions button')].some(b => b.textContent === '✕'),
+    bodyLocked: document.body.style.overflow === 'hidden'
+  }));
+  assert.equal(toolbar.mode, true, 'MD preview must mark the reader as md-preview-mode');
+  assert.equal(toolbar.modalheadHidden, true, 'MD preview must hide the duplicate reader title bar');
+  assert.equal(toolbar.hasDownload, true, 'Toolbar must include download');
+  assert.equal(toolbar.hasClose, true, 'Toolbar must include close');
+  assert.equal(toolbar.bodyLocked, true, 'MD preview must lock body scroll');
+
   await page.locator('.md-preview-actions button', { hasText: '还原' }).click();
   assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Restore must shrink the reader to a floating window');
   await page.locator('.md-preview-actions button', { hasText: '全屏' }).click();
@@ -131,8 +145,33 @@ try {
   assert.ok(saved.text.includes('新增章节'), 'Saved attachment must contain the edited Markdown');
   assert.equal(saved.meta, saved.size, 'Attachment size metadata must match the saved blob');
 
+  // Closing must restore floating state, unlock body scroll, and clear fullscreen mode.
+  await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
+  await page.waitForFunction(() => !document.getElementById('reader').open && document.body.style.overflow !== 'hidden', null, { timeout: 8000 });
+  assert.notEqual(await page.evaluate(() => document.body.style.overflow), 'hidden', 'Closing must unlock body scroll');
+  assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Closing must clear the fullscreen class');
+
+  // A document with its own "目录" heading must not render a second auto TOC.
+  const tocSeed = await page.evaluate(async () => {
+    const pid = appState.activeId; const fileId = crypto.randomUUID(); const recId = crypto.randomUUID();
+    const md = '# 自建目录\n\n## 目录\n\n1. 第一节\n\n## 第一节\n\n正文\n\n## 第二节\n\n正文\n\n## 第三节\n\n正文\n';
+    const blob = new Blob([md], { type: 'text/markdown' });
+    await put({ id: recId, type: 'paper', title: '自建目录', body: '', bodyHtml: '<p>x</p>', date: today(), tags: [], status: statusOptions.paper[0], pinned: false, attachments: [{ id: fileId, name: 'toc.md', mime: 'text/markdown', size: blob.size, addedAt: new Date().toISOString() }] }, [{ key: fileKey(pid, fileId), blob }]);
+    return { recId };
+  });
+  await page.evaluate(recId => showDetail(recId), tocSeed.recId);
+  await page.locator('#detailFiles [data-open-attachment]').first().click();
+  await page.locator('.md-preview-body .md-body').waitFor();
+  const ownToc = await page.evaluate(() => ({
+    autoToc: !!document.querySelector('.md-preview-body .md-toc'),
+    ownHeading: [...document.querySelectorAll('.md-preview-body .md-body h2')].some(h => h.textContent === '目录')
+  }));
+  assert.equal(ownToc.autoToc, false, 'Doc with its own 目录 heading must not render an auto TOC');
+  assert.equal(ownToc.ownHeading, true, 'The authored 目录 heading must remain in the body');
+  await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
+
   assert.deepEqual(errors, [], 'Zero page errors allowed');
-  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, edit & save');
+  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, single toolbar, scroll lock, edit & save');
 } finally {
   await browser.close().catch(() => {});
 }

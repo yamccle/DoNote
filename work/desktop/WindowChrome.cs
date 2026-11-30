@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 接收窗口消息、DPI 变更及前端 WebView2 发送的 chrome 主题/栏目同步指令。
- * [OUTPUT]: 提供无边框现代自绘标题栏、DPI 自适应布局、窗口拖拽缩放与日夜色彩同步。
+ * [OUTPUT]: 提供无边框现代自绘标题栏、DPI 自适应布局、窗口拖拽缩放、日夜色彩同步与前端请求的全屏标题栏显隐。
  * [POS]: WorkspaceWindow 的窗口框体分部类，与工作台瓷白/深空主题保持零色差衔接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -432,6 +432,17 @@ internal sealed partial class WorkspaceWindow
                     chromeToolTip.SetToolTip(chromeSettingsButton, updateAvailableIndicator ? "偏好设置 · 发现新版本可更新" : "偏好设置");
                 chromeSettingsButton.Invalidate();
             }
+            return true;
+        }
+        if (command == "chrome-fullscreen:on")
+        {
+            chromePanel.Hide();
+            return true;
+        }
+        if (command == "chrome-fullscreen:off")
+        {
+            chromePanel.Show();
+            if (adaptChromeLayout != null) adaptChromeLayout();
             return true;
         }
         const string prefix = "chrome:";
