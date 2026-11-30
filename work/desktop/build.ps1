@@ -103,7 +103,7 @@ if (!$RuntimeArchive) {
     Copy-Item -LiteralPath $core,$forms,(Join-Path $WebView2Sdk 'runtimes/win-x64/native/WebView2Loader.dll') -Destination $Output
     Copy-Item -LiteralPath (Join-Path $WebView2Sdk 'LICENSE.txt'),(Join-Path $WebView2Sdk 'NOTICE.txt') -Destination $legal
 }
-foreach ($file in 'JSZip-LICENSE.md','Marked-LICENSE.md','PDFJS-LICENSE.txt','ppt-preview-LICENSES.txt','Readability-LICENSE.md','pdf-lib-LICENSE.md','sha256-LICENSE.txt','MiniSearch-LICENSE.txt','CitationJS-LICENSES.txt') {
+foreach ($file in 'JSZip-LICENSE.md','Marked-LICENSE.md','PDFJS-LICENSE.txt','ppt-preview-LICENSES.txt','Readability-LICENSE.md','pdf-lib-LICENSE.md','sha256-LICENSE.txt','MiniSearch-LICENSE.txt','CitationJS-LICENSES.txt','MarkdownIt-LICENSE.txt','MarkdownItFootnote-LICENSE.txt','MarkdownItTaskLists-LICENSE.txt','HighlightJS-LICENSE.txt') {
     Copy-Item -LiteralPath (Join-Path $project "public/$file") -Destination $legal
 }
 & $node (Join-Path $project 'scripts/build-desktop-workspace.mjs') $assets

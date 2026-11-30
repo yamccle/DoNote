@@ -1,0 +1,128 @@
+/**
+ * [INPUT]: 承接 design-system.css 的莫兰迪纸面令牌与 >=12px 字号阶梯。
+ * [OUTPUT]: 定义 .md-preview 面板、GitHub 风格正文排版、目录、元信息、脚注、任务列表与 hljs 代码配色。
+ * [POS]: Markdown 预览专属样式层，供 #reader 内的 .md 附件预览复用，兼容日/夜两套主题令牌。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+.md-preview-panel { padding: 0; }
+.md-preview-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.md-preview-head strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-preview-head span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.md-preview-body { max-width: 860px; margin: 0 auto; padding: 22px 28px 60px; }
+
+.md-preview { color: var(--ink); }
+.md-body { font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere; }
+.md-body > :first-child { margin-top: 0; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6 {
+  margin: 1.6em 0 0.6em;
+  font-weight: 700;
+  line-height: 1.35;
+  scroll-margin-top: 56px;
+}
+.md-body h1 { font-size: 26px; padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
+.md-body h2 { font-size: 21px; padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
+.md-body h3 { font-size: 17px; }
+.md-body h4 { font-size: 15px; }
+.md-body h5, .md-body h6 { font-size: 14px; color: var(--text-soft); }
+.md-body p, .md-body ul, .md-body ol, .md-body blockquote, .md-body table, .md-body pre { margin: 0 0 1em; }
+.md-body ul, .md-body ol { padding-left: 1.7em; }
+.md-body li + li { margin-top: 0.3em; }
+.md-body li > ul, .md-body li > ol { margin: 0.3em 0 0.3em; }
+.md-body a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.md-body a:hover { border-bottom-color: var(--accent); }
+.md-body strong { font-weight: 650; }
+.md-body hr { height: 1px; margin: 1.8em 0; border: 0; background: var(--line); }
+.md-body blockquote {
+  padding: 2px 14px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  border-radius: 0 6px 6px 0;
+}
+.md-body blockquote > :last-child { margin-bottom: 0; }
+.md-body :not(pre) > code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
+  font-size: 12.5px;
+}
+.md-body pre {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  overflow: auto;
+  line-height: 1.55;
+}
+.md-body pre code {
+  display: block;
+  font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
+  font-size: 12.5px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.md-body table { border-collapse: collapse; width: 100%; display: block; overflow: auto; font-size: 13.5px; }
+.md-body th, .md-body td { padding: 7px 11px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.md-body th { background: var(--surface-soft); font-weight: 650; }
+.md-body tr:nth-child(2n) td { background: color-mix(in srgb, var(--surface-soft) 45%, transparent); }
+.md-body img { max-width: 100%; height: auto; border-radius: 6px; }
+.md-body img.is-broken { display: none; }
+.md-body input[type="checkbox"] { margin-right: 6px; accent-color: var(--accent); }
+.md-body .task-list-item { list-style: none; margin-left: -1.2em; }
+.md-body .footnotes { margin-top: 2em; padding-top: 0.8em; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text-soft); }
+.md-body .footnotes ol { padding-left: 1.5em; }
+.md-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+
+.md-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0 0 1.4em;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  font-size: 12.5px;
+}
+.md-meta dt { color: var(--muted); font-weight: 600; }
+.md-meta dd { margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
+
+.md-toc {
+  max-width: 860px;
+  margin: 16px auto 0;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  font-size: 12.5px;
+}
+.md-toc summary { cursor: pointer; font-weight: 650; color: var(--text-soft); }
+.md-toc nav { display: grid; gap: 2px; margin-top: 6px; }
+.md-toc a { color: var(--text-soft); text-decoration: none; padding: 2px 0; }
+.md-toc a:hover { color: var(--accent); }
+
+/* highlight.js token colors，按莫兰迪色板收敛 */
+.hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section, .hljs-link { color: #7952b3; }
+.hljs-string, .hljs-title, .hljs-name, .hljs-type, .hljs-attribute, .hljs-symbol, .hljs-bullet, .hljs-addition { color: #28745b; }
+.hljs-number, .hljs-meta, .hljs-built_in, .hljs-builtin-name, .hljs-params { color: #c36a23; }
+.hljs-variable, .hljs-template-variable, .hljs-selector-class, .hljs-selector-id { color: #2768b3; }
+.hljs-deletion { color: #c43c39; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }

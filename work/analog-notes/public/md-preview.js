@@ -1,0 +1,217 @@
+/**
+ * [INPUT]: 依赖全局 markdownit / markdownitFootnote / markdownitTaskLists / hljs、KaTeX auto-render 与 #reader 对话框。
+ * [OUTPUT]: 挂载 window.DoNoteMdPreview，提供 isMarkdown、render 与 openAttachment，把 .md 附件渲染为带目录、脚注、任务列表、代码高亮与公式的预览。
+ * [POS]: Markdown 预览层，供附件打开与后续任意 MD 视图复用；只读渲染，不修改记录或附件。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+'use strict';
+
+(() => {
+  const MARK = '@@DONOTEMD';
+  let renderer = null;
+
+  function escapeHtml(text) {
+    return String(text || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function isMarkdown(file) {
+    return !!file && (/\.(md|markdown)$/i.test(file.name || '') || file.mime === 'text/markdown');
+  }
+
+  function ensureRenderer() {
+    if (renderer) return renderer;
+    if (typeof markdownit !== 'function') return null;
+    const md = markdownit({
+      html: false,
+      linkify: true,
+      typographer: true,
+      breaks: false,
+      highlight(code, lang) {
+        if (typeof hljs !== 'undefined' && lang && hljs.getLanguage(lang)) {
+          try {
+            return '<pre class="hljs"><code class="language-' + escapeHtml(lang) + '">'
+              + hljs.highlight(code, { language: lang, ignoreIllegals: true }).value + '</code></pre>';
+          } catch {}
+        }
+        return '<pre class="hljs"><code>' + escapeHtml(code) + '</code></pre>';
+      }
+    });
+    if (typeof markdownitFootnote === 'function') md.use(markdownitFootnote);
+    if (typeof markdownitTaskLists === 'function') md.use(markdownitTaskLists, { enabled: true, label: false });
+    renderer = md;
+    return md;
+  }
+
+  function shieldMath(source) {
+    const slots = [];
+    const stash = match => {
+      const key = MARK + slots.length + '@@';
+      slots.push(match);
+      return key;
+    };
+    const shielded = String(source || '')
+      .replace(/\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]/g, stash)
+      .replace(/\\\([\s\S]+?\\\)|\$(?!\s)(?:\\.|[^$\r\n])+?(?<!\s)\$/g, stash);
+    return { shielded, slots };
+  }
+
+  function restoreMath(root, slots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      if (!node.data.includes(MARK)) continue;
+      node.data = node.data.replace(new RegExp(MARK + '(\\d+)@@', 'g'), (_, index) => slots[Number(index)] ?? '');
+    }
+  }
+
+  function slugify(text, used) {
+    const base = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'section';
+    let slug = base;
+    let suffix = 2;
+    while (used.has(slug)) slug = base + '-' + suffix++;
+    used.add(slug);
+    return slug;
+  }
+
+  function stripFrontMatter(source) {
+    const match = String(source || '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+    if (!match) return { body: String(source || ''), meta: [] };
+    const meta = match[1].split(/\r?\n/).map(line => line.match(/^([\w-]+)\s*:\s*(.+)$/)).filter(Boolean)
+      .map(item => [item[1], item[2].trim().replace(/^["']|["']$/g, '')]);
+    return { body: String(source || '').slice(match[0].length), meta };
+  }
+
+  function decorate(root, headings) {
+    const used = new Set();
+    for (const heading of root.querySelectorAll('h1, h2, h3')) {
+      const id = slugify(heading.textContent, used);
+      heading.id = id;
+      headings.push({ level: Number(heading.tagName.slice(1)), text: heading.textContent, id });
+    }
+    for (const anchor of root.querySelectorAll('a[href]')) {
+      try {
+        const url = new URL(anchor.getAttribute('href'), location.href);
+        if (url.protocol === 'http:' || url.protocol === 'https:') {
+          anchor.target = '_blank';
+          anchor.rel = 'noopener noreferrer';
+        }
+      } catch {
+        anchor.removeAttribute('href');
+      }
+    }
+    for (const image of root.querySelectorAll('img')) {
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.addEventListener('error', () => image.classList.add('is-broken'), { once: true });
+    }
+  }
+
+  function render(source) {
+    const md = ensureRenderer();
+    if (!md) return { html: '<pre>' + escapeHtml(source) + '</pre>', headings: [], meta: [] };
+    const { body, meta } = stripFrontMatter(source);
+    const { shielded, slots } = shieldMath(body);
+    const template = document.createElement('template');
+    template.innerHTML = md.render(shielded);
+    restoreMath(template.content, slots);
+    const headings = [];
+    decorate(template.content, headings);
+    return { html: template.innerHTML, headings, meta };
+  }
+
+  function buildMeta(meta) {
+    const box = document.createElement('dl');
+    box.className = 'md-meta';
+    for (const [key, value] of meta) {
+      const term = document.createElement('dt');
+      term.textContent = key;
+      const detail = document.createElement('dd');
+      detail.textContent = value;
+      box.append(term, detail);
+    }
+    return box;
+  }
+
+  function buildToc(headings) {
+    if (headings.length < 3) return null;
+    const details = document.createElement('details');
+    details.className = 'md-toc';
+    details.open = true;
+    const summary = document.createElement('summary');
+    summary.textContent = '目录 · ' + headings.length + ' 节';
+    details.append(summary);
+    const nav = document.createElement('nav');
+    for (const heading of headings) {
+      const link = document.createElement('a');
+      link.href = '#' + heading.id;
+      link.textContent = heading.text;
+      link.dataset.mdToc = heading.id;
+      link.style.paddingLeft = (heading.level - 1) * 14 + 'px';
+      nav.append(link);
+    }
+    details.append(nav);
+    return details;
+  }
+
+  function mount(container, source) {
+    const { html, headings, meta } = render(source);
+    container.replaceChildren();
+    container.classList.add('md-preview');
+    const article = document.createElement('article');
+    article.className = 'md-body';
+    article.innerHTML = html;
+    if (meta.length) article.prepend(buildMeta(meta));
+    const toc = buildToc(headings);
+    if (toc) container.append(toc);
+    container.append(article);
+    if (typeof renderMathInElement === 'function') {
+      try {
+        renderMathInElement(article, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch {}
+    }
+    container.querySelectorAll('[data-md-toc]').forEach(link => {
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        const target = container.querySelector('#' + CSS.escape(link.dataset.mdToc));
+        target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+    });
+    return article;
+  }
+
+  async function openAttachment(file, blob) {
+    const panel = document.createElement('div');
+    panel.className = 'modalbody md-preview-panel';
+    const head = document.createElement('div');
+    head.className = 'md-preview-head';
+    const name = document.createElement('strong');
+    name.textContent = file.name || 'Markdown';
+    const size = document.createElement('span');
+    size.textContent = (Number(blob.size) / 1024).toFixed(1) + ' KB · Markdown 预览';
+    head.append(name, size);
+    const body = document.createElement('div');
+    body.className = 'md-preview-body';
+    panel.append(head, body);
+    const reader = document.getElementById('reader');
+    document.getElementById('readerTitle').textContent = file.name || 'Markdown';
+    document.getElementById('readerContent').replaceChildren(panel);
+    if (!reader.open) reader.showModal();
+    const text = await blob.text();
+    mount(body, text);
+  }
+
+  function open({ title = 'Markdown', markdown = '' } = {}) {
+    return openAttachment({ name: title, size: new Blob([String(markdown)]).size }, new Blob([String(markdown)], { type: 'text/markdown' }));
+  }
+
+  window.DoNoteMdPreview = { isMarkdown, render, mount, openAttachment, open };
+})();

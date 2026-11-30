@@ -1,0 +1,110 @@
+/**
+ * [INPUT]: 接收构建后的桌面端 workspace 目录，启动真实无头 Edge。
+ * [OUTPUT]: 验证 .md 附件预览的标题锚点、目录、前置元信息、表格、代码高亮、任务列表、脚注、KaTeX 公式、安全外链与脚本清除。
+ * [POS]: Markdown 预览门禁，覆盖 markdown-it + highlight.js + KaTeX 渲染链与附件入口。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+
+const workspaceDir = resolve(process.argv[2] || 'work/analog-notes/public');
+const ORIGIN = 'https://yams-one.example';
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.gif': 'image/gif', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.json': 'application/json; charset=utf-8' };
+const require = createRequire(import.meta.url);
+function loadPlaywright() {
+  if (process.env.DONOTE_PLAYWRIGHT_MODULE) return require(resolve(process.env.DONOTE_PLAYWRIGHT_MODULE));
+  try { return require('playwright'); }
+  catch { return createRequire(join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json'))('playwright'); }
+}
+const { chromium } = loadPlaywright();
+
+const SAMPLE = [
+  '---', 'title: 预览测试', 'author: DoNote', '---', '',
+  '# 一级标题', '',
+  '这是 **粗体**、*斜体*、`行内代码` 与 [外链](https://example.com)。', '',
+  '## 表格', '',
+  '| 项目 | 数值 |', '| --- | --- |', '| SNDR | 76.4 dB |', '| 功耗 | 9.4 µW |', '',
+  '## 代码', '',
+  '```javascript', 'const answer = 42;', '```', '',
+  '## 任务', '',
+  '- [x] 已完成', '- [ ] 未完成', '',
+  '## 公式', '',
+  '行内公式 $E = mc^2$ 与块公式：', '', '$$\\int_0^1 x^2 dx = \\frac{1}{3}$$', '',
+  '## 脚注', '',
+  '带脚注的文字[^1]。', '', '[^1]: 这是脚注内容。', '',
+  '### 三级标题', ''
+].join('\n');
+
+const browser = await chromium.launch({ headless: true, channel: 'msedge', args: ['--disable-features=LocalNetworkAccessChecks'] });
+try {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, serviceWorkers: 'block' });
+  await context.route(ORIGIN + '/**', async route => {
+    const u = new URL(route.request().url());
+    const rel = decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname).replace(/^\/+/, '');
+    const target = resolve(workspaceDir, rel);
+    if (!target.startsWith(workspaceDir)) return route.fulfill({ status: 403, body: 'Forbidden' });
+    try { await route.fulfill({ status: 200, headers: { 'Content-Type': MIME[extname(target).toLowerCase()] || 'application/octet-stream' }, body: await readFile(target) }); }
+    catch { await route.fulfill({ status: 404, body: 'Not found' }); }
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  await page.goto(ORIGIN + '/index.html');
+  await page.waitForFunction(() => typeof ready !== 'undefined' && ready === true);
+
+  const seed = await page.evaluate(async source => {
+    const pid = appState.activeId;
+    const fileId = crypto.randomUUID();
+    const recId = crypto.randomUUID();
+    const blob = new Blob([source], { type: 'text/markdown' });
+    await put({
+      id: recId, type: 'paper', title: 'Markdown 预览测试', body: '', bodyHtml: '<p>正文略</p>',
+      date: today(), tags: ['MD'], status: statusOptions.paper[0], pinned: false,
+      attachments: [{ id: fileId, name: 'preview.md', mime: 'text/markdown', size: blob.size, addedAt: new Date().toISOString() }]
+    }, [{ key: fileKey(pid, fileId), blob }]);
+    return { recId };
+  }, SAMPLE);
+  await page.evaluate(recId => showDetail(recId), seed.recId);
+  await page.locator('#detailFiles [data-open-attachment]').first().waitFor();
+  assert.equal(await page.locator('#detailFiles [data-open-attachment]').first().textContent(), '预览 Markdown', 'Detail must offer a Markdown preview action');
+  await page.locator('#detailFiles [data-open-attachment]').first().click();
+  await page.locator('.md-preview-body .md-body').waitFor({ timeout: 6000 });
+
+  const result = await page.evaluate(() => {
+    const body = document.querySelector('.md-preview-body .md-body');
+    const toc = document.querySelector('.md-preview-body .md-toc');
+    return {
+      headings: [...body.querySelectorAll('h1,h2,h3')].map(h => ({ id: h.id, text: h.textContent })),
+      tocLinks: toc ? toc.querySelectorAll('a').length : 0,
+      meta: !!document.querySelector('.md-preview-body .md-meta'),
+      tableRows: body.querySelectorAll('table tr').length,
+      codeHighlighted: !!body.querySelector('pre.hljs span'),
+      taskItems: body.querySelectorAll('li.task-list-item').length,
+      checked: body.querySelectorAll('input[type=checkbox]:checked').length,
+      footnotes: !!body.querySelector('.footnotes'),
+      katex: body.querySelectorAll('.katex').length,
+      external: body.querySelector('a[href^="https://example.com"]')?.getAttribute('rel') || '',
+      scripts: body.querySelectorAll('script').length
+    };
+  });
+  assert.equal(result.headings.length, 7, 'All headings must render');
+  assert.ok(result.headings.every(h => h.id), 'Headings must receive anchor ids');
+  assert.ok(result.tocLinks >= 7, 'TOC must list every heading');
+  assert.equal(result.meta, true, 'Front matter must render as meta');
+  assert.equal(result.tableRows, 3, 'GFM table must render');
+  assert.equal(result.codeHighlighted, true, 'Code fence must be highlighted');
+  assert.equal(result.taskItems, 2, 'Task list items must render');
+  assert.equal(result.checked, 1, 'Checked task must stay checked');
+  assert.equal(result.footnotes, true, 'Footnotes must render');
+  assert.ok(result.katex >= 2, 'Inline and display math must render via KaTeX');
+  assert.ok(result.external.includes('noopener'), 'External links must carry rel=noopener');
+  assert.equal(result.scripts, 0, 'Raw HTML scripts must never pass through');
+  assert.deepEqual(errors, [], 'Zero page errors allowed');
+  console.log('PASS test-md-preview: markdown-it preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links');
+} finally {
+  await browser.close().catch(() => {});
+}

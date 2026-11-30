@@ -76,6 +76,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '课题研究工坊、多模态证据校验与 MCP 证据只读工具回归验证失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'repro-highlight.mjs') (Join-Path $stage 'workspace')
     if ($LASTEXITCODE -ne 0) { throw '真实 PDF 引用高亮与返回悬浮条回归验证失败。' }
+    & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-md-preview.mjs') (Join-Path $stage 'workspace')
+    if ($LASTEXITCODE -ne 0) { throw 'Markdown 预览渲染回归验证失败。' }
     & (Join-Path $desktop 'make-update-patch.ps1') -Baseline $baseline -Target $stage -Destination $patch -BaseVersion $base.version -ReleaseVersion $Version
     if ($LASTEXITCODE -ne 0) { throw '增量更新补丁构建失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-workspace.mjs') (Join-Path $stage 'workspace')

@@ -49,7 +49,11 @@ const VENDOR_PUBLIC_FILES = new Set([
   'readability.js',
   'citation-bundle.min.js',
   'citation-engine.js',
-  'ppt-preview-engine.mjs'
+  'ppt-preview-engine.mjs',
+  'markdown-it.min.js',
+  'markdown-it-footnote.min.js',
+  'markdown-it-task-lists.min.js',
+  'highlight.min.js'
 ]);
 const VENDOR_DESKTOP_FILES = new Set([
   'startup-wordmark.js'
@@ -202,7 +206,8 @@ const harvestedGlobals = new Set([
   'Notification', 'webkitSpeechRecognition', 'SpeechRecognition', 'Translator', 'LanguageDetector', 'showDirectoryPicker', 'showOpenFilePicker', 'showSaveFilePicker',
   // Bundled vendor globals loaded in notebook.html / desktop build
   'PDFLib', 'marked', 'katex', 'renderMathInElement', 'MiniSearch', 'sha256', 'Readability', 'Tesseract', 'Cite', 'JSZip',
-  'DoNoteCitationEngine', 'PDFJS_SOURCE', 'PDFJS_WORKER_SOURCE', 'startupWordmark'
+  'DoNoteCitationEngine', 'PDFJS_SOURCE', 'PDFJS_WORKER_SOURCE', 'startupWordmark',
+  'markdownit', 'markdownitFootnote', 'markdownitTaskLists', 'hljs'
 ]);
 
 const lexicalCollisions = [];

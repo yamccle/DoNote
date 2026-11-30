@@ -36,6 +36,7 @@
 | **PDF 深度精读** | 多标签并行阅读、`1 GB+` 超长文档按区间流式读取、选中即翻与全模式直通的学科双语术语词库、MinerU 智能单栏重排与段落双语对照、PDFMathTranslate 整页公式保护对照（全面支持百度翻译 QPS 自适应与 `action=1` 词库、微软 Translator 批量接口、OpenAI 兼容并发大模型、以及轻模型级联 + GGUF 流式批译 + 可选 Vulkan GPU 加速）、扫描页框选离线 OCR 直入全文检索、六色紧凑批注与图表框选摘录、**「被引用 N」角标与双向选区回跳**、流式 KaTeX 公式 AI 问答。 |
 | **视频多模态学习** | 本地 `faster-whisper` 分段语音识别、「识别时同步离线翻译」边看边出双语字幕、画面原生双语字幕轨与可编辑时间轴、框选画面定格批注，以及 **「✦ AI 助教问答」多模态面板**（自动截取当前视频帧 + 附近/全片字幕上下文、KaTeX 公式推导、点击 `[MM:SS]` 时间码一键跳播与沉淀笔记）。 |
 | **PPT 讲义与网页收藏** | PPT / PPTX 胶片导航、网格总览、沉浸放映、原片讲义自动提取、逐页批注保存及一键导出双栏图文复习讲义（`.html` / `.md`）；单进程 8 路并发防 SSRF 极速收藏公开网页（支持极速纯正文模式）与原文摘录高亮回跳。 |
+| **Markdown 预览** | `.md` / `.markdown` 附件一键预览：GitHub 风格排版、标题锚点与自动目录、前置元信息、GFM 表格、highlight.js 代码高亮、任务列表、脚注与 KaTeX 行内/块公式；外链自动 `rel=noopener`，原始 HTML 不执行。 |
 | **多端协同** | 通过 Google Drive 桌面版、坚果云或 Nextcloud 同步文件夹对齐目录。按内容指纹保存附件，打开时读取和校验。 |
 | **AI 枢纽与任务中心** | **「AI 大模型服务商中心」**（一次加密保存 DeepSeek / 通义千问 / OpenAI / Ollama 密钥，按 PDF 问答、视频视觉、字幕精译独立分配模型，翻译服务亦可一键复用密钥）与独立 **「翻译服务设置」** 正交分离；内置 **MCP（Model Context Protocol）** 授权网关（8 项细粒度读写权限）；顶栏与阅读器浮标统一汇总更新、识别、翻译、备份与同步进度。 |
 | **课题研究工坊** | 多资料实证问答：**先提问后选源**（自动全库检索并推荐最多 4 份相关来源），证据只锚定文章原文（PDF / 视频 / PPT / 网页 / 批注），笔记仅作参考；三态引文核验（原文已核验 / 近似 / 推断）、点击 `[E#]` 直达原文并高亮命中句子、返回时清除；附带对比矩阵、张力图谱、审查官、简报与溯源闪卡、AI 草稿箱与「反哺为新来源」飞轮。 |
@@ -258,6 +259,7 @@ DoNote 基于以下优秀的开源软件与公开模型权重构建（各组件�
 - **PDF.js `5.6.205`**（[github.com/mozilla/pdf.js](https://github.com/mozilla/pdf.js)）：Apache-2.0（含随附解码器与标准字体对应 BSD / GPLv2 with Font Exception 条款）
 - **pdf-lib**（[github.com/Hopding/pdf-lib](https://github.com/Hopding/pdf-lib)）· **KaTeX**（[github.com/KaTeX/KaTeX](https://github.com/KaTeX/KaTeX)）· **Marked**（[github.com/markedjs/marked](https://github.com/markedjs/marked)）· **MiniSearch**（[github.com/lucaong/minisearch](https://github.com/lucaong/minisearch)）· **`@web-ppt/core` & `fflate`**（[github.com/unStone/web-ppt](https://github.com/unStone/web-ppt)）· **js-sha256**（[github.com/emn178/js-sha256](https://github.com/emn178/js-sha256)）：MIT License
 - **Citation.js（含 `moo`）**（[github.com/citation-js/citation-js](https://github.com/citation-js/citation-js)）：MIT License（`moo` 为 BSD-3-Clause）
+- **markdown-it**（[github.com/markdown-it/markdown-it](https://github.com/markdown-it/markdown-it)）· **markdown-it-footnote**（[github.com/markdown-it/markdown-it-footnote](https://github.com/markdown-it/markdown-it-footnote)）：MIT License；**markdown-it-task-lists**（[github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists)）：ISC License；**highlight.js**（[github.com/highlightjs/highlight.js](https://github.com/highlightjs/highlight.js)）：BSD-3-Clause（见 `docs/licenses/MarkdownIt-LICENSE.txt`、`MarkdownItFootnote-LICENSE.txt`、`MarkdownItTaskLists-LICENSE.txt`、`HighlightJS-LICENSE.txt`）
 - **JSZip**（[github.com/Stuk/jszip](https://github.com/Stuk/jszip)）：MIT 或 GPL-3.0 双重许可（本项目按 MIT 使用）
 - **Tesseract.js**（[github.com/naptha/tesseract.js](https://github.com/naptha/tesseract.js)）· **Mozilla Readability**（[github.com/mozilla/readability](https://github.com/mozilla/readability)）：Apache-2.0
 

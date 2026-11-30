@@ -308,7 +308,7 @@ function renderDetailAttachments(note){
  if(!files.length)return;
  const node=document.createElement('section');node.id='detailFiles';
  node.innerHTML='<p class="file-summary">附件资料 · '+files.length+' 个文件</p>'+files.map(a=>{
-  const label=requiresExternalReader(a)?'':fileIsPresentation(a)?'预览 PPT':fileIsPdf(a)?'预览 PDF':fileIsDocx(a)?'预览 DOCX':fileIsVideo(a)||fileIsAudio(a)?'播放':fileIsImage(a)?'查看原图':'';
+  const label=requiresExternalReader(a)?'':fileIsPresentation(a)?'预览 PPT':fileIsPdf(a)?'预览 PDF':fileIsDocx(a)?'预览 DOCX':window.DoNoteMdPreview?.isMarkdown(a)?'预览 Markdown':fileIsVideo(a)||fileIsAudio(a)?'播放':fileIsImage(a)?'查看原图':'';
   return '<div class="file-row"><span class="file-label">📎 '+esc(a.name)+'<small>'+sizeLabel(a.size)+' · '+esc(names[note.type])+' / '+esc(note.title)+'</small></span>'+(label?'<button class="secondary" data-open-attachment="'+a.id+'">'+label+'</button>':'')+'<button class="secondary" data-download-attachment="'+a.id+'">下载</button></div>';
  }).join('');
  if(files.some(a=>fileIsPresentation(a)||fileIsPdf(a)||fileIsDocx(a)))details.insertBefore(node,details.querySelector('.detail-body'));
@@ -324,6 +324,10 @@ async function openAttachment(a){
   discardMinimizedWorkspaceDialog('reader');
   if(requiresExternalReader(a,raw.size)){downloadBlob(a.name,raw);return}
   if(fileIsImage(a)){await showOriginalBlob(a,raw);return}
+  if(window.DoNoteMdPreview?.isMarkdown(a)){
+   readerFile={id:a.id,name:a.name,blob:raw};$('readerTitle').textContent=a.name;
+   await window.DoNoteMdPreview.openAttachment(a,raw);return;
+  }
   if(fileIsPresentation(a)){
    readerFile={id:a.id,name:a.name,blob:raw};$('readerTitle').textContent=a.name;
    await openPresentationAttachment(a,raw);return;
