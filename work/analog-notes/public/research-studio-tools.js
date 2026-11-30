@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、window.DoNoteStudio、requestAiChatStream、getAiModelConfig 与 openAiModelSettings。
- * [OUTPUT]: 挂载 window.DoNoteStudioTools，驱动研究工坊右栏五大页签：实证对比矩阵、文献张力图谱、课题证据审查官、大纲优先简报/溯源闪卡与 AI 草稿箱。
+ * [OUTPUT]: 挂载 window.DoNoteStudioTools，驱动研究工坊右栏「分析」（对比矩阵、张力图谱、证据审查官）与「产出」（简报/闪卡、AI 草稿箱）两组页签。
  * [POS]: 承接 NotebookLM Studio 理念的工科与学术产出层，所有生成物先经原文校验与草稿确认再落库，杜绝静默污染用户记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,7 +15,7 @@
   };
 
   let hostEl = null;
-  let currentTab = 'table';
+  const TAB_GROUP = { table: 'analysis', map: 'analysis', audit: 'analysis', brief: 'output', drafts: 'output' }; const groupLastTab = { analysis: 'table', output: 'brief' };
 
   function stripJsonFence(raw) {
     const text = String(raw || '').trim();
@@ -63,12 +63,26 @@
     if (!hostEl) return;
     const pending = window.DoNoteEvidence.listDrafts(appState?.activeId).filter(d => d.state === 'pending').length;
     const tabBtn = hostEl.querySelector('[data-studio-tab="drafts"]');
-    if (tabBtn) tabBtn.textContent = pending > 0 ? `草稿箱 (${pending})` : '草稿箱';
+    if (tabBtn) {
+      const text = pending > 0 ? `草稿箱 (${pending})` : '草稿箱';
+      const label = tabBtn.querySelector('.studio-tab-label');
+      if (label) label.textContent = text;
+      else tabBtn.textContent = text;
+      tabBtn.dataset.draftCount = pending > 0 ? String(pending) : '';
+      tabBtn.title = pending > 0 ? `草稿箱（${pending} 条待确认）` : '草稿箱';
+    }
+    const groupBtn = hostEl.querySelector('[data-studio-group-switch="output"]');
+    if (groupBtn) { groupBtn.dataset.badge = pending > 0 ? String(pending) : ''; groupBtn.title = pending > 0 ? `产出（${pending} 条草稿待确认）` : '产出'; }
+  }
+
+  function setGroup(group) {
+    hostEl.dataset.activeGroup = group; for (const b of hostEl.querySelectorAll('[data-studio-group-switch]')) b.setAttribute('aria-selected', String(b.dataset.studioGroupSwitch === group));
   }
 
   function activateTab(tabId, payload = '') {
     if (!hostEl) return;
-    currentTab = tabId;
+    const group = TAB_GROUP[tabId] || 'analysis';
+    groupLastTab[group] = tabId; setGroup(group);
     for (const b of hostEl.querySelectorAll('[data-studio-tab]')) {
       b.setAttribute('aria-selected', String(b.dataset.studioTab === tabId));
     }
@@ -200,8 +214,8 @@
             pill.dataset.citeTrust = verify.status;
             pill.textContent = `${verify.status === 'verified' ? '✓' : verify.status === 'approx' ? '≈' : '?'} ${ev.locLabel}`;
             pill.title = `${verify.badge}\n“${(r.quote || ev.quote || '').slice(0, 140)}”`;
-            pill.onclick = event => {
-              if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
+            pill.onclick = () => {
+              if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
               else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
             };
             tdCite.append(pill);
@@ -336,10 +350,10 @@
               pill.className = 'studio-cite-pill';
               pill.dataset.citeTrust = 'verified';
               pill.textContent = `E${rNum}·${ev.locLabel}`;
-              pill.onclick = event => {
-              if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
-              else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
-            };
+              pill.onclick = () => {
+                if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
+                else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+              };
               foot.append(pill);
             }
             const drill = document.createElement('button');
@@ -645,7 +659,7 @@
             cite.textContent = `原文 · ${ev.locLabel}`;
             cite.onclick = e => {
               e.stopPropagation();
-              if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, e);
+              if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
               else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
             };
             bar.append(cite);
@@ -745,14 +759,17 @@
 
   function mountToolsPane(container) {
     hostEl = container;
+    const icon = name => (typeof svg === 'function' ? svg(name) : '');
     container.innerHTML = `
+      <div class="studio-tool-groups" role="tablist" aria-label="工具分组"><button type="button" role="tab" data-studio-group-switch="analysis" aria-selected="true">分析</button><button type="button" role="tab" data-studio-group-switch="output" aria-selected="false">产出</button></div>
       <div class="studio-tool-tabs" role="tablist" aria-label="研究工坊产出工具">
-        <button type="button" role="tab" data-studio-tab="table" aria-selected="true">对比表</button>
-        <button type="button" role="tab" data-studio-tab="map" aria-selected="false">张力图</button>
-        <button type="button" role="tab" data-studio-tab="audit" aria-selected="false">审查官</button>
-        <button type="button" role="tab" data-studio-tab="brief" aria-selected="false">简报/闪卡</button>
-        <button type="button" role="tab" data-studio-tab="drafts" aria-selected="false">草稿箱</button>
+        <button type="button" role="tab" data-studio-tab="table" data-studio-group="analysis" aria-selected="true" title="对比表"><span class="studio-tab-icon" aria-hidden="true">${icon('grid')}</span><span class="studio-tab-label">对比表</span></button>
+        <button type="button" role="tab" data-studio-tab="map" data-studio-group="analysis" aria-selected="false" title="张力图"><span class="studio-tab-icon" aria-hidden="true">${icon('circuit')}</span><span class="studio-tab-label">张力图</span></button>
+        <button type="button" role="tab" data-studio-tab="audit" data-studio-group="analysis" aria-selected="false" title="审查官"><span class="studio-tab-icon" aria-hidden="true">${icon('search')}</span><span class="studio-tab-label">审查官</span></button>
+        <button type="button" role="tab" data-studio-tab="brief" data-studio-group="output" aria-selected="false" title="简报 / 闪卡"><span class="studio-tab-icon" aria-hidden="true">${icon('book')}</span><span class="studio-tab-label">简报/闪卡</span></button>
+        <button type="button" role="tab" data-studio-tab="drafts" data-studio-group="output" aria-selected="false" title="草稿箱"><span class="studio-tab-icon" aria-hidden="true">${icon('pen')}</span><span class="studio-tab-label">草稿箱</span></button>
       </div>
+      <button type="button" id="studioToolsClose" class="studio-tools-close" aria-label="关闭研究工具栏" title="关闭">✕</button>
       <section class="studio-tool-pane" data-studio-pane="table" role="tabpanel"></section>
       <section class="studio-tool-pane" data-studio-pane="map" role="tabpanel" hidden></section>
       <section class="studio-tool-pane" data-studio-pane="audit" role="tabpanel" hidden></section>
@@ -760,14 +777,19 @@
       <section class="studio-tool-pane" data-studio-pane="drafts" role="tabpanel" hidden></section>`;
 
     for (const btn of container.querySelectorAll('[data-studio-tab]')) {
-      btn.onclick = () => activateTab(btn.dataset.studioTab);
+      btn.onclick = () => {
+        activateTab(btn.dataset.studioTab);
+        window.DoNoteStudioLayout?.openTools?.();
+      };
     }
+    for (const b of container.querySelectorAll('[data-studio-group-switch]')) b.onclick = () => activateTab(groupLastTab[b.dataset.studioGroupSwitch]);
+    container.querySelector('#studioToolsClose').onclick = () => window.DoNoteStudioLayout?.closeTools?.();
     bindTableBuilder(container.querySelector('[data-studio-pane="table"]'));
     bindTensionMap(container.querySelector('[data-studio-pane="map"]'));
     bindResearchAuditor(container.querySelector('[data-studio-pane="audit"]'));
     bindBriefingAndQuiz(container.querySelector('[data-studio-pane="brief"]'));
     window.addEventListener('donote-ai-drafts-change', syncDraftBadge);
-    syncDraftBadge();
+    syncDraftBadge(); setGroup('analysis');
   }
 
   window.DoNoteStudioTools = { activateTab, renderDraftsInbox };

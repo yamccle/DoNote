@@ -35,7 +35,7 @@
     user-select: none;
   }
 
-  #workspaceRail button[data-rail-view]:not(.rail-avatar) {
+  #workspaceRail button:not(.rail-avatar) {
     display: flex !important;
     align-items: center;
     justify-content: flex-start;
@@ -44,7 +44,7 @@
     flex-wrap: nowrap;
   }
 
-  #workspaceRail button[data-rail-view] .rail-label {
+  #workspaceRail button:not(.rail-avatar) .rail-label {
     flex: 1;
     min-width: 0;
     text-align: left;

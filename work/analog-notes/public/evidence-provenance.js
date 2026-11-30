@@ -20,7 +20,7 @@
     if ((item.sourceType === 'pdf' || item.originMedia === 'pdf') && item.fileId) {
       const file = (note.attachments || []).find(f => f.id === item.fileId);
       if (file && typeof openPdfEvidence === 'function') {
-        await openPdfEvidence(file, item.page || 1, item.rects || []);
+        await openPdfEvidence(file, item.page || 1, item.rects || [], item.quote || item.text || '');
         return;
       }
     }

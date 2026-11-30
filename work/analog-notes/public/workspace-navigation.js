@@ -46,7 +46,7 @@ function renderWorkspaceRail(items){
   }
   const studioBtn=document.createElement('button');studioBtn.type='button';studioBtn.className='icon-button rail-studio-btn';studioBtn.id='railOpenStudio';studioBtn.dataset.railStudio='true';
   studioBtn.setAttribute('aria-label','课题研究工坊');studioBtn.title='课题研究工坊 · 多资料 AI 实证问答与对比 (Ctrl+Shift+S)';
-  studioBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/><path d="M5 16l.7 1.6L7.3 18.3l-1.6.7L5 20.6l-.7-1.6-1.6-.7 1.6-.7L5 16z"/></svg><span class="rail-label">研究工坊</span>';
+  studioBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/><path d="M5 16l.7 1.6L7.3 18.3l-1.6.7L5 20.6l-.7-1.6-1.6-.7 1.6-.7L5 16z"/></svg><span class="rail-label">研究工坊</span>';
   studioBtn.onclick=()=>{hideWorkspaceRailTip();window.DoNoteStudio?.open()};
   rail.append(studioBtn);
   const spacer=document.createElement('div');spacer.className='rail-spacer';rail.append(spacer);
@@ -156,14 +156,17 @@ function animateWorkspaceView(){
 }
 
 
-function publishDesktopChrome(){
+function publishDesktopChromeFor(sectionText){
  const web=window.chrome?.webview;
  if(!web)return;
  const surface=getComputedStyle(document.documentElement).getPropertyValue('--surface-soft').trim();
  const hex=/^#[0-9a-f]{6}$/i.test(surface)?surface.toLowerCase():'';
- web.postMessage('chrome:'+document.documentElement.dataset.theme+':'+encodeURIComponent($('crumb').textContent)+(hex?':'+hex:''));
+ const text=typeof sectionText==='string'&&sectionText?sectionText:($('crumb')?.textContent||'');
+ web.postMessage('chrome:'+document.documentElement.dataset.theme+':'+encodeURIComponent(text)+(hex?':'+hex:''));
 }
+function publishDesktopChrome(){ publishDesktopChromeFor(''); }
 new MutationObserver(publishDesktopChrome).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+window.DoNoteDesktopChrome={ setSection: text=>publishDesktopChromeFor(text), sync: ()=>publishDesktopChromeFor('') };
 
 // Keyboard entry points: Ctrl/Cmd+F jumps to search, Ctrl/Cmd+N starts a record,
 // and "/" focuses search when the user is not typing somewhere else.

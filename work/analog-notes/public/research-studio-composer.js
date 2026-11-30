@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收 #researchStudioDialog 节点、剪贴板/拖拽/文件选择图片事件与 localStorage 布局偏好。
- * [OUTPUT]: 挂载 window.DoNoteStudioComposer，提供默认全屏切换、左右双侧丝滑拖拽分栏器、多图粘贴/拖拽/点选上传与高清预览灯箱。
+ * [OUTPUT]: 挂载 window.DoNoteStudioComposer 与 window.DoNoteStudioLayout，提供全屏切换、双侧拖拽分栏、窄窗 48px 工具栏折叠抽屉、多图粘贴/拖拽/点选上传与高清预览灯箱。
  * [POS]: 课题研究工坊布局分栏与多模态图片输入控制器，与主会话编排按单一职责解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,6 +54,17 @@
     const fsBtn = dialog.querySelector('#studioFullscreenBtn');
     const leftSplit = dialog.querySelector('#studioSplitterLeft');
     const rightSplit = dialog.querySelector('#studioSplitterRight');
+    const toggleRight = dialog.querySelector('#studioToggleRight');
+    if (!grid) return;
+
+    const isCompact = () => grid.classList.contains('is-compact');
+    const syncTools = open => {
+      grid.classList.toggle('tools-open', open);
+      if (isCompact()) toggleRight?.setAttribute('aria-pressed', String(open));
+    };
+    const closeTools = () => syncTools(false);
+    const openTools = () => { if (isCompact()) syncTools(true); };
+    const toggleTools = () => { if (isCompact()) syncTools(!grid.classList.contains('tools-open')); };
 
     const applyVars = () => {
       dialog.classList.toggle('is-fullscreen', pref.fullscreen);
@@ -61,15 +72,45 @@
         fsBtn.textContent = pref.fullscreen ? '窗口化' : '全屏';
         fsBtn.setAttribute('aria-pressed', String(pref.fullscreen));
       }
-      grid.style.setProperty('--studio-left-w', `${pref.leftW}px`);
+      const leftLimit = isCompact() ? (grid.clientWidth < 900 ? 240 : 280) : 640;
+      grid.style.setProperty('--studio-left-w', `${Math.min(pref.leftW, leftLimit)}px`);
       grid.style.setProperty('--studio-right-w', `${pref.rightW}px`);
     };
+
+    const applyResponsive = () => {
+      const compact = grid.clientWidth < 1140;
+      grid.classList.toggle('is-compact', compact);
+      if (compact) grid.classList.remove('hide-right');
+      closeTools();
+      if (toggleRight) toggleRight.title = compact ? '打开或关闭研究工具栏' : '显示或收起右侧研究工坊';
+      if (!compact) toggleRight?.setAttribute('aria-pressed', String(!grid.classList.contains('hide-right')));
+      applyVars();
+    };
+
+    applyResponsive();
     applyVars();
+
+    dialog.addEventListener('click', event => {
+      if (event.target.closest?.('#studioToolsClose')) closeTools();
+    });
+    dialog.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && isCompact() && grid.classList.contains('tools-open')) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeTools();
+      }
+    }, true);
+    if (!grid.dataset.studioResponsiveBound) {
+      grid.dataset.studioResponsiveBound = '1';
+      new ResizeObserver(applyResponsive).observe(grid);
+    }
+    window.DoNoteStudioLayout = { isCompact, openTools, closeTools, toggleTools, sync: applyResponsive };
 
     if (fsBtn) {
       fsBtn.onclick = () => {
         pref.fullscreen = !pref.fullscreen;
         applyVars();
+        applyResponsive();
         saveLayoutPref(pref);
       };
     }
@@ -326,32 +367,6 @@
   }
 
   function installCompanionEntries(openStudio) {
-    const introActions = $('workspaceIntro')?.querySelector('.workspace-intro-actions');
-    if (introActions && !$('introOpenStudioBtn')) {
-      const heroBtn = document.createElement('button');
-      heroBtn.type = 'button';
-      heroBtn.id = 'introOpenStudioBtn';
-      heroBtn.className = 'studio-launch-pill';
-      heroBtn.title = '打开课题研究工坊 · 多资料实证问答、对比表与张力图谱 (Ctrl+Shift+S)';
-      heroBtn.innerHTML = '<span aria-hidden="true">✦</span><span>研究工坊</span>';
-      heroBtn.onclick = () => void openStudio();
-      const cmdTrigger = $('introCommandTrigger');
-      if (cmdTrigger) cmdTrigger.after(heroBtn);
-      else introActions.prepend(heroBtn);
-    }
-
-    const citeBtn = $('openCitationManager');
-    if (citeBtn && !$('libraryOpenStudioBtn')) {
-      const libBtn = document.createElement('button');
-      libBtn.type = 'button';
-      libBtn.id = 'libraryOpenStudioBtn';
-      libBtn.className = 'secondary studio-lib-btn';
-      libBtn.textContent = '✦ 研究工坊';
-      libBtn.title = '针对文献与视频启动多资料 AI 实证工坊';
-      libBtn.onclick = () => void openStudio();
-      citeBtn.after(libBtn);
-    }
-
     const topActions = document.querySelector('.topbar .top-actions');
     if (topActions && !$('topOpenStudioBtn')) {
       const topBtn = document.createElement('button');
@@ -359,6 +374,7 @@
       topBtn.id = 'topOpenStudioBtn';
       topBtn.className = 'secondary';
       topBtn.textContent = '✦ 研究工坊';
+      topBtn.title = '打开课题研究工坊 (Ctrl+Shift+S)';
       topBtn.onclick = () => void openStudio();
       topActions.prepend(topBtn);
     }
@@ -378,22 +394,6 @@
         void openStudio({ preselectKeys: chosen });
       };
       batchBar.append(btn);
-    }
-
-    for (const [menuId, btnId] of [['workspaceMore', 'openStudioFromWorkspaceMore'], ['libraryMore', 'openStudioFromLibraryMore']]) {
-      const menu = $(menuId);
-      if (menu && !$(btnId)) {
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.id = btnId;
-        item.className = 'library-toolbar-action';
-        item.textContent = '课题研究工坊';
-        item.onclick = () => {
-          if (menu.matches(':popover-open')) menu.hidePopover();
-          void openStudio();
-        };
-        menu.prepend(item);
-      }
     }
 
     const detailFoot = $('detail')?.querySelector('.modalfoot .right') || $('detail')?.querySelector('.modalfoot');

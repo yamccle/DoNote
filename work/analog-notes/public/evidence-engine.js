@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 records、pdf-search.js 分段页面索引、pdf-annotations.js 批注、视频双语字幕/定格批注与网页快照。
- * [OUTPUT]: 挂载 window.DoNoteEvidence，提供多模态重叠切片检索、三态确定性引文校验、分页读取与研究上下文聚合。
+ * [OUTPUT]: 挂载 window.DoNoteEvidence，提供多模态重叠切片检索（证据只锚定文章原文，笔记仅作参考、不进入证据池）、三态确定性引文校验、分页读取与研究上下文聚合。
  * [POS]: 支撑「课题研究工坊 (Studio)」、单文档精读问答与 ai-bridge MCP 只读工具的统一检索与引文核验核心（回跳与草稿见 evidence-provenance.js）。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -189,6 +189,8 @@
   async function listSources(profileId = appState?.activeId) {
     const profile = appState?.profiles?.find(p => p.id === profileId);
     if (!profile) return [];
+    const reading = profile.reading || {};
+    const lastOpenedOf = (...ids) => ids.map(id => reading[id]?.lastOpened).filter(Boolean).sort().pop() || '';
     const list = [];
     const ordered = [...(profile.records || [])]
       .filter(r => !r.flashcardKind)
@@ -213,7 +215,8 @@
           tags: note.tags || [],
           indexed: textLen > 0,
           statusLabel: textLen > 0 ? `网页正文 · ${(note.webAnnotations || []).length} 处标注` : '空网页',
-          updatedAt: note.updatedAt || note.date || ''
+          updatedAt: note.updatedAt || note.date || '',
+          lastOpenedAt: lastOpenedOf(note.id) || note.webReading?.updatedAt || ''
         });
         continue;
       }
@@ -236,7 +239,8 @@
           recordType: note.type,
           tags: note.tags || [],
           ...meta,
-          updatedAt: note.updatedAt || file.addedAt || note.date || ''
+          updatedAt: note.updatedAt || file.addedAt || note.date || '',
+          lastOpenedAt: lastOpenedOf(file.id, note.id) || note.readerProgress?.lastOpened || ''
         });
       }
       const plain = notePlainBody(note);
@@ -254,7 +258,8 @@
           tags: note.tags || [],
           indexed: true,
           statusLabel: `${plain.length} 字` + ((note.pdfEvidence?.length || 0) ? ` · 引用 ${note.pdfEvidence.length}` : ''),
-          updatedAt: note.updatedAt || note.date || ''
+          updatedAt: note.updatedAt || note.date || '',
+          lastOpenedAt: lastOpenedOf(note.id) || ''
         });
       }
     }
@@ -432,6 +437,7 @@
     const allSources = await listSources(profileId);
     const keySet = Array.isArray(sourceKeys) && sourceKeys.length ? new Set(sourceKeys) : null;
     const activeSources = allSources.filter(s => {
+      if (s.sourceType === 'note') return false; // 笔记仅作参考，不作为索引证据；证据必须锚定文章原文
       if (keySet && !keySet.has(s.key) && !keySet.has(s.recordId) && !keySet.has(s.fileId)) return false;
       if (scope !== 'all' && s.sourceType !== scope) return false;
       return true;

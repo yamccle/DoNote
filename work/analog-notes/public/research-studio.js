@@ -1,19 +1,12 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、window.DoNoteStudioComposer、window.DoNoteStudioInspector、window.renderStudioAnswerCard 与 requestAiChatStream。
- * [OUTPUT]: 挂载 window.DoNoteStudio，编排全屏可拖拽三栏「课题研究工坊」、左栏双行资料列表与同屏检视槽、多图视觉+多源实证对话及全站醒目主入口。
+ * [OUTPUT]: 挂载 window.DoNoteStudio，编排全屏可拖拽三栏「课题研究工坊」、左栏双行资料列表与同屏检视槽、多图视觉+多源实证对话；未勾选来源时先全库检索并自动推荐相关来源（先提问后选源），且只保留顶栏与左栏两个全局入口。
  * [POS]: 课题研究工坊主会话与作用域沙盒控制器（分栏与多图见 research-studio-composer.js，同屏检视与返回桥见 research-studio-inspector.js）。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
 
 (() => {
-  const STARTER_PROMPTS = [
-    ['提炼核心创新与前提假设', '请基于勾选资料，提炼各文献的核心方法创新、关键理论假设与适用边界，每一条结论必须标注 [E#] 引用编号。'],
-    ['横向对比架构与实证指标', '请横向对比勾选资料中的系统架构、关键实证参数、测试条件与优劣取舍，用表格与要点呈现并逐项标注 [E#]。'],
-    ['排查跨文献分歧与研究空白', '请找出勾选资料之间存在观点张力、实验结论不一致或尚未解决的研究空白，并逐项给出 [E#] 原文依据。'],
-    ['梳理工科/科研可复用设计准则', '请从勾选资料与我的批注中提炼可直接指导后续实验或电路/系统设计的定量经验法则，并附上 [E#] 出处。']
-  ];
-
   const SLASH_SKILLS = [
     { cmd: '/compare', label: '生成跨文献实证对比矩阵', tab: 'table' },
     { cmd: '/tension', label: '构建文献张力与证据图谱', tab: 'map' },
@@ -45,17 +38,8 @@
     dialog.innerHTML = `
       <div class="modalhead studio-head">
         <div class="studio-head-title">
-          <button type="button" class="secondary studio-return-reader" id="studioBackToReaderBtn" hidden title="返回底层正在打开的阅读器页面">← 返回正在阅读</button>
           <h2 id="researchStudioTitle">课题研究工坊</h2>
           <span class="studio-head-sub">源文本沙盒 · 同屏原文核验 · 多图实证推演</span>
-        </div>
-        <div class="studio-head-actions">
-          <button type="button" class="secondary studio-pane-btn" id="studioToggleLeft" aria-pressed="true" title="显示或收起左侧资料作用域">资料栏</button>
-          <button type="button" class="secondary studio-pane-btn" id="studioToggleRight" aria-pressed="true" title="显示或收起右侧研究工坊">工坊栏</button>
-          <button type="button" class="secondary" id="studioFullscreenBtn" aria-pressed="true" title="切换全屏沉浸模式或浮动窗口模式">窗口化</button>
-          <button type="button" class="ai-model-pill" id="studioModelBtn" title="配置研究问答 / 多模态视觉模型"><span class="ai-model-dot" aria-hidden="true"></span><span id="studioModelLabel">配置模型</span></button>
-          <button type="button" class="secondary" id="studioAuditLogBtn" title="查看本机 AI 上下文发送记录">发送审计</button>
-          <button type="button" class="icon-button" data-close="researchStudioDialog" aria-label="关闭">✕</button>
         </div>
       </div>
       <div class="studio-audit-drawer" id="studioAuditDrawer" hidden>
@@ -78,6 +62,7 @@
             <div class="studio-source-filters">
               <select id="studioSourceScope" aria-label="筛选资料范围">
                 <option value="all">全部可用资料</option>
+                <option value="recent">最近打开</option>
                 <option value="checked">仅看已勾选</option>
                 <option value="pdf">PDF 论文与文献</option>
                 <option value="video">课程视频与字幕</option>
@@ -90,8 +75,8 @@
             <div class="studio-source-Quick">
               <button type="button" class="secondary" id="studioSelectVisible">全选当前</button>
               <button type="button" class="secondary" id="studioClearChecked">清空</button>
-              <button type="button" class="secondary" id="studioBuildIndexes" title="为已勾选但尚未建索引的 PDF 建立离线全文索引">补全索引</button>
             </div>
+            <div class="studio-source-summary" id="studioSourceSummary" aria-live="polite"></div>
             <div class="studio-source-list" id="studioSourceList" role="group" aria-label="勾选参与推理的资料"></div>
           </div>
           <div class="studio-source-inspector" id="studioSourceInspector" hidden>
@@ -108,24 +93,36 @@
 
         <section class="studio-chat" id="studioChatPane" aria-label="源文本实证问答">
           <div class="studio-context-strip">
-            <span id="studioBudgetSummary">正在统计所选资料…</span>
+            <button type="button" class="secondary studio-return-reader" id="studioBackToReaderBtn" hidden title="返回底层正在打开的阅读器页面">← 返回正在阅读</button>
+            <button type="button" class="ai-model-pill" id="studioModelBtn" title="配置研究问答 / 多模态视觉模型"><span class="ai-model-dot" aria-hidden="true"></span><span id="studioModelLabel">配置模型</span></button>
+            <span id="studioBudgetSummary" class="studio-budget-summary">正在统计所选资料…</span>
             <div class="studio-context-actions">
+              <button type="button" class="icon-button studio-pane-toggle" id="studioToggleLeft" aria-pressed="true" title="显示或收起左侧资料作用域" aria-label="显示或收起左侧资料作用域">⇤</button>
+              <button type="button" class="icon-button studio-pane-toggle" id="studioToggleRight" aria-pressed="true" title="显示或收起右侧研究工坊" aria-label="显示或收起右侧研究工坊">⇥</button>
               <button type="button" class="link-button" id="studioToggleChunkPreview">预览检索证据</button>
               <button type="button" class="link-button" id="studioClearChat">清空对话</button>
+              <button type="button" class="link-button" id="studioMoreBtn" popovertarget="studioMoreMenu" aria-label="更多工坊操作" title="更多工坊操作">⋯</button>
+              <button type="button" class="link-button" data-close="researchStudioDialog" aria-label="退出研究工坊">退出</button>
             </div>
+          </div>
+          <div id="studioMoreMenu" popover class="studio-more-menu" aria-label="更多工坊操作">
+            <button type="button" id="studioBuildIndexes" title="为已勾选但尚未建索引的 PDF 建立离线全文索引">补全索引</button>
+            <button type="button" id="studioFullscreenBtn" aria-pressed="true">窗口化</button>
+            <button type="button" id="studioAuditLogBtn">发送审计</button>
           </div>
           <div class="studio-chunk-preview" id="studioChunkPreview" hidden></div>
           <div class="studio-messages" id="studioMessages">
             <div class="studio-empty" id="studioChatEmpty">
-              <h3>一切回答严格锚定你勾选的本机资料与所附图表</h3>
-              <p>点击任意 [E#] 引用胶囊即可在左栏同屏对照原 PDF 页或视频片段；支持粘贴 / 拖拽多张电路图与实验曲线联合提问。</p>
+              <div class="studio-source-digest" id="studioSourceDigest"></div>
+              <h3>输入一个问题，直接开始</h3>
+              <p>不用先选资料——提问后自动从资料库推荐相关来源；也可在左栏勾选，或直接粘贴 / 拖拽电路图、数据表联合提问。</p>
               <div class="studio-starter-grid" id="studioStarterChips"></div>
             </div>
           </div>
           <div class="studio-composer-wrap">
             <div class="studio-suggest-popup" id="studioSuggestPopup" hidden></div>
             <div class="studio-image-strip" id="studioImageStrip" hidden aria-label="已添加的提问图片"></div>
-            <textarea id="studioPromptInput" rows="2" maxlength="8000" placeholder="基于已勾选资料提问（支持 Ctrl+V 粘贴或拖拽多张图片，输入 @ 点选资料，输入 / 唤起工坊技能，Enter 发送）…" aria-label="输入研究问题"></textarea>
+            <textarea id="studioPromptInput" rows="2" maxlength="8000" placeholder="直接提问，自动推荐相关资料（支持 @ 点选资料、/ 唤起技能、Ctrl+V 粘贴图片，Enter 发送）…" aria-label="输入研究问题"></textarea>
             <div class="studio-composer-foot">
               <div class="studio-composer-left">
                 <button type="button" class="secondary studio-add-img-btn" id="studioAddImageBtn" title="上传 1–8 张截图、电路图或数据表联合提问（也支持直接 Ctrl+V 粘贴或拖入）">添加图片</button>
@@ -179,31 +176,50 @@
   function filteredSources() {
     const scope = dialog?.querySelector('#studioSourceScope')?.value || 'all';
     const q = (dialog?.querySelector('#studioSourceSearch')?.value || '').trim().toLowerCase();
-    return allSources.filter(src => {
+    const list = allSources.filter(src => {
+      if (scope === 'recent' && !src.lastOpenedAt) return false;
       if (scope === 'checked' && !checkedKeys.has(src.key)) return false;
-      if (!['all', 'checked'].includes(scope) && src.sourceType !== scope) return false;
+      if (!['all', 'recent', 'checked'].includes(scope) && src.sourceType !== scope) return false;
       if (!q) return true;
       return `${src.title} ${src.subtitle || ''} ${src.folderPath || ''} ${(src.tags || []).join(' ')}`.toLowerCase().includes(q);
     });
+    if (scope === 'recent') list.sort((a, b) => String(b.lastOpenedAt).localeCompare(String(a.lastOpenedAt)));
+    return list;
   }
 
   function syncBudgetSummary() {
     if (!dialog) return;
-    const badge = dialog.querySelector('#studioCheckedBadge');
-    const summary = dialog.querySelector('#studioBudgetSummary');
     const count = checkedKeys.size;
-    if (badge) badge.textContent = `已选 ${count}`;
+    const summary = dialog.querySelector('#studioBudgetSummary');
     if (summary) {
       summary.textContent = count > 0
         ? `已锁定 ${count} 份本机来源 · 提问时自动检索 Top-10 段落（点击 [E#] 左栏同屏对照）`
-        : '尚未勾选来源 · 可在左侧勾选文献/视频，或直接添加多张图片提问';
+        : '尚未选择来源 · 直接提问会自动推荐相关资料，也可在左侧勾选';
     }
+    window.DoNoteStudioDigest?.render({
+      dialog,
+      allSources,
+      checkedKeys,
+      onAsk: prompt => {
+        const input = dialog.querySelector('#studioPromptInput');
+        if (!input) return;
+        input.value = prompt;
+        input.focus();
+        void askStudioQuestion(prompt);
+      },
+      onSelectAll: () => dialog.querySelector('#studioSelectVisible')?.click()
+    });
     window.dispatchEvent(new CustomEvent('donote-studio-sources-change', { detail: { count } }));
   }
 
   function renderSourceList() {
     if (!dialog) return;
     const host = dialog.querySelector('#studioSourceList');
+    const recentOption = dialog.querySelector('#studioSourceScope option[value="recent"]');
+    if (recentOption) {
+      const recentCount = allSources.filter(src => src.lastOpenedAt).length;
+      recentOption.textContent = recentCount ? `最近打开 (${recentCount})` : '最近打开';
+    }
     const list = filteredSources();
     host.replaceChildren();
     if (!list.length) {
@@ -248,10 +264,25 @@
       title.textContent = src.title;
       top.append(chip, title);
 
+      const facts = document.createElement('div');
+      facts.className = 'studio-source-facts';
+      const addFact = (text, cls = '') => {
+        if (!text) return;
+        const span = document.createElement('span');
+        span.className = 'studio-source-fact ' + cls;
+        span.textContent = text;
+        facts.append(span);
+      };
+      if (src.pageCount) addFact(`页 ${src.pageCount}`);
+      if (src.markCount) addFact(`批注 ${src.markCount}`);
+      if (['video', 'note', 'web'].includes(src.sourceType)) addFact(src.statusLabel);
+      else addFact(src.indexed ? '已索引' : '待索引', src.indexed ? '' : 'is-pending');
+
       const sub = document.createElement('small');
-      sub.className = 'studio-source-status' + (src.indexed === false ? ' is-pending' : '');
-      sub.textContent = metaLine;
-      body.append(top, sub);
+      sub.className = 'studio-source-status';
+      sub.textContent = src.folderPath || '';
+      body.append(top, facts);
+      if (src.folderPath) body.append(sub);
 
       const peekBtn = document.createElement('button');
       peekBtn.type = 'button';
@@ -277,7 +308,7 @@
     syncBudgetSummary();
   }
 
-  async function refreshSources({ preselectKeys = null, addKeys = null, defaultRecent = 4 } = {}) {
+  async function refreshSources({ preselectKeys = null, addKeys = null } = {}) {
     allSources = await window.DoNoteEvidence.listSources(appState?.activeId);
     const validKeys = new Set(allSources.map(s => s.key));
     for (const k of [...checkedKeys]) {
@@ -296,8 +327,17 @@
           if (s.key === raw || s.recordId === raw || (s.fileId && s.fileId === raw)) checkedKeys.add(s.key);
         }
       }
-    } else if (checkedKeys.size === 0 && allSources.length > 0 && defaultRecent > 0) {
-      for (const s of allSources.slice(0, defaultRecent)) checkedKeys.add(s.key);
+    } else if (checkedKeys.size === 0 && allSources.length > 0) {
+      // Ask-first: pre-select only the reader's open document; never auto-select an arbitrary batch.
+      const currentFileId = readingSession?.file?.id;
+      const currentOwnerId = readingSession?.ownerId;
+      if (currentFileId || currentOwnerId) {
+        for (const s of allSources) {
+          const matchesFile = currentFileId && (s.fileId === currentFileId || s.recordId === currentFileId);
+          const matchesOwner = currentOwnerId && s.recordId === currentOwnerId;
+          if (matchesFile || matchesOwner) checkedKeys.add(s.key);
+        }
+      }
     }
     renderSourceList();
   }
@@ -338,8 +378,8 @@
     const question = String(rawPrompt || '').trim();
     const attachedImages = imageCtrl?.getImages() || [];
     if (!question) { toast('请输入研究问题。'); return; }
-    if (checkedKeys.size === 0 && attachedImages.length === 0) {
-      toast('请在左侧勾选至少 1 份资料，或添加图片后再提问。');
+    if (checkedKeys.size === 0 && attachedImages.length === 0 && allSources.length === 0) {
+      toast('资料库中还没有可研读的文献、视频或笔记，请先在工作台添加资料。');
       return;
     }
 
@@ -393,6 +433,29 @@
         lastPreviewChunks = retrieval.chunks;
         renderChunkPreviewPanel(lastPreviewChunks);
         activeChunks = retrieval.chunks.filter(c => !excludedChunkIds.has(c.id));
+      } else if (allSources.length > 0) {
+        // Ask-first: search the whole library and auto-recommend sources that produced evidence.
+        statusEl.textContent = '正在全库检索与当前问题最相关的资料…';
+        retrieval = await window.DoNoteEvidence.searchEvidence({
+          query: question,
+          sourceKeys: null,
+          limit: 10,
+          profileId,
+          autoIndex: true,
+          onProgress: msg => { statusEl.textContent = msg; },
+          signal
+        });
+        const recommended = [...new Set(retrieval.chunks.map(c => c.sourceKey))].slice(0, 4);
+        if (!recommended.length) {
+          statusEl.textContent = '未能从资料库检索到相关文本（若为纯扫描 PDF，请先框选识字或直接截图提问）。';
+          return;
+        }
+        for (const key of recommended) checkedKeys.add(key);
+        renderSourceList();
+        lastPreviewChunks = retrieval.chunks;
+        renderChunkPreviewPanel(lastPreviewChunks);
+        activeChunks = retrieval.chunks.filter(c => !excludedChunkIds.has(c.id));
+        statusEl.textContent = `已根据问题推荐 ${recommended.length} 份相关来源，可在左栏调整。`;
       }
       if (!activeChunks.length && !attachedImages.length) {
         statusEl.textContent = '在已勾选资料中未检索到可用文本（若为纯扫描 PDF，请先框选识字或直接截图提问）。';
@@ -581,11 +644,21 @@
     const grid = dialog.querySelector('#studioGrid');
     const toggleLeft = dialog.querySelector('#studioToggleLeft');
     const toggleRight = dialog.querySelector('#studioToggleRight');
+    const closeBtn = dialog.querySelector('[data-close="researchStudioDialog"]');
+    if (closeBtn && document.documentElement.classList.contains('desktop-host')) {
+      closeBtn.className = 'link-button';
+      closeBtn.textContent = '退出工坊';
+      closeBtn.title = '退出研究工坊，返回工作台';
+    }
     toggleLeft.onclick = () => {
       const hide = grid.classList.toggle('hide-left');
       toggleLeft.setAttribute('aria-pressed', String(!hide));
     };
     toggleRight.onclick = () => {
+      if (window.DoNoteStudioLayout?.isCompact?.()) {
+        window.DoNoteStudioLayout.toggleTools();
+        return;
+      }
       const hide = grid.classList.toggle('hide-right');
       toggleRight.setAttribute('aria-pressed', String(!hide));
     };
@@ -649,19 +722,6 @@
       dialog.querySelector('#studioChatStatus').textContent = '会话已清空。';
     };
 
-    const starterHost = dialog.querySelector('#studioStarterChips');
-    for (const [label, prompt] of STARTER_PROMPTS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'studio-starter-chip';
-      b.textContent = label;
-      b.onclick = () => {
-        dialog.querySelector('#studioPromptInput').value = prompt;
-        void askStudioQuestion(prompt);
-      };
-      starterHost.append(b);
-    }
-
     const input = dialog.querySelector('#studioPromptInput');
     bindSuggestPopup(input, dialog.querySelector('#studioSuggestPopup'));
     input.addEventListener('keydown', event => {
@@ -677,6 +737,8 @@
     dialog.addEventListener('close', () => {
       activeChatController?.abort();
       window.DoNoteStudioInspector?.cleanupInspectorMedia?.();
+      window.DoNoteStudioLayout?.closeTools?.();
+      window.DoNoteDesktopChrome?.sync?.();
     });
   }
 
@@ -687,6 +749,8 @@
     syncBackToReaderButton();
     await refreshSources({ preselectKeys, addKeys });
     if (!dialog.open) dialog.showModal();
+    window.DoNoteDesktopChrome?.setSection?.('研究工坊');
+    window.DoNoteStudioLayout?.sync?.();
     if (tab && window.DoNoteStudioTools?.activateTab) {
       window.DoNoteStudioTools.activateTab(tab, auditRecordId);
     }

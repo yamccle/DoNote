@@ -1,0 +1,138 @@
+/**
+ * [INPUT]: 读取工坊已选资料来源、全部来源与对话框节点。
+ * [OUTPUT]: 挂载 window.DoNoteStudioDigest，渲染左栏已选摘要、首屏资料速览与「先提问」/「按来源类型」两类建议问题。
+ * [POS]: 研究工坊「先提问后选源」首屏层；只读来源数据，不直接发起请求，与主会话编排解耦。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+'use strict';
+
+(() => {
+  const TYPE_LABELS = { pdf: 'PDF', video: '视频', ppt: 'PPT', web: '网页', note: '笔记' };
+  const DEFAULT_PROMPTS = [
+    ['提炼核心创新与前提假设', '请基于勾选资料，提炼各文献的核心方法创新、关键理论假设与适用边界，每一条结论必须标注 [E#] 引用编号。'],
+    ['横向对比架构与实证指标', '请横向对比勾选资料中的系统架构、关键实证参数、测试条件与优劣取舍，用表格与要点呈现并逐项标注 [E#]。'],
+    ['排查跨文献分歧与研究空白', '请找出勾选资料之间存在观点张力、实验结论不一致或尚未解决的研究空白，并逐项给出 [E#] 原文依据。'],
+    ['梳理工科/科研可复用设计准则', '请从勾选资料与我的批注中提炼可直接指导后续实验或电路/系统设计的定量经验法则，并附上 [E#] 出处。']
+  ];
+  const ASK_FIRST_PROMPTS = [
+    ['整理资料库的核心结论', '请从资料库中检索与我当前研究最相关的文献，提炼核心方法、关键结论与适用边界，并标注 [E#] 出处。'],
+    ['找出跨文献的分歧与空白', '请跨资料库检索，找出存在观点张力或结论不一致的文献，并逐项给出 [E#] 原文依据。'],
+    ['哪些结论缺少原文出处', '请审查资料库中与我研究相关的定量指标与结论，列出缺少可核验原文出处、或仅为推断的条目。'],
+    ['汇总文献与视频的推导脉络', '请结合资料库中的文献与视频字幕，梳理关键推导、公式与结论，并标注 [E#] 与时间码出处。']
+  ];
+
+  const sum = (sources, key) => sources.reduce((total, src) => total + (Number(src[key]) || 0), 0);
+
+  function typeCounts(sources) {
+    const counts = {};
+    for (const src of sources) counts[src.sourceType] = (counts[src.sourceType] || 0) + 1;
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }
+
+  function statText(sources, withCount = true) {
+    const parts = withCount ? [`${sources.length} 份`] : [];
+    const pages = sum(sources, 'pageCount');
+    const marks = sum(sources, 'markCount');
+    if (pages) parts.push(`${pages} 页`);
+    if (marks) parts.push(`${marks} 条批注`);
+    return parts.join(' · ');
+  }
+
+  function renderSummary(dialog, sources) {
+    const host = dialog.querySelector('#studioSourceSummary');
+    const badge = dialog.querySelector('#studioCheckedBadge');
+    if (badge) badge.textContent = `已选 ${sources.length}`;
+    if (!host) return;
+    host.replaceChildren();
+    if (!sources.length) {
+      host.textContent = '尚未选择资料';
+      return;
+    }
+    const line = document.createElement('strong');
+    line.textContent = statText(sources);
+    host.append(line);
+    for (const [type, count] of typeCounts(sources)) {
+      const chip = document.createElement('span');
+      chip.className = `studio-type-chip is-${type}`;
+      chip.textContent = `${TYPE_LABELS[type] || type} ${count}`;
+      host.append(chip);
+    }
+  }
+
+  function promptsFor(sources) {
+    if (!sources.length) return ASK_FIRST_PROMPTS;
+    const pdf = sources.filter(src => src.sourceType === 'pdf').length;
+    const video = sources.filter(src => src.sourceType === 'video').length;
+    const out = [];
+    if (pdf > 1) out.push(['对比这几篇 PDF 的方法与指标', '请横向对比勾选 PDF 中的系统架构、关键实证参数、测试条件与优劣取舍，用表格与要点呈现并逐项标注 [E#]。']);
+    if (sources.length > 1) out.push(['找出这些资料的结论分歧', '请找出勾选资料之间存在观点张力、实验结论不一致或尚未解决的研究空白，并逐项给出 [E#] 原文依据。']);
+    if (pdf) out.push(['哪些结论缺少原文出处？', '请审查勾选资料中定量指标与结论是否有可核验的原文出处，列出缺少依据或仅为推断的条目。']);
+    if (video) out.push(['总结视频里的关键推导与时间码', '请总结勾选视频中的关键推导、公式与结论，并标注 [MM:SS] 时间码与 [E#] 依据。']);
+    for (const item of DEFAULT_PROMPTS) {
+      if (out.length >= 4) break;
+      if (!out.some(entry => entry[0] === item[0])) out.push(item);
+    }
+    return out.slice(0, 4);
+  }
+
+  function renderDigest(dialog, sources, onAsk, onSelectAll) {
+    const host = dialog.querySelector('#studioSourceDigest');
+    const starterHost = dialog.querySelector('#studioStarterChips');
+    if (!host || !starterHost) return;
+    host.replaceChildren();
+    if (!sources.length) {
+      const title = document.createElement('strong');
+      title.textContent = '直接提问，自动推荐来源';
+      const hint = document.createElement('p');
+      hint.textContent = '也可以先在左栏勾选，或点下方「全选当前」。';
+      const select = document.createElement('button');
+      select.type = 'button';
+      select.className = 'secondary';
+      select.textContent = '全选当前';
+      select.onclick = () => onSelectAll?.();
+      host.append(title, hint, select);
+    } else {
+      const head = document.createElement('div');
+      head.className = 'studio-digest-head';
+      const title = document.createElement('strong');
+      title.textContent = `已选 ${sources.length} 份资料`;
+      const stats = document.createElement('span');
+      stats.textContent = statText(sources, false) || `${sources.length} 份资料`;
+      head.append(title, stats);
+      const titles = document.createElement('div');
+      titles.className = 'studio-digest-titles';
+      for (const src of sources.slice(0, 3)) {
+        const item = document.createElement('span');
+        item.className = 'studio-digest-title';
+        item.textContent = src.title;
+        item.title = src.title;
+        titles.append(item);
+      }
+      if (sources.length > 3) {
+        const more = document.createElement('span');
+        more.className = 'studio-digest-title is-more';
+        more.textContent = `+${sources.length - 3}`;
+        titles.append(more);
+      }
+      host.append(head, titles);
+    }
+    starterHost.replaceChildren();
+    for (const [label, prompt] of promptsFor(sources)) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'studio-starter-chip';
+      chip.textContent = label;
+      chip.onclick = () => onAsk?.(prompt);
+      starterHost.append(chip);
+    }
+  }
+
+  function render({ dialog, allSources, checkedKeys, onAsk, onSelectAll }) {
+    if (!dialog) return;
+    const sources = (allSources || []).filter(src => checkedKeys?.has(src.key));
+    renderSummary(dialog, sources);
+    renderDigest(dialog, sources, onAsk, onSelectAll);
+  }
+
+  window.DoNoteStudioDigest = { render };
+})();

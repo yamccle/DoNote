@@ -297,6 +297,7 @@
 
   function hideReturnBridgeBar() {
     returnBridgeState = null;
+    if (typeof clearPdfEvidenceFocus === 'function') clearPdfEvidenceFocus();
     if (bridgeBarEl) bridgeBarEl.hidden = true;
   }
 
@@ -330,6 +331,7 @@
   async function resumeStudioFromReader(extraImage = null) {
     const savedScroll = returnBridgeState?.scrollTop ?? null;
     hideReturnBridgeBar();
+    if (typeof clearPdfEvidenceFocus === 'function') clearPdfEvidenceFocus();
     if ($('reader')?.open && readingSession?.video) {
       try { readingSession.video.pause(); } catch {}
     }

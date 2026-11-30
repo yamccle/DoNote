@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、renderAiAnswerRich、askPdfExcerptTarget、records、put、marked/safeRichHtml 与 showDetail。
- * [OUTPUT]: 挂载 window.renderStudioAnswerCard，渲染 LobeHub 式三分区回答卡（TokenTag 头栏、带行内 [E#] 溯源胶囊正文、折叠证据链/推理过程、FollowUp 追问及反哺笔记飞轮动作）。
+ * [OUTPUT]: 挂载 window.renderStudioAnswerCard，渲染 LobeHub 式三分区回答卡（TokenTag 头栏、点击直达原文预览的行内 [E#] 溯源胶囊正文、折叠证据链/推理过程、FollowUp 追问及反哺笔记飞轮动作）。
  * [POS]: 课题研究工坊中栏回答卡片渲染与引文胶囊装饰组件，与 research-studio.js 作用域与会话控制器按单一职责解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,10 +54,11 @@
         btn.dataset.citeTrust = v.status;
         const prefix = v.status === 'verified' ? '✓' : v.status === 'approx' ? '≈' : '?';
         btn.textContent = `${prefix} E${idx + 1}·${ev.locLabel}`;
-        btn.title = `【${v.badge}】${ev.title} (${ev.locLabel})\n“${(v.matchedQuote || ev.quote || '').slice(0, 180)}”\n点击在左栏同屏对照原文/视频（Shift+点击在全屏阅读器打开）`;
-        btn.onclick = event => {
-          if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
-          else void window.DoNoteEvidence.openOrigin(ev, () => dialog?.close());
+        btn.title = `【${v.badge}】${ev.title} (${ev.locLabel})\n“${(v.matchedQuote || ev.quote || '').slice(0, 180)}”\n点击打开原文预览（定位到引用位置）`;
+        btn.onclick = () => {
+          const target = v.status === 'verified' && v.matchedQuote ? { ...ev, quote: v.matchedQuote } : ev;
+          if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(target);
+          else void window.DoNoteEvidence.openOrigin(target, () => dialog?.close());
         };
         frag.append(btn);
       }
@@ -173,9 +174,10 @@
       jump.className = 'studio-cite-pill';
       jump.dataset.citeTrust = v.status === 'unused' ? 'inferred' : v.status;
       jump.textContent = `[E${num}] ${ev.title} · ${ev.locLabel}`;
-      jump.onclick = event => {
-        if (window.DoNoteStudioInspector?.inspectCitation) window.DoNoteStudioInspector.inspectCitation(ev, event);
-        else void window.DoNoteEvidence.openOrigin(ev, () => dialog?.close());
+      jump.onclick = () => {
+        const target = v.status === 'verified' && v.matchedQuote ? { ...ev, quote: v.matchedQuote } : ev;
+        if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(target);
+        else void window.DoNoteEvidence.openOrigin(target, () => dialog?.close());
       };
       const badge = document.createElement('span');
       badge.className = 'studio-ev-badge';

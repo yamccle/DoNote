@@ -253,19 +253,83 @@ try {
   assert.equal(bench.approxStatus, 'approx');
   assert.equal(bench.hallucinatedStatus, 'inferred', 'Hallucinated out-of-source quote must NEVER pass as verified');
 
-  // 2a. Verify prominent entry points, default fullscreen, draggable splitter & 2-line titles
+  // Notes are reference material, never evidence: a note-body query must return no note chunks.
+  const noteFreeEvidence = await page.evaluate(async () => {
+    const res = await window.DoNoteEvidence.searchEvidence({ query: '衬底耦合 回踢尖峰复盘', limit: 20 });
+    return { anyNote: res.chunks.some(c => c.sourceType === 'note'), total: res.chunks.length };
+  });
+  assert.equal(noteFreeEvidence.anyNote, false, 'Evidence retrieval must exclude note-type sources; only articles serve as indexed evidence');
+
+  // pdfQuoteRects maps a matched phrase back to its text items and returns normalized rects.
+  const quoteRects = await page.evaluate(() => pdfQuoteRects([
+    { str: 'In a double-tail ', transform: [12, 0, 0, 12, 50, 700], width: 150, height: 12, hasEOL: false },
+    { str: 'comparator', transform: [12, 0, 0, 12, 200, 700], width: 100, height: 12, hasEOL: false },
+    { str: ' the tail current', transform: [12, 0, 0, 12, 300, 700], width: 140, height: 12, hasEOL: false }
+  ], 612, 792, 'double-tail comparator'));
+  assert.equal(quoteRects.length, 2, 'pdfQuoteRects must highlight exactly the items covering the matched phrase');
+
+  // Signature matching must survive a hyphenated word split across two text items.
+  const hyphenRects = await page.evaluate(() => pdfQuoteRects([
+    { str: 'pre-amplifica', transform: [12, 0, 0, 12, 50, 700], width: 100, height: 12, hasEOL: true },
+    { str: 'tion reduces kickback', transform: [12, 0, 0, 12, 150, 700], width: 160, height: 12, hasEOL: false }
+  ], 612, 792, 'pre-amplification reduces kickback'));
+  assert.equal(hyphenRects.length, 2, 'pdfQuoteRects must join a hyphenated word split across text items');
+
+  // 2a. Entry consolidation: only top bar + left rail remain
   const entryAndLayout = await page.evaluate(() => ({
+    hasTopBtn: !!document.getElementById('topOpenStudioBtn'),
     hasIntroBtn: !!document.getElementById('introOpenStudioBtn'),
     hasLibBtn: !!document.getElementById('libraryOpenStudioBtn'),
     hasRailBtn: !!document.getElementById('railOpenStudio')
   }));
-  assert.deepEqual(entryAndLayout, { hasIntroBtn: true, hasLibBtn: true, hasRailBtn: true }, 'Prominent Studio entry buttons must exist in intro bar, library toolbar, and left rail');
+  assert.deepEqual(entryAndLayout, { hasTopBtn: true, hasIntroBtn: false, hasLibBtn: false, hasRailBtn: true }, 'Studio must expose exactly two global entries: top bar and left rail');
+  const railMetrics = await page.evaluate(() => {
+    const styleOf = el => {
+      const s = getComputedStyle(el);
+      return { display: s.display, paddingLeft: s.paddingLeft, gap: s.gap, alignItems: s.alignItems };
+    };
+    return {
+      normal: styleOf(document.querySelector('#workspaceRail button[data-rail-view]')),
+      studio: styleOf(document.getElementById('railOpenStudio'))
+    };
+  });
+  assert.deepEqual(railMetrics.studio, railMetrics.normal, 'Studio rail item must share the same flex box as other navigation items');
 
   // 2b. End-to-End Three-Panel Research Studio (Fullscreen + Drag Resize + Multi-Image + In-Studio Inspector + Reader Bridge + Flywheel + Tools)
+  await page.evaluate(() => document.documentElement.classList.add('desktop-host'));
   await page.evaluate(async ({ pdfFileId, vidRecId }) => {
     await window.DoNoteStudio.open({ preselectKeys: [pdfFileId, vidRecId] });
   }, bench);
   await page.locator('#researchStudioDialog[open]').waitFor();
+  const digestState = await page.evaluate(() => ({
+    summary: document.getElementById('studioSourceSummary')?.textContent || '',
+    digest: document.getElementById('studioSourceDigest')?.textContent || '',
+    starters: document.querySelectorAll('#studioStarterChips .studio-starter-chip').length,
+    facts: document.querySelectorAll('#studioSourceList .studio-source-fact').length
+  }));
+  assert.match(digestState.summary, /2 份/, 'Source summary must show the selected source count');
+  assert.match(digestState.digest, /已选 2 份资料/, 'Empty state must summarize the selected sources');
+  assert.equal(digestState.starters, 4, 'Empty state must render four source-aware starter questions');
+  assert.ok(digestState.facts >= 2, 'Source cards must show page/index/annotation facts');
+  const desktopChrome = await page.evaluate(() => ({
+    api: typeof window.DoNoteDesktopChrome?.setSection,
+    titleDisplay: getComputedStyle(document.querySelector('#researchStudioDialog .studio-head')).display,
+    closeText: document.querySelector('[data-close="researchStudioDialog"]')?.textContent.trim()
+  }));
+  assert.equal(desktopChrome.api, 'function', 'Desktop chrome section sync must be available');
+  assert.equal(desktopChrome.titleDisplay, 'none', 'Desktop Studio must not duplicate its own title under the native chrome');
+  assert.equal(desktopChrome.closeText, '退出工坊', 'Desktop Studio close action must read as a section exit');
+  await page.evaluate(() => document.documentElement.classList.remove('desktop-host'));
+
+  await page.evaluate(id => {
+    const profile = activeProfile();
+    profile.reading = profile.reading || {};
+    profile.reading[id] = { lastOpened: new Date().toISOString() };
+  }, bench.pdfFileId);
+  await page.evaluate(() => window.DoNoteStudio.refreshSources());
+  await page.selectOption('#studioSourceScope', 'recent');
+  await page.waitForFunction(() => document.querySelectorAll('#studioSourceList .studio-source-item').length === 1);
+  await page.selectOption('#studioSourceScope', 'all');
 
   // Verify fullscreen default & drag left splitter wider
   const beforeResize = await page.evaluate(() => {
@@ -354,18 +418,15 @@ try {
   assert.ok(visionVerified.answerText.includes('共 2 张附图'), 'Backend must receive both image_url parts');
   assert.equal(visionVerified.stripCleared, true, 'Composer image strip must clear after submission');
 
-  // Test In-Studio Citation Inspector (click [E#] stays inside Studio!) + Full Origin Return Bridge
+  // Clicking a citation opens the article preview (full reader) directly, with a return bridge.
   await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click();
-  await page.locator('#studioSourceInspector:not([hidden])').waitFor();
-  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Clicking citation pill must inspect source in-place without closing Studio');
-
-  // Test jumping out via "沉浸打开 ↗" and returning via floating "#studioBridgeReturnBtn"
-  await page.locator('#studioInspectorPopout').click();
   await page.locator('#studioReaderBridgeBar:not([hidden])').waitFor();
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), false, 'Clicking a citation must open the article preview and close Studio');
+
+  // Return to the Studio via the bridge button.
   await page.locator('#studioBridgeReturnBtn').click();
   await page.locator('#researchStudioDialog[open]').waitFor();
-  await page.locator('#studioInspectorBack').click();
-  assert.equal(await page.evaluate(() => document.getElementById('studioSourcesListWrap').hidden), false);
+  assert.equal(await page.evaluate(() => document.getElementById('studioSourcesListWrap').hidden), false, 'Returning from the article preview must restore the source list');
 
   // Table Builder -> AI Drafts Inbox -> Accept into Records
   await page.locator('#studioTableCols').fill('核心方法, 关键定量指标, 主要局限');
@@ -377,6 +438,7 @@ try {
   await page.waitForFunction(() => records.some(r => r.tags?.includes('实证对比矩阵') && r.pdfEvidence?.length >= 1));
 
   // Tension Map
+  await page.locator('[data-studio-group-switch="analysis"]').click();
   await page.locator('[data-studio-tab="map"]').click();
   await page.locator('#studioRunMapBtn').click();
   await page.locator('#studioMapResult .studio-map-lane').first().waitFor();
@@ -387,7 +449,90 @@ try {
   await page.locator('#studioAuditResult .studio-audit-candidates button.primary').first().waitFor();
   await page.locator('#studioAuditResult .studio-audit-candidates button.primary').first().click();
   await page.waitForFunction(issueRecId => (records.find(r => r.id === issueRecId)?.pdfEvidence?.length || 0) >= 1, bench.issueRecId);
+
+  // 2c. Narrow window: right tools collapse to a 48px icon strip, drawer must not cover chat
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.waitForFunction(() => document.getElementById('studioGrid')?.classList.contains('is-compact'));
+  const compactState = await page.evaluate(() => {
+    const grid = document.getElementById('studioGrid');
+    const chat = document.getElementById('studioChatPane').getBoundingClientRect();
+    const tools = document.getElementById('studioToolsPane').getBoundingClientRect();
+    return {
+      toolsOpen: grid.classList.contains('tools-open'),
+      toolsWidth: Math.round(tools.width),
+      chatRight: Math.round(chat.right),
+      toolsLeft: Math.round(tools.left),
+      groups: document.querySelectorAll('[data-studio-group-switch]').length
+    };
+  });
+  assert.equal(compactState.toolsOpen, false, 'Compact Studio must start with the tools drawer closed');
+  assert.ok(compactState.toolsWidth <= 50, `Collapsed tools strip must be ~48px, got ${compactState.toolsWidth}px`);
+  assert.ok(compactState.chatRight <= compactState.toolsLeft + 1, 'Collapsed tools strip must not cover the chat pane');
+  assert.equal(compactState.groups, 2, 'Tools must keep analysis/output group switches');
+
+  await page.locator('#studioToolsPane [data-studio-tab="table"]').click();
+  await page.waitForFunction(() => document.getElementById('studioGrid')?.classList.contains('tools-open'));
+  await page.waitForTimeout(220);
+  const drawer = await page.evaluate(() => {
+    const chat = document.getElementById('studioChatPane').getBoundingClientRect();
+    const tools = document.getElementById('studioToolsPane').getBoundingClientRect();
+    const sources = document.getElementById('studioSourcesPane').getBoundingClientRect();
+    return {
+      width: Math.round(tools.width),
+      chatVisible: chat.width > 0,
+      chatLeft: Math.round(chat.left),
+      chatRight: Math.round(chat.right),
+      toolsLeft: Math.round(tools.left),
+      sourcesVisible: sources.width > 0,
+      sourcesRight: Math.round(sources.right)
+    };
+  });
+  assert.ok(drawer.width >= 300, `Open tools drawer must expand, got ${drawer.width}px`);
+  assert.equal(drawer.sourcesVisible, true, 'Compact Studio must keep the sources pane visible beside the tools pane');
+  assert.ok(drawer.sourcesRight <= drawer.chatLeft + 1, 'Sources pane must not overlap the chat pane');
+  assert.equal(drawer.chatVisible, true, 'Open tools must keep the chat pane visible');
+  assert.ok(drawer.chatRight <= drawer.toolsLeft + 1, 'Open tools must not overlap the chat pane');
+
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('studioGrid').classList.contains('tools-open'));
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Escape must close the tools drawer, not the Studio dialog');
+
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.waitForFunction(() => !document.getElementById('studioGrid').classList.contains('is-compact'));
+
   await page.locator('#researchStudioDialog [data-close="researchStudioDialog"]').click();
+
+  // 2d. Ask-first: opening with no pre-selected source must not auto-select an arbitrary batch,
+  // and a first question must auto-recommend relevant sources from the whole library.
+  await page.evaluate(() => document.documentElement.classList.add('desktop-host'));
+  await page.evaluate(() => window.DoNoteStudio.open());
+  await page.locator('#researchStudioDialog[open]').waitFor();
+  await page.locator('#studioClearChecked').click();
+  await page.locator('#researchStudioDialog [data-close="researchStudioDialog"]').click();
+  // Close any lingering reader session so an ask-first open selects nothing at all.
+  await page.evaluate(() => { if (typeof closeReadingSession === 'function') closeReadingSession(); });
+  await page.evaluate(() => window.DoNoteStudio.open());
+  await page.locator('#researchStudioDialog[open]').waitFor();
+  const noPreselect = await page.evaluate(() => ({
+    checked: window.DoNoteStudio.getCheckedSourceKeys().length,
+    digest: document.getElementById('studioSourceDigest')?.textContent || ''
+  }));
+  assert.equal(noPreselect.checked, 0, 'Opening Studio without preselect must not auto-select an arbitrary batch');
+  assert.match(noPreselect.digest, /自动推荐/, 'Empty first screen must invite an ask-first question');
+
+  await page.locator('#studioClearChat').click();
+  await page.locator('#studioPromptInput').fill('双尾比较器如何抑制回踢噪声？');
+  await page.locator('#studioSendBtn').click();
+  await page.waitForFunction(() => window.DoNoteStudio.getCheckedSourceKeys().length >= 1, null, { timeout: 8000 });
+  await page.locator('#studioMessages .studio-card-actions').waitFor({ timeout: 8000 });
+  const askFirst = await page.evaluate(() => ({
+    checked: window.DoNoteStudio.getCheckedSourceKeys().length,
+    pills: document.querySelectorAll('#studioMessages .studio-answer-body .studio-cite-pill').length
+  }));
+  assert.ok(askFirst.checked >= 1, 'A question with no pre-selected source must auto-recommend at least one source');
+  assert.ok(askFirst.pills >= 1, 'Ask-first answer must render inline citation pills');
+  await page.locator('#researchStudioDialog [data-close="researchStudioDialog"]').click();
+  await page.evaluate(() => document.documentElement.classList.remove('desktop-host'));
 
   // 3. MCP Evidence Read & Scope Isolation E2E
   await page.evaluate(async ({ bridgeBase, adminToken }) => {
@@ -460,7 +605,7 @@ try {
   assert.deepEqual(pageErrors, [], 'Zero uncaught page errors allowed in Research Studio');
   console.log(
     `PASS test-research-studio: 10/10 multimodal retrieval (p95=${bench.p95}ms), 3-tier citation verifier, ` +
-    `Studio Chat/Flywheel/Matrix/TensionMap/Auditor & MCP evidence scope isolation all verified`
+    `ask-first auto source recommendation, Studio Chat/Flywheel/Matrix/TensionMap/Auditor & MCP evidence scope isolation all verified`
   );
 } finally {
   await browser.close().catch(() => {});

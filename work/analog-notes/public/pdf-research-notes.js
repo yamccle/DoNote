@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖阅读会话 readingSession、记录库 records/put/validate 与 openAttachment。
- * [OUTPUT]: 提供 PDF 摘录的出处校验、保存、锚定可搜索记录追加浮层、摘录菜单、选区高亮 flashPdfRects 与详情「引用资料」。
+ * [OUTPUT]: 提供 PDF 摘录的出处校验、保存、锚定可搜索记录追加浮层、摘录菜单、选区高亮 flashPdfRects、原文句子高亮 flashPdfQuote 与清除 clearPdfEvidenceFocus、详情「引用资料」。
  * [POS]: 「阅读 → 摘录 → 记录」链的写入端。pdf-backlinks.js 读取这里写入的出处，从 PDF 一侧列出引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,11 +31,12 @@ function showDetailFromReader(id){
  showDetail(id);
 }
 
-async function openPdfEvidence(file,page,rects=[]){
+async function openPdfEvidence(file,page,rects=[],quote=''){
  if($('reader').open&&readingSession?.file.id===file.id){
   if($('detail').open)$('detail').close();
   await readingSession.showPage(page);
-  flashPdfRects(page,rects);
+  if(quote)await flashPdfQuote(page,quote);
+  else flashPdfRects(page,rects);
   return;
  }
  if($('reader').open){
@@ -45,13 +46,18 @@ async function openPdfEvidence(file,page,rects=[]){
  await openAttachment(file);
  if(readingSession?.file.id!==file.id)return;
  await readingSession.showPage(page);
- flashPdfRects(page,rects);
+ if(quote)await flashPdfQuote(page,quote);
+ else flashPdfRects(page,rects);
+}
+
+function clearPdfEvidenceFocus(){
+ $('pdfScroll')?.querySelectorAll('.pdf-note-source-focus').forEach(layer=>layer.remove());
 }
 
 function flashPdfRects(page,rects=[]){
  const box=$('pdfScroll')?.querySelector('[data-pdf-page="'+page+'"]');
  if(!box||!rects.length)return;
- box.querySelector('.pdf-note-source-focus')?.remove();
+ clearPdfEvidenceFocus();
  const layer=document.createElement('div');layer.className='pdf-note-source-focus';
  layer.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:5';
  for(const [x,y,w,h] of rects){
@@ -61,7 +67,56 @@ function flashPdfRects(page,rects=[]){
  }
  box.append(layer);
  layer.firstElementChild?.scrollIntoView({block:'center',inline:'nearest'});
- setTimeout(()=>layer.remove(),6000);
+}
+
+function pdfQuoteRects(items,width,height,quote){
+ const sig=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}­]+/gu,'');
+ const needle=sig(quote);
+ if(!needle||!Array.isArray(items)||!items.length||!width||!height)return [];
+ const ranges=[];let full='';
+ for(const item of items){
+  const s=sig(item?.str||'');
+  const start=full.length;
+  full+=s;
+  ranges.push({start,end:start+s.length,item});
+ }
+ let idx=full.indexOf(needle),len=needle.length;
+ if(idx<0&&needle.length>60){
+  len=60;idx=full.indexOf(needle.slice(0,60));
+ }
+ if(idx<0)return [];
+ const rects=[];
+ for(const r of ranges){
+  if(r.end<=idx||r.start>=idx+len)continue;
+  const t=r.item.transform;if(!t)continue;
+  const font=Math.hypot(t[2],t[3])||r.item.height||12;
+  const nx=Math.max(0,Math.min(1,t[4]/width));
+  const ny=Math.max(0,Math.min(1,(height-t[5]-font)/height));
+  const nw=Math.max(0,Math.min(1-nx,(r.item.width||font)/width));
+  const nh=Math.max(0,Math.min(1-ny,(font*1.12)/height));
+  if(nw>0&&nh>0)rects.push([nx,ny,nw,nh]);
+ }
+ return rects;
+}
+
+async function flashPdfQuote(page,quote){
+ const session=readingSession;
+ if(!session?.pdf||!quote)return;
+ let rects;
+ try{
+  const pdfPage=await session.pdf.getPage(page);
+  const viewport=pdfPage.getViewport({scale:1});
+  const content=await pdfPage.getTextContent();
+  rects=pdfQuoteRects(content?.items||[],viewport.width,viewport.height,quote);
+ }catch{return}
+ if(!rects?.length)return;
+ flashPdfRects(page,rects);
+ // mountPage 会 replaceChildren 重绘页面，抹掉刚叠上的高亮；渲染完成后再补一次，确保每次都高亮。
+ let settled=false;
+ const repaint=()=>{if(settled||readingSession!==session)return;settled=true;flashPdfRects(page,rects)};
+ const onRendered=event=>{if(event.detail?.page===page)repaint()};
+ document.addEventListener('pdf-page-rendered',onRendered);
+ setTimeout(()=>{document.removeEventListener('pdf-page-rendered',onRendered);repaint()},400);
 }
 
 async function savePdfExcerpt(session,picked){

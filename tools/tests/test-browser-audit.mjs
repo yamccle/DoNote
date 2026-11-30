@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 接收构建后的桌面端 workspace 目录路径，在真实无头 Edge 浏览器中加载 https://yams-one.example。
  * [OUTPUT]: 逐项验证严格 CSP 拦截内联脚本、真实 DOM 万级记录 <50ms 检索渲染、双会话批注乐观锁合并与 beforeunload 同步草稿快照。
- * [POS]: 面向 r145 全量审计清单（Section 8 验收标准）的端到端浏览器核验门禁。
+ * [POS]: 面向浏览器端 UI 安全与交互的全量审计门禁，与具体版本号解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict';
@@ -238,7 +238,7 @@ try {
   assert.equal(uiPolish.matchedSeed, true, 'Excerpt target popover should resolve selected issue ID');
 
   console.log(
-    `PASS test-r145-audit: CSP blocked inline/attr XSS, 2-tab concurrent annotations merged, ` +
+    `PASS test-browser-audit: CSP blocked inline/attr XSS, 2-tab concurrent annotations merged, ` +
     `sync unload draft recovered, 10k DOM search rendered in ${searchBench.elapsedMs.toFixed(2)}ms, UI polish & density verified`
   );
 } finally {
