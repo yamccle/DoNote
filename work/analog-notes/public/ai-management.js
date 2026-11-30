@@ -101,7 +101,8 @@ async function applyBridgeEvidenceTask(task,profileId){
  if(!window.DoNoteEvidence)throw new Error('证据引擎尚未就绪。');
  const r=task.record||{};
  if(task.operation==='evidence-search'){
-  const out=await window.DoNoteEvidence.searchEvidence({query:r.query,scope:r.scope||'all',limit:r.limit||8,sourceKeys:r.sourceIds?.length?r.sourceIds:null,profileId,autoIndex:true});
+  // 外部助手的全库检索只查已有索引，不在同步线程里为整个资料库现场建索引；显式指定来源时才允许建索引。
+  const out=await window.DoNoteEvidence.searchEvidence({query:r.query,scope:r.scope||'all',limit:r.limit||8,sourceKeys:r.sourceIds?.length?r.sourceIds:null,profileId,autoIndex:Array.isArray(r.sourceIds)&&r.sourceIds.length>0});
   return {evidenceResult:{...out,chunks:out.chunks.map(({id,sourceType,recordId,fileId,fileName,title,page,timecode,locLabel,quote,score})=>({id,sourceType,recordId,fileId,fileName,title,page,timecode,locLabel,quote,score}))}};
  }
  if(task.operation==='document-read'){

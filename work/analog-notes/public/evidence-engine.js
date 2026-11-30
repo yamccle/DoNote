@@ -444,9 +444,16 @@
     });
 
     const pool = [];
+    // 全库检索时限制自动建索引的数量：否则首次提问会对整个资料库逐份建索引，长时间占住同步/问答。
+    let indexBudget = keySet ? Number.POSITIVE_INFINITY : 6;
     for (const src of activeSources) {
       signal?.throwIfAborted?.();
-      const items = await extractSourceChunks(profileId, src, { autoIndex, onProgress, signal });
+      let allowIndex = autoIndex;
+      if (autoIndex && !keySet && !src.indexed) {
+        if (indexBudget > 0) indexBudget--;
+        else allowIndex = false;
+      }
+      const items = await extractSourceChunks(profileId, src, { autoIndex: allowIndex, onProgress, signal });
       pool.push(...items);
     }
 
