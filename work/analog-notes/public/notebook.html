@@ -163,6 +163,10 @@
   </section>
   <section class="bridge-card">
    <header class="bridge-card-head"><h3><span class="bridge-step">3</span>同步队列</h3><div class="bridge-card-actions"><button class="primary" type="button" id="bridgeSync">立即同步</button><button class="secondary" type="button" id="bridgeDownloadGuide">接入说明</button></div></header>
+   <div class="bridge-sync-progress" id="bridgeSyncProgress" hidden>
+    <progress id="bridgeSyncProgressBar" max="1" value="0"></progress>
+    <span id="bridgeSyncProgressText" role="status"></span>
+   </div>
    <div id="bridgeTaskList"></div>
    <div class="bridge-bottom-row">
     <details class="bridge-audit"><summary>查看近期审计日志</summary><pre id="bridgeAudit"></pre></details>

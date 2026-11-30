@@ -19,7 +19,7 @@ import {createAccountApi} from './account-v1.mjs';
 const VERSION='1.3.0',MAX_FILE=100*1024*1024,SCOPES=['records:read','records:create','records:update','records:delete','files:read','files:write','subtitles:read','subtitles:write'];
 const subtitleScopes=['subtitles:read','subtitles:write'];
 const subtitleOperations={ 'subtitle-read':'subtitles:read', 'subtitle-translate':'subtitles:write', 'subtitle-append':'subtitles:write' };
-const evidenceOperations=new Set(['evidence-search','document-read','annotations-list']);
+const evidenceOperations=new Set(['evidence-search','document-read','annotations-list','index-library']);
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
 const identifier=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(s)&&!Object.hasOwn(Object.prototype,s)&&s!=='prototype';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -103,6 +103,13 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
    const sids=rec.sourceIds===undefined?[]:rec.sourceIds;
    if(!Array.isArray(sids)||sids.length>40||sids.some(s=>!bounded(s,160,true)))throw fail('sourceIds 无效。');
    return {query:rec.query.trim(),scope:sc,limit:lim,sourceIds:sids};
+  }
+  if(input.operation==='index-library'){
+   const sc=rec.scope??'all';
+   if(!['all','pdf','ppt'].includes(sc))throw fail('索引范围无效。');
+   const lim=rec.limit===undefined?10:Number(rec.limit);
+   if(!Number.isInteger(lim)||lim<1||lim>50)throw fail('limit 需在 1 到 50 之间。');
+   return {scope:sc,limit:lim};
   }
   if(input.operation==='document-read'){
    if(!identifier(rec.recordId)||!identifier(rec.fileId))throw fail('需要有效的 recordId 与 fileId。');

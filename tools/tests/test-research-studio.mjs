@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { createBridge } from '../../work/ai-bridge/server.mjs';
+import { writeLargePdf } from './large-pdf.mjs';
 
 const workspaceDir = resolve(process.argv[2] || 'work/analog-notes/public');
 const ORIGIN = 'https://yams-one.example';
@@ -259,6 +260,24 @@ try {
     return { anyNote: res.chunks.some(c => c.sourceType === 'note'), total: res.chunks.length };
   });
   assert.equal(noteFreeEvidence.anyNote, false, 'Evidence retrieval must exclude note-type sources; only articles serve as indexed evidence');
+
+  // Seed a real, unindexed PDF so the index_library batch tool has work to do.
+  const pdfPath = join(tmpdir(), 'donote-index-target-' + Date.now() + '.pdf');
+  await writeLargePdf(pdfPath, 1, 64);
+  const pdfBytes = await readFile(pdfPath);
+  await page.evaluate(async bytes => {
+    const pid = appState.activeId;
+    const fileId = crypto.randomUUID();
+    const recId = crypto.randomUUID();
+    const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+    await put({
+      id: recId, type: 'resource', title: 'Index Target (real PDF)', author: '', reference: '', url: '', body: '',
+      date: today(), tags: [], status: '在读', pinned: false,
+      attachments: [{ id: fileId, name: 'index-target.pdf', mime: 'application/pdf', size: blob.size, addedAt: new Date().toISOString() }]
+    }, [{ key: fileKey(pid, fileId), blob }]);
+    return { recId, fileId };
+  }, Array.from(pdfBytes));
+  await rm(pdfPath, { force: true }).catch(() => {});
 
   // pdfQuoteRects maps a matched phrase back to its text items and returns normalized rects.
   const quoteRects = await page.evaluate(() => pdfQuoteRects([
@@ -565,6 +584,21 @@ try {
   assert.equal(shallowTools.includes('get_research_context'), true);
   assert.equal(shallowTools.includes('search_evidence'), false, 'Agent without files:read must NOT see search_evidence');
   assert.equal(deepTools.includes('search_evidence'), true, 'Agent with records:read + files:read must see search_evidence');
+  assert.equal(deepTools.includes('index_library'), true, 'Agent with files:read must see index_library');
+  assert.equal(shallowTools.includes('index_library'), false, 'Agent without files:read must NOT see index_library');
+
+  // index_library builds indexes in bounded batches and reports remaining work.
+  const idxQueued = await mcpCall(deepToken, 'tools/call', {
+    name: 'index_library',
+    arguments: { requestId: 'req-idx-1', limit: 5 }
+  });
+  await page.evaluate(() => syncBridge({ silent: true }));
+  const idxPolled = await mcpCall(deepToken, 'tools/call', { name: 'task_status', arguments: { id: idxQueued.result.structuredContent.id } });
+  const idxResult = idxPolled.result.structuredContent.evidenceResult;
+  assert.ok(idxResult, 'index_library must return evidenceResult');
+  assert.ok(idxResult.indexed >= 1, 'index_library must index at least the seeded unindexed PDF');
+  assert.equal(idxResult.remaining, 0, 'A single batch must leave no remaining index work for this corpus');
+  assert.equal(idxResult.total, idxResult.indexed, 'All pending documents must be counted as indexed');
 
   const blockedSearch = await mcpCall(shallowToken, 'tools/call', {
     name: 'search_evidence',
@@ -615,6 +649,12 @@ try {
   assert.match(manualSync.toast, /同步/, 'Manual sync must toast a result');
   assert.match(manualSync.status, /连接正常 ·/, 'Manual sync must leave a visible status line');
   assert.equal(manualSync.disabled, false, 'Sync button must return to enabled state');
+  const progressUi = await page.evaluate(() => ({
+    exists: !!document.getElementById('bridgeSyncProgress'),
+    hiddenAfter: document.getElementById('bridgeSyncProgress')?.hidden === true
+  }));
+  assert.equal(progressUi.exists, true, 'Sync queue must expose a progress bar');
+  assert.equal(progressUi.hiddenAfter, true, 'Progress bar must hide after sync finishes');
 
   assert.deepEqual(pageErrors, [], 'Zero uncaught page errors allowed in Research Studio');
   console.log(
