@@ -1,6 +1,6 @@
 # DoNote · 本地优先的知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r150%20(26.1150.0096)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r150)
+[![Latest Release](https://img.shields.io/badge/Release-r151%20(26.1151.0097)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r151)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-28785a?style=flat-square)](#系统架构与仓库导览)
 [![Folder Sync](https://img.shields.io/badge/Sync-Cloud%20folder-6d529e?style=flat-square)](#5-云盘文件夹多端协同)
@@ -11,7 +11,7 @@
 
 - **本地优先**。记录、原始附件和阅读进度默认保存在本机。支持离线 OCR、全文检索、本地语音识别和本地/云端加速翻译。程序安装、覆盖升级与默认卸载均完整保留用户资料与本地模型。
 - **云盘文件夹多端协同**。两台电脑选择同一个云盘同步文件夹，就能对齐资料目录。附件在打开时读取并核对 SHA-256。
-- **当前正式版**为 **[r150 · 26.1150.0096](https://github.com/yamccle/DoNote/releases/tag/r150)**（完整发布）：新增 **Markdown 附件预览**（打开即全屏、左目录 + 右正文；分栏编辑与保存、GitHub 风格排版、目录/脚注/任务列表/代码高亮/KaTeX 公式；单工具栏与背景滚动锁定）。延续 r147–r149 的研究工坊「先提问后选源」、引用直达原文并高亮、MCP `index_library` 分批索引与同步进度条。构建源码见 [r150 标签](https://github.com/yamccle/DoNote/tree/r150)。
+- **当前正式版**为 **[r151 · 26.1151.0097](https://github.com/yamccle/DoNote/releases/tag/r151)**（**增量修复版，仅发布补丁**）：研究工坊查看器支持 **PPT 幻灯片渲染、翻页与页码跳页**，笔记预览改为 Markdown 渲染；PDF/MD 全屏保留原生标题栏；修复「保存」按钮误显示、目录锚点死链与 pdf.js 偶发加载失败。上一完整版为 **[r150 · 26.1150.0096](https://github.com/yamccle/DoNote/releases/tag/r150)**：Markdown 附件预览（全屏、分栏编辑保存、代码高亮/脚注/KaTeX）。构建源码见 [r151 标签](https://github.com/yamccle/DoNote/tree/r151)。
 
 ---
 
@@ -121,13 +121,15 @@
 
 [GitHub 最新发行版](https://github.com/yamccle/DoNote/releases/latest)包含 **用户级安装向导**、**便携绿色压缩包**、**增量补丁** 与 **SHA-256 校验清单**。离线模型分卷可从[模型包发行页](https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23)单独下载。
 
+> **r151 为增量修复版**：GitHub 仅提供 `r150 → r151` 补丁与发布记录。全新安装请使用 **r150** 的安装向导或便携包（下方表格）；已安装 r150 的用户在软件内「设置 → 资料与系统 → 检查在线更新」即可升级。
+
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
+| [r150 → r151 增量包](https://github.com/yamccle/DoNote/releases/download/r151/DoNote-Update-26.1150.0096-to-r151.zip) | 本机已安装 `r150`（亦可软件内自动检查更新） | 573,823 字节 | `e08b1166d1ea3d581200144e2d7e7b9f023b8b0eba6399964d4c25deecfd8f16` |
+| [r151 发布记录](https://github.com/yamccle/DoNote/releases/download/r151/DoNote-r151-release.json) | 源码提交、依赖锁与全量门禁结果 | 1,666 字节 | `77fcd8a9a4724f1efeed5dba24601ffc9f4032593cdf3ef8d77125f5948814b0` |
 | [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r150/DoNote-Setup-x64-r150.exe) | **推荐首次安装或无损覆盖升级**（免管理员权限，自动建快捷方式与注册卸载项） | 1,071,020,482 字节 | `c6864c1ca0ad1669a0f83cc6adc9799e8e709d316a0370a3de3df162201a7064` |
 | [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r150/DoNote-Windows-x64-r150.zip) | 绿色免安装解压即用（适合 U 盘或自定义路径） | 1,070,851,978 字节 | `0db191e480ed21b4c2b126e253a8bd3165e5dd251c8a3e8ff8f15be8657f4bf9` |
-| [r149 → r150 增量包](https://github.com/yamccle/DoNote/releases/download/r150/DoNote-Update-26.1149.0095-to-r150.zip) | 本机已安装 `r149`（亦可软件内自动检查更新） | 643,398 字节 | `5d81c6e7449f2d8d9e8fe33b9fdb9b905f1ff513e1c78115846238d024acf002` |
-| [r150 发布记录](https://github.com/yamccle/DoNote/releases/download/r150/DoNote-r150-release.json) | 源码提交、依赖锁与全量门禁结果 | 1,666 字节 | `cd36891999c59cd45c19d764d3e48a8f070d71ea81f59561ed7ebfb3233544fd` |
-| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r150/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
+| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r151/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
 
 ### 双轨安装、校验提示与无损升级
 
@@ -221,7 +223,7 @@ DoNote/
 
 ### 从源码构建与发布校验
 
-重建该版本请先检出 `r150` 标签。构建环境需准备 Windows x64、PowerShell 7、.NET Framework 4.x `csc.exe`、Node.js（≥ 22）、Git、Microsoft Edge Stable 与 Playwright，并放置 [docs/releases/runtime-lock.json](docs/releases/runtime-lock.json) 锁定的 `r122` 运行依赖归档：
+重建该版本请先检出 `r151` 标签。构建环境需准备 Windows x64、PowerShell 7、.NET Framework 4.x `csc.exe`、Node.js（≥ 22）、Git、Microsoft Edge Stable 与 Playwright，并放置 [docs/releases/runtime-lock.json](docs/releases/runtime-lock.json) 锁定的 `r122` 运行依赖归档：
 
 ```powershell
 # 验证四重静态门禁（<=800行 / 跨文件词法冲突 / ESLint no-undef / TypeScript allowJs）、工作台、更新链、安装向导及翻译加速
@@ -230,10 +232,10 @@ node tools/tests/test-workspace.mjs <候选构建目录>/workspace
 pwsh -File tools/tests/test-update-chain.ps1
 pwsh -File tools/tests/test-setup-installer.ps1
 
-# 已有锁定的运行依赖和本地 r149 完整包时，可重建 r150（同步产出安装向导 .exe + 便携 .zip + 增量包 + SHA256SUMS.txt）
-pwsh -File tools/release.ps1 -Revision r150 -Version 26.1150.0096 `
+# 已有锁定的运行依赖和本地 r150 完整包时，可重建 r151（同步产出安装向导 .exe + 便携 .zip + 增量包 + SHA256SUMS.txt）
+pwsh -File tools/release.ps1 -Revision r151 -Version 26.1151.0097 `
   -RuntimeArchive .\outputs\DoNote-Windows-x64-2026-11-21-r122-交互优化.zip `
-  -PreviousReleaseZip .\outputs\r149\DoNote-Windows-x64-r149.zip `
+  -PreviousReleaseZip .\outputs\r150\DoNote-Windows-x64-r150.zip `
   -OutputDirectory .\outputs
 ```
 
