@@ -15,8 +15,8 @@ r122 完整包的版本清单为 `26.1121.0068`。其文件名和 SHA-256 位于
 ```powershell
 $outputs = '.\outputs'
 $runtime = Join-Path $outputs 'DoNote-Windows-x64-2026-11-21-r122-交互优化.zip'
-$previous = Join-Path $outputs 'r152\DoNote-Windows-x64-r152.zip'
-pwsh -File tools/release.ps1 -Revision r153 -Version 26.1153.0099 `
+$previous = Join-Path $outputs 'r153\DoNote-Windows-x64-r153.zip'
+pwsh -File tools/release.ps1 -Revision r154 -Version 26.1154.0100 `
   -RuntimeArchive $runtime -PreviousReleaseZip $previous -OutputDirectory $outputs
 ```
 
@@ -39,6 +39,7 @@ pwsh -File tools/release.ps1 -Revision r153 -Version 26.1153.0099 `
 
 | 修订 | 版本 | 标签 / 提交 | 日期 | 备注 |
 | --- | --- | --- | --- | --- |
+| r153 | 26.1153.0099 | tag `r153` → `124e263` | 2026-12-01 | **仅发布增量补丁**：修复 Markdown 预览文档自带目录锚点点击不跳转（锚点 slug 与标题对不上时按链接文字重映射；内部锚点统一显式 `scrollIntoView`，修复中文 fragment 在嵌套滚动容器中默认锚点导航失效）；`docs/HANDOFF.md` 补齐 r152 记录。基于 r152（26.1152.0098） |
 | r152 | 26.1152.0098 | tag `r152` → `5b0f5aa` | 2026-12-01 | **仅发布增量补丁**：AI 多模型选择与思考强度档位（fast/balanced/deep 三档适配 DeepSeek 换模型 / OpenAI reasoning_effort / 通义 enable_thinking）；宿主流式捕获 reasoning_content；提问窗跨服务商模型下拉 + 思考强度三段控件；回答卡/PDF 侧栏折叠渲染模型思考过程；设置中心深度思考方式与默认档位。基于 r151（26.1151.0097） |
 | r151 | 26.1151.0097 | tag `r151` → `88720ba` | 2026-12-01 | **仅发布增量补丁**：研究工坊查看器支持 PPT 幻灯片渲染、翻页与页码跳页；笔记预览改为 Markdown 渲染；查看器标签化并加宽左栏；PDF/MD 全屏保留原生标题栏；修复保存按钮误显示、目录锚点死链、pdf.js 偶发加载失败；仪表盘与左轨「近 7 天」口径统一为滚动窗口。基于 r150（26.1150.0096） |
 | r150 | 26.1150.0096 | tag `r150` → `bfaf553` | 2026-11-30 | **完整发布**：Markdown 附件预览（打开即全屏、左目录 + 右正文、分栏编辑与保存回附件、GitHub 风格排版、目录/脚注/任务列表/代码高亮/KaTeX、单工具栏与滚动锁定、宿主原生标题栏显隐）；记录详情附件区置顶；延续 r147–r149 研究工坊与 MCP `index_library`。基于 r149（26.1149.0095） |
