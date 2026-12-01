@@ -25,7 +25,18 @@ async function pdfLibrary() {
         ? URL.createObjectURL(new Blob([PDFJS_SOURCE], { type: 'text/javascript' }))
         : new URL('pdf.mjs', assets).href;
       try {
-        const library = await import(sourceUrl);
+        let library;
+        if (embedded) {
+          library = await import(sourceUrl);
+        } else {
+          // 常规 URL：模块偶发「Failed to fetch」时重试一次，避免 PDF 预览白屏。
+          try {
+            library = await import(sourceUrl);
+          } catch (firstError) {
+            await new Promise(resolve => setTimeout(resolve, 250));
+            library = await import(sourceUrl);
+          }
+        }
         library.GlobalWorkerOptions.workerSrc = embedded
           ? URL.createObjectURL(new Blob([PDFJS_WORKER_SOURCE], { type: 'text/javascript' }))
           : new URL('pdf.worker.mjs', assets).href;
