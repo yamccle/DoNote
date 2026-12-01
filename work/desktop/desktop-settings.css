@@ -637,6 +637,7 @@ button, .about-donote-head, .about-donote-body, #journalPlans > h2, .aside .box 
 .ai-hub-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .ai-hub-form-grid .field { margin: 0; }
 .ai-hub-form-grid input { width: 100%; box-sizing: border-box; }
+.ai-hub-form-grid select { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--field-border); background: var(--surface); color: var(--ink); font-size: 13px; }
 .ai-hub-editor-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ai-hub-status-msg { font-size: 12px; color: var(--text-soft); flex: 1 1 220px; }
 .ai-hub-editor-btns { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }

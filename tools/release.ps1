@@ -78,6 +78,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '真实 PDF 引用高亮与返回悬浮条回归验证失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-md-preview.mjs') (Join-Path $stage 'workspace')
     if ($LASTEXITCODE -ne 0) { throw 'Markdown 预览渲染回归验证失败。' }
+    & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-reasoning.mjs') (Join-Path $stage 'workspace')
+    if ($LASTEXITCODE -ne 0) { throw '思考强度档位与推理增量回归验证失败。' }
     & (Join-Path $desktop 'make-update-patch.ps1') -Baseline $baseline -Target $stage -Destination $patch -BaseVersion $base.version -ReleaseVersion $Version
     if ($LASTEXITCODE -ne 0) { throw '增量更新补丁构建失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-workspace.mjs') (Join-Path $stage 'workspace')

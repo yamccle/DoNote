@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取本机 DPAPI 加密的 ai-hub-settings.bin，兼容自动迁移旧版 translation-settings.bin 与 AiModelServices/*.bin。
- * [OUTPUT]: 提供统一 AI 服务商凭证库增删改查、掩码回显、实测连通性、四类场景模型路由解析及翻译设置双向同步。
+ * [OUTPUT]: 提供统一 AI 服务商凭证库增删改查、掩码回显、实测连通性、四类场景模型路由解析、思考强度档位与深度思考配置，以及翻译设置双向同步。
  * [POS]: WorkspaceWindow 统一 AI 服务商中心分部类，消除翻译与 PDF/视频问答重复填密钥的历史割裂。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,12 +32,15 @@ internal sealed class AiProviderEntry
     public string baseUrl { get; set; }
     public string apiKey { get; set; }
     public string defaultModel { get; set; }
+    public string thinkingMode { get; set; }
+    public string deepModel { get; set; }
 }
 
 internal sealed class AiScenarioBinding
 {
     public string providerId { get; set; }
     public string model { get; set; }
+    public string reasoningTier { get; set; }
 }
 
 internal sealed class AiHubSettings
@@ -56,6 +59,7 @@ internal sealed class AiHubSettings
     public AiScenarioBinding reader { get; set; }
     public AiScenarioBinding vision { get; set; }
     public AiScenarioBinding subtitle { get; set; }
+    public string defaultReasoningTier { get; set; }
 }
 
 internal sealed partial class WorkspaceWindow
@@ -117,6 +121,8 @@ internal sealed partial class WorkspaceWindow
             item.name = string.IsNullOrWhiteSpace(item.name) ? InferProviderDisplayName(item.baseUrl) : item.name.Trim();
             item.defaultModel = (item.defaultModel ?? "").Trim();
             item.apiKey = NormalizeApiKeyInput(item.apiKey);
+            item.thinkingMode = NormalizeThinkingMode(item.thinkingMode, item.baseUrl);
+            item.deepModel = (item.deepModel ?? "").Trim();
             cleaned.Add(item);
         }
         hub.providers = cleaned;
@@ -150,6 +156,11 @@ internal sealed partial class WorkspaceWindow
         hub.vision.model = (hub.vision.model ?? "").Trim();
         hub.subtitle.providerId = (hub.subtitle.providerId ?? "").Trim();
         hub.subtitle.model = (hub.subtitle.model ?? "").Trim();
+        if (hub.defaultReasoningTier != "fast" && hub.defaultReasoningTier != "balanced" && hub.defaultReasoningTier != "deep")
+            hub.defaultReasoningTier = "balanced";
+        hub.reader.reasoningTier = NormalizeReasoningTier(hub.reader.reasoningTier);
+        hub.vision.reasoningTier = NormalizeReasoningTier(hub.vision.reasoningTier);
+        hub.subtitle.reasoningTier = NormalizeReasoningTier(hub.subtitle.reasoningTier);
         return hub;
     }
 
@@ -370,6 +381,8 @@ internal sealed partial class WorkspaceWindow
                 p.name,
                 p.baseUrl,
                 p.defaultModel,
+                p.thinkingMode,
+                p.deepModel,
                 hasKey = !string.IsNullOrEmpty(p.apiKey) && p.apiKey != "local",
                 isLocal = p.apiKey == "local",
                 maskedKey = MaskSecretKey(p.apiKey)
@@ -388,6 +401,7 @@ internal sealed partial class WorkspaceWindow
             hub.translateModel,
             hub.translateConcurrency,
             hub.localModel,
+            hub.defaultReasoningTier,
             baiduId = hub.baiduId ?? "",
             baiduConfigured = ValidTranslationKey(hub.baiduSecret),
             azureRegion = hub.azureRegion ?? "",
@@ -489,6 +503,8 @@ internal sealed partial class WorkspaceWindow
                 var defaultModel = ReadObjString(payload, "defaultModel");
                 var name = ReadObjString(payload, "name");
                 var rawKey = NormalizeApiKeyInput(ReadObjString(payload, "apiKey"));
+                var thinkingMode = NormalizeThinkingMode(ReadObjString(payload, "thinkingMode"), baseUrl);
+                var deepModel = ReadObjString(payload, "deepModel").Trim();
                 var sameHost = existing != null && string.Equals(NormalizeOpenAiChatUrl(existing.baseUrl), NormalizeOpenAiChatUrl(baseUrl), StringComparison.OrdinalIgnoreCase);
                 var effectiveKey = rawKey.Length != 0 ? rawKey : (sameHost ? existing.apiKey : "");
                 Uri parsedUri;
@@ -500,6 +516,8 @@ internal sealed partial class WorkspaceWindow
                     existing.baseUrl = baseUrl;
                     existing.defaultModel = defaultModel;
                     existing.apiKey = effectiveKey;
+                    existing.thinkingMode = thinkingMode;
+                    existing.deepModel = deepModel;
                 }
                 else
                 {
@@ -510,7 +528,9 @@ internal sealed partial class WorkspaceWindow
                         name = string.IsNullOrWhiteSpace(name) ? InferProviderDisplayName(baseUrl) : name,
                         baseUrl = baseUrl,
                         defaultModel = defaultModel,
-                        apiKey = effectiveKey
+                        apiKey = effectiveKey,
+                        thinkingMode = thinkingMode,
+                        deepModel = deepModel
                     };
                     hub.providers.Add(created);
                     if (hub.providers.Count == 1 || ReadObjString(payload, "makePrimary") == "true")
@@ -599,18 +619,24 @@ internal sealed partial class WorkspaceWindow
                 hub.reader = new AiScenarioBinding
                 {
                     providerId = ReadObjString(routing, "readerProviderId"),
-                    model = ReadObjString(routing, "readerModel")
+                    model = ReadObjString(routing, "readerModel"),
+                    reasoningTier = ReadObjString(routing, "readerReasoningTier")
                 };
                 hub.vision = new AiScenarioBinding
                 {
                     providerId = ReadObjString(routing, "visionProviderId"),
-                    model = ReadObjString(routing, "visionModel")
+                    model = ReadObjString(routing, "visionModel"),
+                    reasoningTier = ReadObjString(routing, "visionReasoningTier")
                 };
                 hub.subtitle = new AiScenarioBinding
                 {
                     providerId = ReadObjString(routing, "subtitleProviderId"),
-                    model = ReadObjString(routing, "subtitleModel")
+                    model = ReadObjString(routing, "subtitleModel"),
+                    reasoningTier = ReadObjString(routing, "subtitleReasoningTier")
                 };
+                var defaultTier = ReadObjString(routing, "defaultReasoningTier");
+                if (defaultTier == "fast" || defaultTier == "balanced" || defaultTier == "deep")
+                    hub.defaultReasoningTier = defaultTier;
 
                 SaveAiHubAndSyncTranslation(hub);
                 var state = BuildClientAiHubState(hub);

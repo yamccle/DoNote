@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 PDF 阅读会话、页面文字/截图上下文、桌面 AI 模型凭证桥及内置 Marked + KaTeX。
- * [OUTPUT]: 提供 getAiModelConfig、openAiModelSettings、renderAiAnswerRich 与 installReaderAi。
+ * [OUTPUT]: 提供 getAiModelConfig、openAiModelSettings、renderAiAnswerRich、installReaderAi 与带思考档位/reasoning_content 解析的 requestAiChatStream。
  * [POS]: PDF 右侧栏「AI 问答」模块，支持工程精读快捷提问、流式回答、LaTeX 公式排版、页码芯片回跳与沉淀笔记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -161,14 +161,22 @@ function appendAiPageCitations(container,pages,session){
  }
 }
 
-async function readAiCompletionText(response,onDelta){
+function extractReasoningPiece(parsed){
+ const holder=parsed?.choices?.[0]?.delta??parsed?.choices?.[0]?.message;
+ if(!holder)return '';
+ return holder.reasoning_content??holder.reasoning??'';
+}
+
+async function readAiCompletionText(response,onDelta,onReasoning){
  const type=response.headers.get('content-type')||'';
  if(!type.includes('text/event-stream')||!response.body){
   const payload=await response.json();
+  const reasoning=extractReasoningPiece(payload);
+  if(reasoning)onReasoning?.(reasoning);
   return payload.choices?.[0]?.message?.content||'';
  }
  const reader=response.body.getReader(),decoder=new TextDecoder();
- let buffer='',full='';
+ let buffer='',full='',reasoning='';
  for(;;){
   const {done,value}=await reader.read();
   if(done)break;
@@ -183,6 +191,8 @@ async function readAiCompletionText(response,onDelta){
    try{
     const parsed=JSON.parse(data);
     const piece=parsed.choices?.[0]?.delta?.content??parsed.choices?.[0]?.message?.content??'';
+    const rpiece=extractReasoningPiece(parsed);
+    if(rpiece){reasoning+=rpiece;onReasoning?.(reasoning);}
     if(piece){full+=piece;onDelta?.(full);}
    }catch{}
   }
@@ -190,7 +200,14 @@ async function readAiCompletionText(response,onDelta){
  return full;
 }
 
-async function requestAiChatStream({config,scene='reader',profileId='',messages,signal,onDelta}){
+function applyLocalReasoning(config,tier,body){
+ const mode=config?.thinkingMode||'none';
+ if(mode==='model'&&tier==='deep'&&config.deepModel)body.model=config.deepModel;
+ if(mode==='effort'){if(tier==='deep')body.reasoning_effort='high';else if(tier==='balanced')body.reasoning_effort='medium';}
+ else if(mode==='think'&&tier==='deep')body.enable_thinking=true;
+}
+
+async function requestAiChatStream({config,scene='reader',profileId='',messages,signal,onDelta,onReasoning,modelId='',providerId='',tier=''}){
  if(aiModelHost&&config?.hostProxy){
   const id=crypto.randomUUID();
   return new Promise((resolve,reject)=>{
@@ -211,6 +228,7 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
     if(settled)return;
     if(data.type==='donote-ai-chat-delta'){
      if(typeof data.content==='string'&&data.content)onDelta?.(data.content);
+     if(typeof data.reasoning==='string'&&data.reasoning)onReasoning?.(data.reasoning);
      return;
     }
     settled=true;cleanup();
@@ -221,19 +239,22 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
      reject(err);
      return;
     }
+    if(typeof data.reasoning==='string'&&data.reasoning)onReasoning?.(data.reasoning);
     resolve(String(data.content||''));
    });
    try{
-    aiModelHost.postMessage({type:'donote-ai-chat',action:'start',id,scene,profileId:profileId||'',messages});
+    aiModelHost.postMessage({type:'donote-ai-chat',action:'start',id,scene,profileId:profileId||'',messages,modelId,providerId,tier});
    }catch(err){
     settled=true;cleanup();reject(err);
    }
   });
  }
+ const body={model:config.model,stream:true,messages};
+ if(tier)applyLocalReasoning(config,tier,body);
  const response=await fetch(aiEndpoint(config.base),{
   method:'POST',
   headers:{'Content-Type':'application/json',...(config.key?{Authorization:'Bearer '+config.key}:{})},
-  body:JSON.stringify({model:config.model,stream:true,messages}),
+  body:JSON.stringify(body),
   signal
  });
  if(!response.ok){
@@ -241,7 +262,7 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
   err.status=response.status;
   throw err;
  }
- return readAiCompletionText(response,onDelta);
+ return readAiCompletionText(response,onDelta,onReasoning);
 }
 
 function installReaderAi(session){
@@ -353,13 +374,20 @@ function installReaderAi(session){
   }
   syncEmpty();
  }
- function appendExchange({page,question,answer,pages}){
+ function appendExchange({page,question,answer,pages,reasoning}){
   const wrap=document.createElement('div');wrap.className='ai-exchange';wrap.__ai={page,question,answer};
   const user=document.createElement('div');user.className='ai-bubble ai-bubble-user';
   const badge=document.createElement('span');badge.className='ai-user-page';badge.textContent='P.'+page;
   const quote=document.createElement('p');quote.className='ai-quote';quote.textContent=question;
   user.append(badge,quote);
   const assistant=document.createElement('div');assistant.className='ai-bubble ai-bubble-assistant';
+  if(reasoning){
+   const fold=document.createElement('details');fold.className='ai-reasoning-fold';
+   const sum=document.createElement('summary');sum.textContent='模型思考过程';
+   const rb=document.createElement('div');rb.className='ai-reasoning-body';rb.textContent=reasoning;
+   fold.append(sum,rb);
+   assistant.append(fold);
+  }
   const body=document.createElement('div');body.className='ai-answer-body rich-content';
   renderAiAnswerRich(body,answer,pages,session);
   const actions=document.createElement('div');actions.className='ai-actions';
@@ -433,12 +461,14 @@ function installReaderAi(session){
    $('readerAiMessages').append(pendingWrap);syncEmpty();pendingWrap.scrollIntoView({block:'nearest'});
    const liveBody=pendingWrap.querySelector('.ai-answer-body');
    let paintTimer=0;
+   let reasoning='';
    const answer=await requestAiChatStream({
     config,
     scene:targetScene,
     profileId:session.profileId,
     messages:request.messages,
     signal:controller.signal,
+    onReasoning:partial=>{reasoning=partial;},
     onDelta:partial=>{
      if(paintTimer||readingSession!==session)return;
      paintTimer=setTimeout(()=>{paintTimer=0;if(readingSession===session)renderAiAnswerRich(liveBody,partial,pages,session)},90);
@@ -449,7 +479,7 @@ function installReaderAi(session){
    pendingWrap.remove();pendingWrap=null;
    session.aiHistory.push({role:'user',content:'第 '+pageNumber+' 页：'+question},{role:'assistant',content:answer});
    if(readingSession!==session)return;
-   appendExchange({page:pageNumber,question,answer,pages});
+   appendExchange({page:pageNumber,question,answer,pages,reasoning});
    questionBox.value='';fitQuestion();
    $('readerAiStatus').textContent='已完成 · 请结合原文与实证数据核对结论';
   }catch(e){

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 #aiProviderHubDialog 控件、设置中心大模型场景胶囊与 WebView2 宿主 donote-ai-hub 消息。
- * [OUTPUT]: 暴露 window.desktopAiHub，专管生成式大模型（LLM / VLM）凭证增删测速与「PDF 问答 / 视频视觉 / 字幕精译」场景模型分配。
+ * [OUTPUT]: 暴露 window.desktopAiHub，专管生成式大模型（LLM / VLM）凭证增删测速、思考强度档位与「PDF 问答 / 视频视觉 / 字幕精译」场景模型分配。
  * [POS]: 桌面端 AI 大模型服务商中心控制器，与「翻译服务设置」（百度/微软专用翻译 API 等）正交解耦并支持按需提供复用密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,12 +10,12 @@
   const dialog = document.getElementById('aiProviderHubDialog');
   if (host && dialog) {
     const PRESETS = {
-      deepseek: { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', needKey: true },
-      qwen: { name: '通义千问 · 百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', needKey: true },
-      siliconflow: { name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', needKey: true },
-      openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needKey: true },
-      kimi: { name: '月之暗面 Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', needKey: true },
-      ollama: { name: '本机 Ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', needKey: false }
+      deepseek: { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', needKey: true, thinking: 'model', deepModel: 'deepseek-reasoner' },
+      qwen: { name: '通义千问 · 百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', needKey: true, thinking: 'think', deepModel: '' },
+      siliconflow: { name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', needKey: true, thinking: 'model', deepModel: 'deepseek-ai/DeepSeek-R1' },
+      openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', needKey: true, thinking: 'effort', deepModel: '' },
+      kimi: { name: '月之暗面 Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k', needKey: true, thinking: 'model', deepModel: '' },
+      ollama: { name: '本机 Ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:4b', needKey: false, thinking: 'none', deepModel: '' }
     };
 
     const pending = new Map();
@@ -97,6 +97,10 @@
       el('aiHubProvName').value = prov?.name || preset?.name || '';
       el('aiHubProvUrl').value = prov?.baseUrl || preset?.baseUrl || '';
       el('aiHubProvModel').value = prov?.defaultModel || preset?.model || '';
+      const thinking = prov?.thinkingMode || preset?.thinking || 'none';
+      el('aiHubProvThinking').value = thinking;
+      el('aiHubProvDeepModel').value = prov?.deepModel || preset?.deepModel || '';
+      el('aiHubProvDeepField').style.display = thinking === 'model' ? '' : 'none';
       el('aiHubProvKey').value = '';
       if (prov?.hasKey) {
         el('aiHubProvKeyLabel').textContent = `API Key（✓ 已保存 ${prov.maskedKey}，留空保留）`;
@@ -213,6 +217,7 @@
       if (!s) return;
       renderProviderList();
       populateProviderSelect(el('aiHubPrimaryProvider'), s.providers?.length ? '' : '暂未添加服务商', s.primaryProviderId || '');
+      el('aiHubDefaultTier').value = s.defaultReasoningTier || 'balanced';
       const primaryObj = (s.providers || []).find(p => p.id === s.primaryProviderId);
       const followPrimary = primaryObj ? `跟随首选（${primaryObj.name} · ${primaryObj.defaultModel}）` : '跟随首选服务商';
 
@@ -256,6 +261,8 @@
         name: el('aiHubProvName').value.trim(),
         baseUrl: el('aiHubProvUrl').value.trim(),
         defaultModel: el('aiHubProvModel').value.trim(),
+        thinkingMode: el('aiHubProvThinking').value,
+        deepModel: el('aiHubProvDeepModel').value.trim(),
         apiKey: el('aiHubProvKey').value.trim()
       };
     }
@@ -294,7 +301,8 @@
           visionProviderId: el('aiHubVisionProvider').value,
           visionModel: el('aiHubVisionModel').value.trim(),
           subtitleProviderId: el('aiHubSubtitleProvider').value,
-          subtitleModel: el('aiHubSubtitleModel').value.trim()
+          subtitleModel: el('aiHubSubtitleModel').value.trim(),
+          defaultReasoningTier: el('aiHubDefaultTier').value
         };
         const res = await hubRequest({ action: 'save-routing', routing });
         if (res?.state) applyHubState(res.state, true);
@@ -347,6 +355,9 @@
       };
     });
     el('aiHubShowAddBtn').onclick = () => openProviderEditor(null, null);
+    el('aiHubProvThinking').onchange = () => {
+      el('aiHubProvDeepField').style.display = el('aiHubProvThinking').value === 'model' ? '' : 'none';
+    };
     el('aiHubProvCancelBtn').onclick = () => { el('aiHubProvKey').value = ''; el('aiHubProviderEditor').hidden = true; };
 
     el('aiHubProvTestBtn').onclick = async () => {

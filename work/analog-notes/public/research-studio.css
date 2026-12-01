@@ -755,6 +755,19 @@
   color: var(--text-soft);
 }
 .studio-proc-line { margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+.studio-reasoning-body {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow: auto;
+}
 
 .studio-followups { display: flex; flex-wrap: wrap; gap: 6px; }
 .studio-followup-chip {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、renderAiAnswerRich、askPdfExcerptTarget、records、put、marked/safeRichHtml 与 showDetail。
- * [OUTPUT]: 挂载 window.renderStudioAnswerCard，渲染 LobeHub 式三分区回答卡（TokenTag 头栏、点击直达原文预览的行内 [E#] 溯源胶囊正文、折叠证据链/推理过程、FollowUp 追问及反哺笔记飞轮动作）。
+ * [OUTPUT]: 挂载 window.renderStudioAnswerCard，渲染 LobeHub 式三分区回答卡（TokenTag 头栏、点击直达原文预览的行内 [E#] 溯源胶囊正文、折叠证据链/推理过程与折叠模型思考过程、FollowUp 追问及反哺笔记飞轮动作）。
  * [POS]: 课题研究工坊中栏回答卡片渲染与引文胶囊装饰组件，与 research-studio.js 作用域与会话控制器按单一职责解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -71,6 +71,7 @@
     question,
     images = [],
     rawAnswer,
+    reasoning,
     evidenceList,
     retrievalMeta,
     modelName,
@@ -157,6 +158,18 @@
       body.textContent = mainText;
     }
     decorateInlineCitations(body, evidenceList, verifyMap, dialog);
+
+    let thinkFold = null;
+    if (reasoning) {
+      thinkFold = document.createElement('details');
+      thinkFold.className = 'studio-fold studio-reasoning-fold';
+      const thinkSum = document.createElement('summary');
+      thinkSum.textContent = '模型思考过程';
+      const thinkBody = document.createElement('div');
+      thinkBody.className = 'studio-reasoning-body';
+      thinkBody.textContent = reasoning;
+      thinkFold.append(thinkSum, thinkBody);
+    }
 
     const evFold = document.createElement('details');
     evFold.className = 'studio-fold';
@@ -277,7 +290,7 @@
       }, 'primary')
     );
 
-    card.append(head, body, evFold, procFold, followRow, actions);
+    card.append(head, body, ...(thinkFold ? [thinkFold] : []), evFold, procFold, followRow, actions);
     wrap.append(qRow, card);
     const msgHost = dialog.querySelector('#studioMessages');
     msgHost.append(wrap);

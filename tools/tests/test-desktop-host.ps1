@@ -34,6 +34,7 @@ try {
         "$desktop\AiCredentials.cs",
         "$desktop\AiModelServices.cs",
         "$desktop\AiChatProxy.cs",
+        "$desktop\AiReasoning.cs",
         "$desktop\AiCredentialStore.cs",
         "$desktop\WindowChrome.cs",
         "$desktop\WebPageWindow.cs",

@@ -144,22 +144,13 @@
     document.body.append(dialog);
     window.DoNoteStudioComposer?.installLayoutAndSplitters(dialog);
     imageCtrl = window.DoNoteStudioComposer?.createImageController(dialog, () => syncModelBadge());
+    window.DoNoteStudioComposer?.installModelSelector(dialog, () => syncModelBadge());
     bindDialogEvents();
     toolsPaneHook?.(dialog.querySelector('#studioToolsPane'));
     return dialog;
   }
 
-  function syncModelBadge() {
-    if (!dialog) return;
-    const scene = activeScene();
-    const label = dialog.querySelector('#studioModelLabel');
-    const btn = dialog.querySelector('#studioModelBtn');
-    const raw = typeof aiSettingsLabel === 'function' ? aiSettingsLabel(scene) : '配置问答模型';
-    const hasImgs = scene === 'vision';
-    const text = hasImgs && raw !== '配置问答模型' ? `视觉 · ${raw}` : raw;
-    if (label) label.textContent = text;
-    btn?.classList.toggle('is-ready', raw !== '配置问答模型');
-  }
+  const syncModelBadge = () => window.DoNoteStudioComposer?.syncModelBadge?.(dialog, activeScene);
 
   function syncBackToReaderButton() {
     if (!dialog) return;
@@ -516,12 +507,18 @@
       const liveBody = pendingEl.querySelector('.studio-answer-body');
 
       let paintTimer = 0;
+      let reasoning = '';
+      const selection = window.DoNoteStudioComposer?.getModelSelection?.() || null;
       const rawAnswer = await requestAiChatStream({
         config,
         scene: targetScene,
         profileId,
         messages,
         signal,
+        modelId: selection?.modelId || '',
+        providerId: selection?.providerId || '',
+        tier: selection?.tier || '',
+        onReasoning: partial => { reasoning = partial; },
         onDelta: partial => {
           if (paintTimer) return;
           paintTimer = setTimeout(() => {
@@ -544,6 +541,7 @@
         question,
         images: consumedImages,
         rawAnswer,
+        reasoning,
         evidenceList: activeChunks,
         retrievalMeta: retrieval,
         modelName: config.model,

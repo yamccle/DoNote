@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收 #researchStudioDialog 节点、剪贴板/拖拽/文件选择图片事件与 localStorage 布局偏好。
- * [OUTPUT]: 挂载 window.DoNoteStudioComposer 与 window.DoNoteStudioLayout，提供全屏切换、双侧拖拽分栏、窄窗 48px 工具栏折叠抽屉、多图粘贴/拖拽/点选上传与高清预览灯箱。
+ * [OUTPUT]: 挂载 window.DoNoteStudioComposer 与 window.DoNoteStudioLayout，提供全屏切换、双侧拖拽分栏、窄窗 48px 工具栏折叠抽屉、多图粘贴/拖拽/点选上传、跨服务商模型选择与思考强度档位、高清预览灯箱。
  * [POS]: 课题研究工坊布局分栏与多模态图片输入控制器，与主会话编排按单一职责解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,9 @@
   const MAX_IMAGES = 8;
   const MAX_EDGE = 1680;
   let lightboxDialog = null;
+  const TIER_ORDER = ['fast', 'balanced', 'deep'];
+  const TIER_LABELS = { fast: '极速', balanced: '均衡', deep: '深度' };
+  let modelSelection = { providerId: '', modelId: '', tier: 'balanced', touched: false };
 
   function readLayoutPref() {
     try {
@@ -372,6 +375,133 @@
     };
   }
 
+  function collectModelOptions() {
+    const state = window.desktopAiHub?.getState?.();
+    const providers = state?.providers || [];
+    const list = [];
+    for (const p of providers) {
+      if (p.defaultModel) list.push({ providerId: p.id, modelId: p.defaultModel, label: `${p.name} · ${p.defaultModel}`, thinkingMode: p.thinkingMode || 'none' });
+      if (p.thinkingMode === 'model' && p.deepModel && p.deepModel !== p.defaultModel)
+        list.push({ providerId: p.id, modelId: p.deepModel, label: `${p.name} · ${p.deepModel}（深思考）`, thinkingMode: p.thinkingMode || 'none' });
+    }
+    return list;
+  }
+
+  function resolveSceneModel(state, scene) {
+    const providers = state?.providers || [];
+    const binding = scene === 'vision'
+      ? ((state.vision?.providerId || state.vision?.model) ? state.vision : state.reader)
+      : state.reader;
+    const providerId = binding?.providerId || state.primaryProviderId || providers[0]?.id || '';
+    const prov = providers.find(p => p.id === providerId);
+    const modelId = binding?.model || prov?.defaultModel || '';
+    return { providerId, modelId };
+  }
+
+  function installModelSelector(dialog, onChange) {
+    const left = dialog.querySelector('.studio-composer-left');
+    if (!left || !window.desktopAiHub || left.dataset.modelSelectorInstalled) return;
+    const state = window.desktopAiHub.getState();
+    if (!state?.providers?.length) {
+      window.desktopAiHub.ready?.().then(() => installModelSelector(dialog, onChange)).catch(() => {});
+      return;
+    }
+    left.dataset.modelSelectorInstalled = '1';
+
+    const options = collectModelOptions();
+    if (!options.length) return;
+
+    const select = document.createElement('select');
+    select.id = 'studioModelSelect';
+    select.className = 'studio-model-select';
+    select.setAttribute('aria-label', '选择问答模型');
+    options.forEach((o, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = o.label;
+      select.append(opt);
+    });
+
+    const tierGroup = document.createElement('div');
+    tierGroup.className = 'studio-tier-group';
+    tierGroup.setAttribute('role', 'group');
+    tierGroup.setAttribute('aria-label', '思考强度');
+
+    const syncTierButtons = () => {
+      const o = options[Number(select.value || 0)];
+      const mode = o?.thinkingMode || 'none';
+      for (const btn of tierGroup.querySelectorAll('button')) {
+        const disabled = btn.dataset.tier === 'deep' && mode === 'none';
+        btn.disabled = disabled;
+        btn.title = disabled ? '当前模型不支持深度思考' : `思考强度：${TIER_LABELS[btn.dataset.tier]}`;
+      }
+    };
+    const setTier = tier => {
+      modelSelection.tier = tier;
+      tierGroup.querySelectorAll('button').forEach(b => b.classList.toggle('is-on', b.dataset.tier === tier));
+      onChange?.();
+    };
+
+    const defaultScene = resolveSceneModel(state, 'reader');
+    let defaultIdx = options.findIndex(o => o.providerId === defaultScene.providerId && o.modelId === defaultScene.modelId);
+    if (defaultIdx < 0) defaultIdx = options.findIndex(o => o.providerId === defaultScene.providerId);
+    if (defaultIdx < 0) defaultIdx = 0;
+    select.value = String(defaultIdx);
+    const defaultTier = state.reader?.reasoningTier || state.defaultReasoningTier || 'balanced';
+    modelSelection.providerId = defaultScene.providerId;
+    modelSelection.modelId = defaultScene.modelId;
+    modelSelection.tier = defaultTier;
+
+    for (const t of TIER_ORDER) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.tier = t;
+      b.textContent = TIER_LABELS[t];
+      b.classList.toggle('is-on', t === defaultTier);
+      b.onclick = () => {
+        if (b.disabled) return;
+        const o = options[Number(select.value || 0)];
+        modelSelection.touched = true;
+        modelSelection.providerId = o?.providerId || '';
+        modelSelection.modelId = o?.modelId || '';
+        setTier(t);
+      };
+      tierGroup.append(b);
+    }
+
+    select.addEventListener('change', () => {
+      const o = options[Number(select.value)];
+      modelSelection.touched = true;
+      modelSelection.providerId = o?.providerId || '';
+      modelSelection.modelId = o?.modelId || '';
+      syncTierButtons();
+      onChange?.();
+    });
+
+    left.prepend(select, tierGroup);
+    syncTierButtons();
+  }
+
+  function getModelSelection() {
+    if (!modelSelection.touched) return null;
+    return { providerId: modelSelection.providerId, modelId: modelSelection.modelId, tier: modelSelection.tier || 'balanced' };
+  }
+
+  function syncModelBadge(dialog, getScene) {
+    if (!dialog) return;
+    const scene = typeof getScene === 'function' ? getScene() : 'reader';
+    const label = dialog.querySelector('#studioModelLabel');
+    const btn = dialog.querySelector('#studioModelBtn');
+    const sel = getModelSelection();
+    const tierTag = { fast: '极速', balanced: '均衡', deep: '深度' }[sel?.tier];
+    const raw = sel?.modelId
+      ? (tierTag ? `${sel.modelId} · ${tierTag}` : sel.modelId)
+      : (typeof aiSettingsLabel === 'function' ? aiSettingsLabel(scene) : '配置问答模型');
+    const text = scene === 'vision' && raw !== '配置问答模型' ? `视觉 · ${raw}` : raw;
+    if (label) label.textContent = text;
+    btn?.classList.toggle('is-ready', raw !== '配置问答模型');
+  }
+
   function installCompanionEntries(openStudio) {
     const topActions = document.querySelector('.topbar .top-actions');
     if (topActions && !$('topOpenStudioBtn')) {
@@ -425,6 +555,9 @@
   window.DoNoteStudioComposer = {
     installLayoutAndSplitters,
     createImageController,
+    installModelSelector,
+    getModelSelection,
+    syncModelBadge,
     openImageLightbox,
     installCompanionEntries
   };

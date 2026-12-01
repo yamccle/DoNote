@@ -92,6 +92,34 @@
 .studio-add-img-btn { min-height: 30px; padding: 4px 10px; font-size: 12px; flex: none; }
 .studio-status { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-send-btns { display: inline-flex; gap: 6px; flex: none; }
+.studio-model-select {
+  max-width: 220px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  flex: none;
+}
+.studio-tier-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  flex: none;
+}
+.studio-tier-group button {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.studio-tier-group button.is-on { background: var(--accent); color: #fff; }
+.studio-tier-group button:disabled { opacity: 0.45; cursor: not-allowed; }
 .studio-suggest-popup {
   position: absolute;
   bottom: calc(100% - 6px);
