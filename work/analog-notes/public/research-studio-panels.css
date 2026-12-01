@@ -352,6 +352,37 @@
 .studio-viewer-pane { min-height: 0; }
 .studio-viewer-pane[hidden] { display: none !important; }
 .studio-viewer-md .md-preview-layout { padding: 12px 14px 32px; gap: 18px; max-width: none; }
+.studio-insp-ppt { display: flex; flex-direction: column; min-height: 0; }
+.studio-insp-ppt .studio-insp-subbar { padding: 8px 10px; }
+.studio-ppt-page-input {
+  box-sizing: border-box;
+  width: 64px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: center;
+}
+.studio-ppt-sheet {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  display: grid;
+  place-items: start center;
+  background: var(--paper);
+}
+.studio-ppt-sheet img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: var(--shadow-xs, none);
+}
 
 /* ── 全屏阅读器返回工坊联动浮条 + 图片灯箱 ── */
 .studio-reader-bridge {

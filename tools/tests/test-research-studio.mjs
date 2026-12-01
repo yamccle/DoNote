@@ -367,6 +367,30 @@ try {
   await page.waitForFunction(() => !document.getElementById('studioGrid').classList.contains('viewer-open'));
   assert.equal(await page.evaluate(() => document.getElementById('studioSourcesListWrap').hidden), false, 'Closing the viewer must restore the source list');
 
+  // PPT viewer: renders slides with prev/next + a page-number jump (mock engine, 30 slides).
+  await page.evaluate(() => {
+    window.presentationEngine = async () => ({
+      parse: async () => ({ slides: Array.from({ length: 30 }, (_, n) => ({ n })), width: 960, height: 540, dispose() {} }),
+      renderSlideToSvg: (parsed, slide) => `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><rect width="960" height="540" fill="#fff"/><text x="40" y="70" font-size="30">第 ${slide.n + 1} 页</text></svg>`
+    });
+  });
+  const pptSeed = await page.evaluate(async () => {
+    const pid = appState.activeId;
+    const pptId = crypto.randomUUID();
+    const recId = crypto.randomUUID();
+    const blob = new Blob(['fake-pptx'], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+    await put({ id: recId, type: 'resource', title: '课程讲义 PPT', body: '', date: today(), tags: [], status: '在读', pinned: false, attachments: [{ id: pptId, name: 'lecture.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', size: blob.size, addedAt: new Date().toISOString() }] }, [{ key: fileKey(pid, pptId), blob }]);
+    return { recId, pptId };
+  });
+  await page.evaluate(s => window.DoNoteStudioInspector.openInViewer({ sourceType: 'ppt', recordId: s.recId, fileId: s.pptId, title: '课程讲义 PPT', page: 1 }), pptSeed);
+  await page.waitForFunction(() => !!document.querySelector('#studioInspectorBody .studio-ppt-sheet img'));
+  assert.equal(await page.evaluate(() => document.querySelector('.studio-ppt-page-input').value), '1', 'PPT viewer must start at page 1');
+  await page.locator('.studio-ppt-page-input').fill('25');
+  await page.locator('.studio-ppt-page-input').blur();
+  await page.waitForFunction(() => document.querySelector('.studio-ppt-page-input')?.value === '25');
+  assert.equal(await page.evaluate(() => document.querySelector('.studio-ppt-page-input').value), '25', 'PPT page input must jump to page 25');
+  await page.locator('#studioInspectorBack').click();
+
   const desktopChrome = await page.evaluate(() => ({
     api: typeof window.DoNoteDesktopChrome?.setSection,
     titleDisplay: getComputedStyle(document.querySelector('#researchStudioDialog .studio-head')).display,

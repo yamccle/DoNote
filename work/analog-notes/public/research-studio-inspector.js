@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、window.DoNoteStudio、records、readBlob、pdfLibrary、localPdfTask 与 readingSession。
- * [OUTPUT]: 挂载 window.DoNoteStudioInspector，提供工坊内可加宽的标签式原文查看器（PDF 页 / 视频时间轴 / 渲染后的 Markdown 笔记），以及全屏阅读器与研究工坊的双向无缝往返桥（含一键截屏送回提问）。
+ * [OUTPUT]: 挂载 window.DoNoteStudioInspector，提供工坊内可加宽的标签式原文查看器（PDF 页 / 视频时间轴 / PPT 幻灯片翻页 / 渲染后的 Markdown 笔记），以及全屏阅读器与研究工坊的双向无缝往返桥（含一键截屏送回提问）。
  * [POS]: 打通「研究工坊 ↔ PDF/视频/网页阅读器」一体化的同屏对照与双向跳转枢纽，消除模块割裂感。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@
 (() => {
   let activeObjectUrl = null;
   let activePdfTask = null;
+  let activePptResource = null;
   let returnBridgeState = null;
   let bridgeBarEl = null;
   let viewerTabs = [];
@@ -24,6 +25,11 @@
     if (activePdfTask) {
       try { activePdfTask.destroy?.(); } catch {}
       activePdfTask = null;
+    }
+    if (activePptResource) {
+      for (const url of activePptResource.blobUrls) URL.revokeObjectURL(url);
+      try { activePptResource.parsed?.dispose?.(); } catch {}
+      activePptResource = null;
     }
   }
 
@@ -308,6 +314,89 @@
     pane.append(passage);
   }
 
+  async function renderPptPane(pane, note, file, item) {
+    const profileId = appState?.activeId;
+    pane.classList.add('studio-insp-ppt');
+    const toolbar = document.createElement('div');
+    toolbar.className = 'studio-insp-subbar';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'secondary';
+    prevBtn.textContent = '‹ 上一页';
+    const pageInput = document.createElement('input');
+    pageInput.type = 'number';
+    pageInput.min = '1';
+    pageInput.value = '1';
+    pageInput.className = 'studio-ppt-page-input';
+    pageInput.setAttribute('aria-label', '跳转到页码');
+    const pageInfo = document.createElement('span');
+    pageInfo.className = 'studio-insp-page';
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'secondary';
+    nextBtn.textContent = '下一页 ›';
+    toolbar.append(prevBtn, pageInput, pageInfo, nextBtn);
+    const sheet = document.createElement('div');
+    sheet.className = 'studio-ppt-sheet';
+    pane.append(toolbar, sheet);
+
+    let parsed = null;
+    let revision = 0;
+    const mediaCache = new Map();
+    const blobUrls = new Set();
+    activePptResource = { parsed, blobUrls };
+
+    try {
+      const engine = await presentationEngine();
+      const blob = await readBlob(file.id, profileId);
+      parsed = await engine.parse(blob);
+      if (!parsed?.slides?.length) throw new Error('文件中没有可预览的幻灯片。');
+      activePptResource.parsed = parsed;
+      const total = parsed.slides.length;
+      pageInput.max = String(total);
+      pageInfo.textContent = '/ ' + total + ' 页';
+
+      const renderSlide = async index => {
+        const version = ++revision;
+        sheet.setAttribute('aria-busy', 'true');
+        try {
+          const rawSvg = await embedPresentationMediaCached(
+            engine.renderSlideToSvg(parsed, parsed.slides[index], { textMode: 'svg' }),
+            mediaCache
+          );
+          const svg = ensureSvgDimensions(rawSvg, parsed.width, parsed.height);
+          const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+          blobUrls.add(url);
+          const image = new Image();
+          image.alt = file.name + ' · 第 ' + (index + 1) + ' 页';
+          image.src = url;
+          await image.decode();
+          if (revision !== version) { URL.revokeObjectURL(url); return; }
+          sheet.replaceChildren(image);
+          pageInput.value = String(index + 1);
+          prevBtn.disabled = index === 0;
+          nextBtn.disabled = index === total - 1;
+        } catch {
+          if (revision === version) sheet.replaceChildren();
+        } finally {
+          if (revision === version) sheet.removeAttribute('aria-busy');
+        }
+      };
+
+      const go = index => void renderSlide(Math.max(0, Math.min(total - 1, index)));
+      prevBtn.onclick = () => go(Number(pageInput.value) - 2);
+      nextBtn.onclick = () => go(Number(pageInput.value));
+      pageInput.onchange = () => go((Math.round(Number(pageInput.value)) || 1) - 1);
+      pageInput.onkeydown = event => {
+        if (event.key === 'Enter') { event.preventDefault(); pageInput.blur(); }
+      };
+
+      await renderSlide(Math.max(0, Math.min(total - 1, (item.page || 1) - 1)));
+    } catch (error) {
+      sheet.textContent = '无法预览此演示文稿：' + error.message;
+    }
+  }
+
   async function renderViewerPane(pane, item) {
     pane.className = 'studio-viewer-pane';
     pane.replaceChildren();
@@ -319,10 +408,12 @@
     const file = item.fileId ? (note.attachments || []).find(f => f.id === item.fileId) : null;
     const isPdf = (item.sourceType === 'pdf' || item.originMedia === 'pdf') && file;
     const isVideo = item.sourceType === 'video' && file;
+    const isPpt = !!file && typeof fileIsPresentation === 'function' && fileIsPresentation(file);
     const isNote = item.sourceType === 'note' || (!file && !note.webArticle && note.type !== 'resource');
 
     if (isPdf) await renderPdfInspector(pane, note, file, item);
     else if (isVideo) await renderVideoInspector(pane, note, file, item);
+    else if (isPpt) await renderPptPane(pane, note, file, item);
     else if (isNote) renderNotePane(pane, note);
     else renderPassagePane(pane, note, item);
   }
