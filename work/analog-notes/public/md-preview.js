@@ -101,7 +101,9 @@
       let fragment = '';
       try { fragment = decodeURIComponent(raw); } catch { fragment = raw; }
       if (!fragment || root.querySelector('#' + CSS.escape(fragment))) continue;
-      const targetId = byNormalized.get(normalizeSlug(fragment));
+      let targetId = byNormalized.get(normalizeSlug(fragment));
+      // 锚点 slug 与标题文本对不上（如英文 slug 指向中文标题）时，改用链接文字匹配标题。
+      if (!targetId) targetId = byNormalized.get(normalizeSlug(anchor.textContent));
       if (targetId) anchor.setAttribute('href', '#' + targetId);
     }
     for (const anchor of root.querySelectorAll('a[href]')) {
@@ -199,11 +201,16 @@
         });
       } catch {}
     }
-    container.querySelectorAll('[data-md-toc]').forEach(link => {
-      link.addEventListener('click', event => {
+    container.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', event => {
+        const raw = anchor.getAttribute('href').slice(1);
+        let fragment = '';
+        try { fragment = decodeURIComponent(raw); } catch { fragment = raw; }
+        if (!fragment) return;
+        const target = container.querySelector('#' + CSS.escape(fragment));
+        if (!target) return;
         event.preventDefault();
-        const target = container.querySelector('#' + CSS.escape(link.dataset.mdToc));
-        target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        target.scrollIntoView({ block: 'start', behavior: 'smooth' });
       });
     });
     return article;

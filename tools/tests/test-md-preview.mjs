@@ -151,10 +151,11 @@ try {
   assert.notEqual(await page.evaluate(() => document.body.style.overflow), 'hidden', 'Closing must unlock body scroll');
   assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Closing must clear the fullscreen class');
 
-  // A document with its own "目录" heading must not render a second auto TOC.
+  // A document with its own "目录" heading must not render a second auto TOC, and its anchors must jump.
   const tocSeed = await page.evaluate(async () => {
     const pid = appState.activeId; const fileId = crypto.randomUUID(); const recId = crypto.randomUUID();
-    const md = '# 自建目录\n\n## 目录\n\n1. 第一节\n\n## 第一节\n\n正文\n\n## 第二节\n\n正文\n\n## 第三节\n\n正文\n';
+    const pad = '正文。'.repeat(150);
+    const md = '# 自建目录\n\n## 目录\n\n- [第一节](#first-section)\n- [第二节](#second-section)\n- [第三节](#third-section)\n\n## 第一节\n\n' + pad + '\n\n## 第二节\n\n' + pad + '\n\n## 第三节\n\n' + pad + '\n';
     const blob = new Blob([md], { type: 'text/markdown' });
     await put({ id: recId, type: 'paper', title: '自建目录', body: '', bodyHtml: '<p>x</p>', date: today(), tags: [], status: statusOptions.paper[0], pinned: false, attachments: [{ id: fileId, name: 'toc.md', mime: 'text/markdown', size: blob.size, addedAt: new Date().toISOString() }] }, [{ key: fileKey(pid, fileId), blob }]);
     return { recId };
@@ -164,10 +165,16 @@ try {
   await page.locator('.md-preview-body .md-body').waitFor();
   const ownToc = await page.evaluate(() => ({
     autoToc: !!document.querySelector('.md-preview-body .md-toc'),
-    ownHeading: [...document.querySelectorAll('.md-preview-body .md-body h2')].some(h => h.textContent === '目录')
+    ownHeading: [...document.querySelectorAll('.md-preview-body .md-body h2')].some(h => h.textContent === '目录'),
+    anchors: [...document.querySelectorAll('.md-preview-body .md-body a[href^="#"]')].map(a => a.getAttribute('href'))
   }));
   assert.equal(ownToc.autoToc, false, 'Doc with its own 目录 heading must not render an auto TOC');
   assert.equal(ownToc.ownHeading, true, 'The authored 目录 heading must remain in the body');
+  assert.deepEqual(ownToc.anchors, ['#第一节', '#第二节', '#第三节'], 'Own-TOC anchors must remap to heading ids');
+  await page.locator('.md-preview-body .md-body a[href^="#"]').first().click();
+  await page.waitForTimeout(600);
+  const jumped = await page.evaluate(() => document.querySelector('.md-preview-body')?.scrollTop || 0);
+  assert.ok(jumped > 0, `Own-TOC anchor click must scroll the body (got ${jumped})`);
   await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
 
   assert.deepEqual(errors, [], 'Zero page errors allowed');
