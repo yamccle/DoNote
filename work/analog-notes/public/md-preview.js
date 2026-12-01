@@ -74,6 +74,10 @@
     return slug;
   }
 
+  function normalizeSlug(text) {
+    return String(text || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  }
+
   function stripFrontMatter(source) {
     const match = String(source || '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
     if (!match) return { body: String(source || ''), meta: [] };
@@ -88,6 +92,17 @@
       const id = slugify(heading.textContent, used);
       heading.id = id;
       headings.push({ level: Number(heading.tagName.slice(1)), text: heading.textContent, id });
+    }
+    // 修正文档自带目录里来自其他生成器的锚点：按标题文本归一化匹配到本页标题。
+    const byNormalized = new Map();
+    for (const heading of headings) byNormalized.set(normalizeSlug(heading.text), heading.id);
+    for (const anchor of root.querySelectorAll('a[href^="#"]')) {
+      const raw = anchor.getAttribute('href').slice(1);
+      let fragment = '';
+      try { fragment = decodeURIComponent(raw); } catch { fragment = raw; }
+      if (!fragment || root.querySelector('#' + CSS.escape(fragment))) continue;
+      const targetId = byNormalized.get(normalizeSlug(fragment));
+      if (targetId) anchor.setAttribute('href', '#' + targetId);
     }
     for (const anchor of root.querySelectorAll('a[href]')) {
       try {
@@ -206,12 +221,6 @@
     return button;
   }
 
-  function setNativeFullscreen(on) {
-    const web = window.chrome?.webview;
-    if (!web) return;
-    try { web.postMessage(on ? 'chrome-fullscreen:on' : 'chrome-fullscreen:off'); } catch {}
-  }
-
   let scrollLocked = null;
   function lockBodyScroll(on) {
     if (on) {
@@ -304,7 +313,6 @@
     if (!reader.open) reader.showModal();
     reader.classList.add('md-preview-full', 'md-preview-mode');
     lockBodyScroll(true);
-    setNativeFullscreen(true);
     fullButton.textContent = '还原';
     fullButton.setAttribute('aria-pressed', 'true');
 
@@ -366,7 +374,6 @@
       const on = reader.classList.toggle('md-preview-full');
       fullButton.textContent = on ? '还原' : '全屏';
       fullButton.setAttribute('aria-pressed', String(on));
-      setNativeFullscreen(on);
     };
     downloadButton.onclick = () => { const dl = document.getElementById('readerDownload'); if (dl) dl.click(); };
     closeButton.onclick = () => reader.close();
@@ -414,7 +421,6 @@
       clearTimeout(liveTimer);
       reader.classList.remove('md-preview-full', 'md-preview-mode');
       lockBodyScroll(false);
-      setNativeFullscreen(false);
       reader.removeEventListener('click', guardClick, true);
       reader.removeEventListener('cancel', guardCancel);
       reader.removeEventListener('close', cleanup);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、window.DoNoteStudio、records、readBlob、pdfLibrary、localPdfTask 与 readingSession。
- * [OUTPUT]: 挂载 window.DoNoteStudioInspector，提供工坊内左栏同屏原文/视频时间轴对照检视器，以及全屏阅读器与研究工坊的双向无缝往返桥（含一键截屏送回提问）。
+ * [OUTPUT]: 挂载 window.DoNoteStudioInspector，提供工坊内可加宽的标签式原文查看器（PDF 页 / 视频时间轴 / 渲染后的 Markdown 笔记），以及全屏阅读器与研究工坊的双向无缝往返桥（含一键截屏送回提问）。
  * [POS]: 打通「研究工坊 ↔ PDF/视频/网页阅读器」一体化的同屏对照与双向跳转枢纽，消除模块割裂感。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,9 +9,10 @@
 (() => {
   let activeObjectUrl = null;
   let activePdfTask = null;
-  let activeInspectorItem = null;
   let returnBridgeState = null;
   let bridgeBarEl = null;
+  let viewerTabs = [];
+  let activeViewerKey = null;
 
   function cleanupInspectorMedia() {
     const host = document.getElementById('studioInspectorBody');
@@ -26,11 +27,14 @@
     }
   }
 
-  function closeInStudioInspector() {
+  function closeViewer() {
     cleanupInspectorMedia();
-    activeInspectorItem = null;
+    activeViewerKey = null;
     const dialog = document.getElementById('researchStudioDialog');
     if (!dialog) return;
+    const grid = dialog.querySelector('#studioGrid');
+    grid?.classList.remove('viewer-open');
+    window.DoNoteStudioLayout?.relayout?.();
     const listWrap = dialog.querySelector('#studioSourcesListWrap');
     const inspWrap = dialog.querySelector('#studioSourceInspector');
     if (inspWrap) inspWrap.hidden = true;
@@ -215,7 +219,115 @@
     }
   }
 
-  async function inspectInStudio(item) {
+  const viewerKeyOf = item => `${item.recordId || ''}|${item.fileId || 'note'}`;
+
+  function activeViewerItem() {
+    const tab = viewerTabs.find(t => t.key === activeViewerKey);
+    return tab ? tab.item : null;
+  }
+
+  function syncViewerTabs() {
+    const dialog = document.getElementById('researchStudioDialog');
+    if (!dialog) return;
+    const tabHost = dialog.querySelector('#studioViewerTabs');
+    const bodyEl = dialog.querySelector('#studioInspectorBody');
+    if (!tabHost || !bodyEl) return;
+    tabHost.replaceChildren();
+    for (const tab of viewerTabs) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'studio-viewer-tab';
+      button.dataset.viewerKey = tab.key;
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(tab.key === activeViewerKey));
+      const label = document.createElement('span');
+      label.className = 'studio-viewer-tab-label';
+      label.textContent = tab.title;
+      label.title = tab.title;
+      const close = document.createElement('span');
+      close.className = 'studio-viewer-tab-close';
+      close.textContent = '×';
+      close.setAttribute('aria-label', '关闭 ' + tab.title);
+      close.onclick = event => { event.stopPropagation(); closeViewerTab(tab.key); };
+      button.append(label, close);
+      button.onclick = () => activateViewerTab(tab.key);
+      tabHost.append(button);
+    }
+    for (const tab of viewerTabs) tab.pane.hidden = tab.key !== activeViewerKey;
+  }
+
+  function activateViewerTab(key) {
+    if (activeViewerKey === key) return;
+    cleanupInspectorMedia();
+    activeViewerKey = key;
+    syncViewerTabs();
+  }
+
+  function closeViewerTab(key) {
+    const index = viewerTabs.findIndex(t => t.key === key);
+    if (index < 0) return;
+    const removed = viewerTabs.splice(index, 1)[0];
+    removed.pane.remove();
+    if (activeViewerKey === key) {
+      const next = viewerTabs[index] || viewerTabs[index - 1];
+      if (next) { activeViewerKey = next.key; }
+      else { closeViewer(); return; }
+    }
+    syncViewerTabs();
+  }
+
+  function renderNotePane(pane, note) {
+    pane.classList.add('studio-viewer-md');
+    const source = note.body || '';
+    if (source && typeof window.DoNoteMdPreview?.mount === 'function') {
+      window.DoNoteMdPreview.mount(pane, source, { toc: false });
+      return;
+    }
+    const p = document.createElement('p');
+    p.className = 'studio-muted-note';
+    p.textContent = source ? '无法渲染此笔记。' : '这条笔记没有正文。';
+    pane.append(p);
+  }
+
+  function renderPassagePane(pane, note, item) {
+    const passage = document.createElement('div');
+    passage.className = 'studio-insp-passage';
+    if (item.quote) {
+      const hl = document.createElement('blockquote');
+      hl.className = 'studio-insp-quote';
+      hl.textContent = item.quote;
+      passage.append(hl);
+    }
+    const fullText = note.body || note.webArticle?.searchText || item.text || '';
+    if (fullText) {
+      const p = document.createElement('div');
+      p.className = 'studio-insp-note-body';
+      p.textContent = fullText.slice(0, 6000);
+      passage.append(p);
+    }
+    pane.append(passage);
+  }
+
+  async function renderViewerPane(pane, item) {
+    pane.className = 'studio-viewer-pane';
+    pane.replaceChildren();
+    const note = records.find(r => r.id === item.recordId);
+    if (!note) {
+      pane.innerHTML = '<p class="studio-muted-note">原记录已被移动或删除。</p>';
+      return;
+    }
+    const file = item.fileId ? (note.attachments || []).find(f => f.id === item.fileId) : null;
+    const isPdf = (item.sourceType === 'pdf' || item.originMedia === 'pdf') && file;
+    const isVideo = item.sourceType === 'video' && file;
+    const isNote = item.sourceType === 'note' || (!file && !note.webArticle && note.type !== 'resource');
+
+    if (isPdf) await renderPdfInspector(pane, note, file, item);
+    else if (isVideo) await renderVideoInspector(pane, note, file, item);
+    else if (isNote) renderNotePane(pane, note);
+    else renderPassagePane(pane, note, item);
+  }
+
+  async function openInViewer(item) {
     if (!item) return;
     const dialog = document.getElementById('researchStudioDialog');
     if (!dialog || !dialog.open) {
@@ -227,54 +339,33 @@
       grid.classList.remove('hide-left');
       dialog.querySelector('#studioToggleLeft')?.setAttribute('aria-pressed', 'true');
     }
-    cleanupInspectorMedia();
-    activeInspectorItem = item;
-
     const listWrap = dialog.querySelector('#studioSourcesListWrap');
     const inspWrap = dialog.querySelector('#studioSourceInspector');
-    const titleEl = dialog.querySelector('#studioInspectorTitle');
     const bodyEl = dialog.querySelector('#studioInspectorBody');
     const popBtn = dialog.querySelector('#studioInspectorPopout');
     if (!inspWrap || !bodyEl) return;
 
+    cleanupInspectorMedia();
+    const key = viewerKeyOf(item);
+    let tab = viewerTabs.find(t => t.key === key);
+    if (!tab) {
+      tab = { key, item, pane: document.createElement('div'), title: item.title || '资料' };
+      tab.pane.className = 'studio-viewer-pane';
+      bodyEl.append(tab.pane);
+      viewerTabs.push(tab);
+    }
+    tab.item = item;
+    tab.title = item.title || tab.title;
+
     listWrap.hidden = true;
     inspWrap.hidden = false;
-    titleEl.textContent = `${item.title || '原文对照'}${item.locLabel ? ' · ' + item.locLabel : ''}`;
-    titleEl.title = titleEl.textContent;
-    popBtn.onclick = () => void jumpToFullOrigin(item);
-    bodyEl.replaceChildren();
+    grid.classList.add('viewer-open');
+    window.DoNoteStudioLayout?.relayout?.();
+    activeViewerKey = key;
+    popBtn.onclick = () => void jumpToFullOrigin(activeViewerItem() || item);
 
-    const note = records.find(r => r.id === item.recordId);
-    if (!note) {
-      bodyEl.innerHTML = '<p class="studio-muted-note">原记录已被移动或删除。</p>';
-      return;
-    }
-    const file = item.fileId ? (note.attachments || []).find(f => f.id === item.fileId) : null;
-    const isPdf = (item.sourceType === 'pdf' || item.originMedia === 'pdf') && file;
-    const isVideo = item.sourceType === 'video' && file;
-
-    if (isPdf) {
-      await renderPdfInspector(bodyEl, note, file, item);
-    } else if (isVideo) {
-      await renderVideoInspector(bodyEl, note, file, item);
-    } else {
-      const passage = document.createElement('div');
-      passage.className = 'studio-insp-passage';
-      if (item.quote) {
-        const hl = document.createElement('blockquote');
-        hl.className = 'studio-insp-quote';
-        hl.textContent = item.quote;
-        passage.append(hl);
-      }
-      const fullText = note.body || note.webArticle?.searchText || item.text || '';
-      if (fullText) {
-        const p = document.createElement('div');
-        p.className = 'studio-insp-note-body';
-        p.textContent = fullText.slice(0, 6000);
-        passage.append(p);
-      }
-      bodyEl.append(passage);
-    }
+    await renderViewerPane(tab.pane, item);
+    syncViewerTabs();
   }
 
   function ensureReturnBridgeBar() {
@@ -402,7 +493,7 @@
       void jumpToFullOrigin(item);
       return;
     }
-    void inspectInStudio(item);
+    void openInViewer(item);
   }
 
   document.addEventListener('keydown', event => {
@@ -417,8 +508,8 @@
 
   window.DoNoteStudioInspector = {
     inspectCitation,
-    inspectInStudio,
-    closeInStudioInspector,
+    openInViewer,
+    closeViewer,
     jumpToFullOrigin,
     resumeStudioFromReader,
     captureActiveReaderToStudio,

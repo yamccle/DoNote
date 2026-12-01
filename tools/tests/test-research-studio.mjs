@@ -208,6 +208,13 @@ try {
       date: today(), status: '待排查', tags: ['SAR ADC'], pinned: false, attachments: []
     });
 
+    const mdNoteId = crypto.randomUUID();
+    await put({
+      id: mdNoteId, type: 'paper', title: 'EMIR 学习笔记',
+      body: '# EMIR 学习笔记\n\n## 目录\n\n- [一句话定位](#1-一句话定位)\n\n## 1. 一句话定位\n\n**电迁移**与**电压降**是金属互连的两类可靠性签核指标。\n',
+      date: today(), status: '在读', tags: ['EMIR'], pinned: false, attachments: []
+    });
+
     // Configure local mock LLM in frontend reader-ai store
     aiCredentials.set(pid, { base: llmBase, model: 'mock-research-pro', key: 'test-key' });
 
@@ -240,7 +247,7 @@ try {
     const hallucinatedCheck = window.DoNoteEvidence.verifyCitation('cryogenic superconducting Josephson junction at 4 Kelvin', sampleEv);
 
     return {
-      pid, pdfRecId, pdfFileId, vidRecId, issueRecId,
+      pid, pdfRecId, pdfFileId, vidRecId, issueRecId, mdNoteId,
       hitsOk, totalQueries: queries.length, p95,
       exactStatus: exactCheck.status,
       approxStatus: approxCheck.status,
@@ -330,6 +337,36 @@ try {
   assert.match(digestState.digest, /已选 2 份资料/, 'Empty state must summarize the selected sources');
   assert.equal(digestState.starters, 4, 'Empty state must render four source-aware starter questions');
   assert.ok(digestState.facts >= 2, 'Source cards must show page/index/annotation facts');
+
+  // Viewer: a note "预览" opens a widened tabbed viewer and renders Markdown (not raw source).
+  await page.evaluate(mdNoteId => {
+    const key = 'note:' + mdNoteId;
+    const row = document.querySelector(`#studioSourceList input[data-source-key="${key}"]`)?.closest('.studio-source-item');
+    row?.querySelector('.studio-source-peek')?.click();
+  }, bench.mdNoteId);
+  await page.waitForFunction(() => document.getElementById('studioGrid')?.classList.contains('viewer-open'));
+  const viewerNote = await page.evaluate(() => {
+    const pane = document.querySelector('#studioInspectorBody .studio-viewer-pane:not([hidden])');
+    return {
+      viewerOpen: document.getElementById('studioGrid').classList.contains('viewer-open'),
+      tabs: document.querySelectorAll('#studioViewerTabs .studio-viewer-tab').length,
+      leftW: Math.round(document.getElementById('studioSourcesPane').getBoundingClientRect().width),
+      h1: pane?.querySelector('.md-body h1')?.textContent || '',
+      h2count: pane?.querySelectorAll('.md-body h2').length || 0,
+      hasRawMarkdown: pane ? /##\s/.test(pane.textContent) : true
+    };
+  });
+  assert.equal(viewerNote.viewerOpen, true, 'Opening a preview must mark the grid as viewer-open');
+  assert.equal(viewerNote.tabs, 1, 'Opening a preview must create one viewer tab');
+  assert.equal(viewerNote.h1, 'EMIR 学习笔记', 'Note body must render as a Markdown heading');
+  assert.ok(viewerNote.h2count >= 2, 'Note body must render its sections');
+  assert.ok(viewerNote.leftW >= 300, `Viewer must widen the left pane (got ${viewerNote.leftW}px)`);
+  assert.equal(viewerNote.hasRawMarkdown, false, 'Note preview must not show raw Markdown source');
+
+  await page.locator('#studioInspectorBack').click();
+  await page.waitForFunction(() => !document.getElementById('studioGrid').classList.contains('viewer-open'));
+  assert.equal(await page.evaluate(() => document.getElementById('studioSourcesListWrap').hidden), false, 'Closing the viewer must restore the source list');
+
   const desktopChrome = await page.evaluate(() => ({
     api: typeof window.DoNoteDesktopChrome?.setSection,
     titleDisplay: getComputedStyle(document.querySelector('#researchStudioDialog .studio-head')).display,

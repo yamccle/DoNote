@@ -80,10 +80,10 @@
             <div class="studio-source-list" id="studioSourceList" role="group" aria-label="勾选参与推理的资料"></div>
           </div>
           <div class="studio-source-inspector" id="studioSourceInspector" hidden>
-            <div class="studio-pane-bar studio-insp-bar">
-              <button type="button" class="link-button" id="studioInspectorBack">← 资料列表</button>
-              <strong class="studio-insp-title" id="studioInspectorTitle">原文对照</strong>
-              <button type="button" class="link-button" id="studioInspectorPopout" title="在全屏阅读器中打开并保留一键返回工坊浮条">沉浸打开 ↗</button>
+            <div class="studio-pane-bar studio-viewer-bar">
+              <button type="button" class="link-button" id="studioInspectorBack" title="返回资料列表">← 资料</button>
+              <div class="studio-viewer-tabs" id="studioViewerTabs" role="tablist" aria-label="已打开的原文查看"></div>
+              <button type="button" class="link-button" id="studioInspectorPopout" title="在当前查看器打开的文档的全屏阅读器中打开">沉浸打开 ↗</button>
             </div>
             <div class="studio-insp-body" id="studioInspectorBody"></div>
           </div>
@@ -663,7 +663,7 @@
       toggleRight.setAttribute('aria-pressed', String(!hide));
     };
     dialog.querySelector('#studioBackToReaderBtn').onclick = () => dialog.close();
-    dialog.querySelector('#studioInspectorBack').onclick = () => window.DoNoteStudioInspector?.closeInStudioInspector();
+    dialog.querySelector('#studioInspectorBack').onclick = () => window.DoNoteStudioInspector?.closeViewer();
     dialog.querySelector('#studioModelBtn').onclick = () => openAiModelSettings(activeScene());
     window.addEventListener('donote-ai-hub-change', syncModelBadge);
 

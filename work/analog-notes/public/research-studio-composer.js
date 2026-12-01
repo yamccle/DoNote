@@ -72,8 +72,14 @@
         fsBtn.textContent = pref.fullscreen ? '窗口化' : '全屏';
         fsBtn.setAttribute('aria-pressed', String(pref.fullscreen));
       }
-      const leftLimit = isCompact() ? (grid.clientWidth < 900 ? 240 : 280) : 640;
-      grid.style.setProperty('--studio-left-w', `${Math.min(pref.leftW, leftLimit)}px`);
+      let leftW;
+      if (grid.classList.contains('viewer-open')) {
+        leftW = Math.min(640, Math.max(300, Math.round(grid.clientWidth * 0.42)));
+      } else {
+        const leftLimit = isCompact() ? (grid.clientWidth < 900 ? 240 : 280) : 640;
+        leftW = Math.min(pref.leftW, leftLimit);
+      }
+      grid.style.setProperty('--studio-left-w', `${leftW}px`);
       grid.style.setProperty('--studio-right-w', `${pref.rightW}px`);
     };
 
@@ -104,7 +110,7 @@
       grid.dataset.studioResponsiveBound = '1';
       new ResizeObserver(applyResponsive).observe(grid);
     }
-    window.DoNoteStudioLayout = { isCompact, openTools, closeTools, toggleTools, sync: applyResponsive };
+    window.DoNoteStudioLayout = { isCompact, openTools, closeTools, toggleTools, sync: applyResponsive, relayout: applyVars };
 
     if (fsBtn) {
       fsBtn.onclick = () => {

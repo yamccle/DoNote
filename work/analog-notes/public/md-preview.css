@@ -26,6 +26,7 @@
 .md-preview-meta { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; }
 .md-preview-actions { display: flex; gap: 8px; flex: none; }
 .md-preview-actions button { min-height: 28px; padding: 3px 12px; font-size: 12px; }
+.md-preview-actions button[hidden] { display: none !important; }
 #reader.md-preview-full {
   inset: 0;
   width: 100vw;
