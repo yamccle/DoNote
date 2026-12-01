@@ -153,8 +153,9 @@ export async function verifyRefinementsAndSyncProR140(page) {
     const totalIssues = activeRecords.filter(r => r.type === 'issue').length;
     const unresolvedIssues = activeRecords.filter(r => r.type === 'issue' && r.status !== '已解决').length;
     const totalResources = activeRecords.filter(r => r.type === 'resource' || r.type === 'paper').length;
-    const sevenDaysAgo = today(new Date(Date.now() - 6 * 86400000));
-    const recent7Resources = activeRecords.filter(r => (r.type === 'resource' || r.type === 'paper') && ((r.createdAt || r.attachments?.[0]?.addedAt || r.date || '').slice(0, 10) >= sevenDaysAgo)).length;
+    // 与 categories.js 的滚动 7 天口径一致：按时间戳比较，避免跨零点/时区边界误判。
+    const cutoff7d = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recent7Resources = activeRecords.filter(r => (r.type === 'resource' || r.type === 'paper') && Date.parse(r.createdAt || r.attachments?.[0]?.addedAt || (r.date + 'T00:00:00')) >= cutoff7d).length;
     const runningPlans = activeRecords.filter(r => r.type === 'plan' && r.status === '进行中').length;
 
     const railPlanBadge = Number(document.querySelector('#workspaceRail button[data-rail-view="plan"]')?.dataset.railBadge || 0);
