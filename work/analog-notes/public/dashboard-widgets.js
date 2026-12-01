@@ -129,8 +129,12 @@ function renderDashboardWidgets(){
  const activeRecords=records.filter(r=>!r.flashcardKind);
  for(const {date} of activeRecords)counts.set(date,(counts.get(date)||0)+1);
  const addedDay=record=>(record.createdAt||record.attachments?.[0]?.addedAt||record.date||'').slice(0,10);
- const sevenDaysAgo=today(new Date(now.getFullYear(),now.getMonth(),now.getDate()-6));
- const recent7Records=activeRecords.filter(record=>addedDay(record)>=sevenDaysAgo&&addedDay(record)<=day);
+ // 与左轨 categories.js 的滚动 7 天窗口保持一致，避免跨零点/时区时两处计数不同。
+ const cutoff7d=Date.now()-7*24*60*60*1000;
+ const recent7Records=activeRecords.filter(record=>{
+  const added=Date.parse(record.createdAt||record.attachments?.[0]?.addedAt||(record.date+'T00:00:00'));
+  return Number.isFinite(added)&&added>=cutoff7d&&added<=Date.now();
+ });
  const currentWeek=getWeekKey(day),thisWeek=activeRecords.filter(record=>addedDay(record)<=day&&getWeekKey(addedDay(record))===currentWeek);
  const plans=activeRecords.filter(record=>record.type==='plan'&&validPlanDates(record.planStart,record.planEnd))
   .sort((a,b)=>a.planEnd.localeCompare(b.planEnd)||a.planStart.localeCompare(b.planStart));
