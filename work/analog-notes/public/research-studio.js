@@ -144,7 +144,7 @@
     document.body.append(dialog);
     window.DoNoteStudioComposer?.installLayoutAndSplitters(dialog);
     imageCtrl = window.DoNoteStudioComposer?.createImageController(dialog, () => syncModelBadge());
-    window.DoNoteStudioComposer?.installModelSelector(dialog, () => syncModelBadge());
+    window.DoNoteStudioComposer?.installModelSelector(dialog, () => syncModelBadge(), activeScene);
     bindDialogEvents();
     toolsPaneHook?.(dialog.querySelector('#studioToolsPane'));
     return dialog;
@@ -184,7 +184,7 @@
     const summary = dialog.querySelector('#studioBudgetSummary');
     if (summary) {
       summary.textContent = count > 0
-        ? `已锁定 ${count} 份本机来源 · 提问时自动检索 Top-10 段落（点击 [E#] 左栏同屏对照）`
+        ? `已锁定 ${count} 份本机来源 · 提问时自动检索 Top-10 段落（点击 [E#] 高亮原文 · Shift+点击同屏对照）`
         : '尚未选择来源 · 直接提问会自动推荐相关资料，也可在左侧勾选';
     }
     window.DoNoteStudioDigest?.render({
@@ -221,7 +221,7 @@
       syncBudgetSummary();
       return;
     }
-    const TYPE_LABELS = { pdf: 'PDF', video: '视频', ppt: 'PPT', web: '网页', note: '笔记' };
+    const TYPE_LABELS = { pdf: 'PDF', video: '视频', ppt: 'PPT', web: '网页', note: '参考笔记' };
     for (const src of list) {
       const metaLine = [src.folderPath, src.statusLabel].filter(Boolean).join(' · ');
       const row = document.createElement('div');
@@ -448,20 +448,22 @@
         activeChunks = retrieval.chunks.filter(c => !excludedChunkIds.has(c.id));
         statusEl.textContent = `已根据问题推荐 ${recommended.length} 份相关来源，可在左栏调整。`;
       }
-      if (!activeChunks.length && !attachedImages.length) {
+      const refNotes = window.DoNoteEvidence.collectReferenceNotes?.([...checkedKeys], profileId) || [];
+      if (!activeChunks.length && !attachedImages.length && !refNotes.length) {
         statusEl.textContent = '在已勾选资料中未检索到可用文本（若为纯扫描 PDF，请先框选识字或直接截图提问）。';
         return;
       }
 
+      const selection = window.DoNoteStudioComposer?.getModelSelection?.(targetScene) || null;
+      const effectiveModel = selection?.modelId || config.model;
       const researchCtx = window.DoNoteEvidence.formatContextSystemPrompt(profileId);
-      const evidenceBlock = activeChunks
-        .map((c, i) => `[E${i + 1}] 来源：《${c.title}》（${c.locLabel}）\n${c.text}`)
-        .join('\n\n');
-      const estTokens = window.DoNoteEvidence.estimateTokens(evidenceBlock + question + researchCtx) + attachedImages.length * 280;
+      const evidenceBlock = activeChunks.map((c, i) => `[E${i + 1}] 来源：《${c.title}》（${c.locLabel}）\n${c.text}`).join('\n\n');
+      const refNotesBlock = window.DoNoteStudioDigest?.formatReferenceNotes?.(refNotes) || '';
+      const estTokens = window.DoNoteEvidence.estimateTokens(evidenceBlock + refNotesBlock + question + researchCtx) + attachedImages.length * 280;
       window.DoNoteEvidence.recordAudit({
         profileId,
         workflow: attachedImages.length ? `studio-vision-${attachedImages.length}img` : 'studio-chat',
-        model: config.model,
+        model: effectiveModel,
         sourceCount: retrieval.sourceCount,
         chunkCount: activeChunks.length,
         estimatedTokens: estTokens
@@ -475,6 +477,7 @@
 
       const textSections = [];
       if (evidenceBlock) textSections.push(`【已检索本机证据】\n${evidenceBlock}`);
+      if (refNotesBlock) textSections.push(refNotesBlock);
       if (attachedImages.length) {
         textSections.push(`【用户附带图片】共 ${attachedImages.length} 张：${attachedImages.map((im, i) => `[图${i + 1}] ${im.name}`).join('、')}`);
       }
@@ -508,7 +511,6 @@
 
       let paintTimer = 0;
       let reasoning = '';
-      const selection = window.DoNoteStudioComposer?.getModelSelection?.() || null;
       const rawAnswer = await requestAiChatStream({
         config,
         scene: targetScene,
@@ -535,7 +537,11 @@
       pendingEl.remove();
       pendingEl = null;
       const consumedImages = imageCtrl ? imageCtrl.consumeImages() : attachedImages;
-      chatHistory.push({ role: 'user', content: question }, { role: 'assistant', content: rawAnswer });
+      const historyUserText = consumedImages.length
+        ? `${question}\n[本轮附带 ${consumedImages.length} 张图：${consumedImages.map(i => i.name).join('、')}]`
+        : question;
+      chatHistory.push({ role: 'user', content: historyUserText }, { role: 'assistant', content: rawAnswer });
+      window.DoNoteStudioDigest?.saveSession?.(profileId, { chatHistory, checkedKeys });
       window.renderStudioAnswerCard({
         dialog,
         question,
@@ -544,7 +550,7 @@
         reasoning,
         evidenceList: activeChunks,
         retrievalMeta: retrieval,
-        modelName: config.model,
+        modelName: effectiveModel,
         onFollowUp: fq => {
           dialog.querySelector('#studioPromptInput').value = fq;
           void askStudioQuestion(fq);
@@ -556,7 +562,7 @@
         }
       });
       dialog.querySelector('#studioPromptInput').value = '';
-      statusEl.textContent = '已完成实证回答 · 点击 [E#] 在左栏同屏核对原文/视频（Shift+点击在阅读器沉浸打开）';
+      statusEl.textContent = '已完成实证回答 · 点击 [E#] 定位并高亮原文（Shift+点击在左栏同屏对照）';
       await renderSourceList();
     } catch (err) {
       pendingEl?.remove();
@@ -568,24 +574,7 @@
     }
   }
 
-  function renderAuditDrawer() {
-    const listEl = dialog.querySelector('#studioAuditList');
-    const logs = window.DoNoteEvidence.getAuditLogs(appState?.activeId);
-    listEl.replaceChildren();
-    if (!logs.length) {
-      const p = document.createElement('p');
-      p.className = 'studio-muted-note';
-      p.textContent = '暂无外部模型请求记录。';
-      listEl.append(p);
-      return;
-    }
-    for (const item of logs.slice(0, 30)) {
-      const row = document.createElement('div');
-      row.className = 'studio-audit-row';
-      row.textContent = `${new Date(item.at).toLocaleString('zh-CN')} · [${item.workflow}] · 模型 ${item.model} · 涉及 ${item.sourceCount} 份资料 / ${item.chunkCount} 段切片 · 约 ${item.estimatedTokens} tokens`;
-      listEl.append(row);
-    }
-  }
+  const renderAuditDrawer = () => window.DoNoteStudioDigest?.renderAuditDrawer?.(dialog);
 
   function bindSuggestPopup(textarea, popup) {
     textarea.addEventListener('input', () => {
@@ -705,15 +694,18 @@
     const previewBox = dialog.querySelector('#studioChunkPreview');
     dialog.querySelector('#studioToggleChunkPreview').onclick = async () => {
       previewBox.hidden = !previewBox.hidden;
-      if (!previewBox.hidden && !lastPreviewChunks.length && checkedKeys.size > 0) {
+      if (!previewBox.hidden && !lastPreviewChunks.length) {
         const q = dialog.querySelector('#studioPromptInput').value.trim();
-        const res = await window.DoNoteEvidence.searchEvidence({ query: q, sourceKeys: [...checkedKeys], limit: 8 });
+        const res = await window.DoNoteEvidence.searchEvidence({
+          query: q, sourceKeys: checkedKeys.size ? [...checkedKeys] : null, limit: 8, autoIndex: false
+        });
         lastPreviewChunks = res.chunks;
         renderChunkPreviewPanel(lastPreviewChunks);
       }
     };
     dialog.querySelector('#studioClearChat').onclick = () => {
       chatHistory = [];
+      window.DoNoteStudioDigest?.clearSession?.(appState?.activeId);
       const host = dialog.querySelector('#studioMessages');
       for (const el of [...host.querySelectorAll('.studio-exchange')]) el.remove();
       dialog.querySelector('#studioChatEmpty').hidden = false;
@@ -745,6 +737,14 @@
     ensureDialog();
     syncModelBadge();
     syncBackToReaderButton();
+    if (chatHistory.length === 0 && !preselectKeys) {
+      const saved = window.DoNoteStudioDigest?.loadSession?.(appState?.activeId);
+      if (saved?.chatHistory?.length) {
+        chatHistory = saved.chatHistory;
+        for (const k of saved.checkedKeys || []) checkedKeys.add(k);
+        window.DoNoteStudioDigest.renderRestoredHistory(dialog, chatHistory);
+      }
+    }
     await refreshSources({ preselectKeys, addKeys });
     if (!dialog.open) dialog.showModal();
     window.DoNoteDesktopChrome?.setSection?.('研究工坊');

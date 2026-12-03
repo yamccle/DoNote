@@ -10,6 +10,7 @@ const DEFAULT_TOPICS=['文献精读','核心方法','实验验证','理论推导
 const MAX_TOPICS=100,MAX_TOPIC_LENGTH=60;
 const MAX_FILE=2*1024**3;
 const MAX_DOCUMENT_PREVIEW=100*1024**2;
+const MAX_PRESENTATION_PREVIEW=500*1024**2;
 const MAX_PDF_PREVIEW=MAX_FILE;
 const MAX_BACKUP=500*1024**2;
 const MAX_ATTACHMENTS=999;
@@ -298,7 +299,8 @@ function fileIsPdf(a){return /\.pdf$/i.test(a.name)||a.mime==='application/pdf'}
 function fileIsImage(a){return ['image/png','image/jpeg','image/webp','image/gif','image/bmp'].includes(a.mime)}
 function requiresExternalReader(a,size=a.size){
  if(fileIsPdf(a))return size>MAX_PDF_PREVIEW;
- return size>MAX_DOCUMENT_PREVIEW&&(fileIsPresentation(a)||fileIsDocx(a));
+ if(fileIsPresentation(a))return size>MAX_PRESENTATION_PREVIEW;
+ return size>MAX_DOCUMENT_PREVIEW&&fileIsDocx(a);
 }
 function renderDetailAttachments(note){
  const attachments=note.attachments||[],details=$('detailContent');

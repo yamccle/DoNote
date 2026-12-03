@@ -398,12 +398,12 @@
     return { providerId, modelId };
   }
 
-  function installModelSelector(dialog, onChange) {
+  function installModelSelector(dialog, onChange, getScene) {
     const left = dialog.querySelector('.studio-composer-left');
     if (!left || !window.desktopAiHub || left.dataset.modelSelectorInstalled) return;
     const state = window.desktopAiHub.getState();
     if (!state?.providers?.length) {
-      window.desktopAiHub.ready?.().then(() => installModelSelector(dialog, onChange)).catch(() => {});
+      window.desktopAiHub.ready?.().then(() => installModelSelector(dialog, onChange, getScene)).catch(() => {});
       return;
     }
     left.dataset.modelSelectorInstalled = '1';
@@ -462,6 +462,7 @@
         if (b.disabled) return;
         const o = options[Number(select.value || 0)];
         modelSelection.touched = true;
+        modelSelection.touchedScene = typeof getScene === 'function' ? getScene() : 'reader';
         modelSelection.providerId = o?.providerId || '';
         modelSelection.modelId = o?.modelId || '';
         setTier(t);
@@ -472,6 +473,7 @@
     select.addEventListener('change', () => {
       const o = options[Number(select.value)];
       modelSelection.touched = true;
+      modelSelection.touchedScene = typeof getScene === 'function' ? getScene() : 'reader';
       modelSelection.providerId = o?.providerId || '';
       modelSelection.modelId = o?.modelId || '';
       syncTierButtons();
@@ -482,8 +484,14 @@
     syncTierButtons();
   }
 
-  function getModelSelection() {
+  function getModelSelection(scene = 'reader') {
     if (!modelSelection.touched) return null;
+    if (scene === 'vision' && modelSelection.touchedScene !== 'vision') {
+      const state = window.desktopAiHub?.getState?.();
+      if (state?.vision?.providerId || state?.vision?.model) {
+        return { providerId: '', modelId: '', tier: modelSelection.tier || 'balanced', delegatedToVision: true };
+      }
+    }
     return { providerId: modelSelection.providerId, modelId: modelSelection.modelId, tier: modelSelection.tier || 'balanced' };
   }
 
@@ -492,7 +500,7 @@
     const scene = typeof getScene === 'function' ? getScene() : 'reader';
     const label = dialog.querySelector('#studioModelLabel');
     const btn = dialog.querySelector('#studioModelBtn');
-    const sel = getModelSelection();
+    const sel = getModelSelection(scene);
     const tierTag = { fast: '极速', balanced: '均衡', deep: '深度' }[sel?.tier];
     const raw = sel?.modelId
       ? (tierTag ? `${sel.modelId} · ${tierTag}` : sel.modelId)

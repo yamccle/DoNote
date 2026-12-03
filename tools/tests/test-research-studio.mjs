@@ -383,7 +383,7 @@ try {
     return { recId, pptId };
   });
   await page.evaluate(s => window.DoNoteStudioInspector.openInViewer({ sourceType: 'ppt', recordId: s.recId, fileId: s.pptId, title: '课程讲义 PPT', page: 1 }), pptSeed);
-  await page.waitForFunction(() => !!document.querySelector('#studioInspectorBody .studio-ppt-sheet img'));
+  await page.waitForFunction(() => !!document.querySelector('#studioInspectorBody .studio-ppt-sheet .ppt-live-svg, #studioInspectorBody .studio-ppt-sheet img'));
   assert.equal(await page.evaluate(() => document.querySelector('.studio-ppt-page-input').value), '1', 'PPT viewer must start at page 1');
   await page.locator('.studio-ppt-page-input').fill('25');
   await page.locator('.studio-ppt-page-input').blur();
@@ -529,6 +529,61 @@ try {
   await page.locator('#studioAuditResult .studio-audit-candidates button.primary').first().waitFor();
   await page.locator('#studioAuditResult .studio-audit-candidates button.primary').first().click();
   await page.waitForFunction(issueRecId => (records.find(r => r.id === issueRecId)?.pdfEvidence?.length || 0) >= 1, bench.issueRecId);
+
+  // 2b-extra. Regression guards for citation rigor, JSON fence preservation, flywheel ref notes, Shift+Click in-place viewer, ask-first right tools & session persistence
+  const rigorChecks = await page.evaluate(async () => {
+    const dlg = document.getElementById('researchStudioDialog');
+    const ev = (await window.DoNoteEvidence.searchEvidence({ query: 'kickback noise 76.4 dB', limit: 2 })).chunks;
+    const beforeCount = dlg.querySelectorAll('#studioMessages .studio-exchange').length;
+    window.renderStudioAnswerCard({
+      dialog: dlg, question: '测试引文严谨性与 JSON 代码块保留',
+      rawAnswer: '结论见 [E1]。\n\n```json\n{"example": 42}\n```',
+      evidenceList: ev, retrievalMeta: { sourceCount: 1, scannedChunks: 2, elapsedMs: 1 }, modelName: 'mock-model'
+    });
+    const unquotedCard = dlg.querySelectorAll('#studioMessages .studio-exchange')[beforeCount];
+    const unquotedTrust = unquotedCard.querySelector('.studio-answer-body .studio-cite-pill')?.dataset.citeTrust;
+    const jsonPreserved = unquotedCard.querySelector('.studio-answer-body pre')?.textContent?.includes('"example"') || false;
+
+    window.renderStudioAnswerCard({
+      dialog: dlg, question: '仅看图测试',
+      images: [{ name: 'only.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=' }],
+      rawAnswer: '图中显示一条直线。',
+      evidenceList: [], retrievalMeta: { sourceCount: 0, scannedChunks: 0, elapsedMs: 1 }, modelName: 'mock-vision'
+    });
+    const visionCard = dlg.querySelectorAll('#studioMessages .studio-exchange')[beforeCount + 1];
+    const visionBadge = visionCard.querySelector('.studio-trust-tag');
+    const visionGrounded = visionBadge?.classList.contains('is-grounded');
+    const visionText = visionBadge?.textContent || '';
+
+    const checked = window.DoNoteStudio.getCheckedSourceKeys();
+    const refNotes = window.DoNoteEvidence.collectReferenceNotes(checked, appState.activeId);
+    const savedSess = window.DoNoteStudioDigest.loadSession(appState.activeId);
+    unquotedCard.remove();
+    visionCard.remove();
+    return { unquotedTrust, jsonPreserved, visionGrounded, visionText, refNoteCount: refNotes.length, savedTurns: savedSess.chatHistory.length };
+  });
+  assert.equal(rigorChecks.unquotedTrust, 'approx', 'Unquoted [E#] without donote-meta citation must be downgraded to approx, never false verified');
+  assert.equal(rigorChecks.jsonPreserved, true, 'Ordinary trailing ```json code block without citations/followUps must NOT be stripped');
+  assert.equal(rigorChecks.visionGrounded, false, 'Vision-only answer with 0 literature citations must NOT show is-grounded');
+  assert.match(rigorChecks.visionText, /仅基于附图分析/, 'Vision-only trust badge must state image-only basis');
+  assert.ok(rigorChecks.refNoteCount >= 1, 'Checked flywheel note must be collected as reference note context');
+  assert.ok(rigorChecks.savedTurns >= 2, 'Studio session persistence must store recent Q&A turns');
+
+  // Shift+Click on a citation pill opens the left-pane in-place viewer without closing Studio.
+  await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click({ modifiers: ['Shift'] });
+  await page.locator('#studioSourceInspector:not([hidden])').waitFor();
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Shift+Click on citation must keep Studio open and show in-place viewer');
+  await page.locator('#studioInspectorBack').click();
+  await page.locator('#studioSourcesListWrap:not([hidden])').waitFor();
+
+  // Ask-first parity in right-pane tools: clearing checked sources still allows Tension Map via auto-recommend.
+  await page.locator('#studioClearChecked').click();
+  await page.locator('[data-studio-group-switch="analysis"]').click();
+  await page.locator('[data-studio-tab="map"]').click();
+  await page.evaluate(() => { const el = document.getElementById('studioMapResult'); if (el) el.replaceChildren(); });
+  await page.locator('#studioRunMapBtn').click();
+  await page.locator('#studioMapResult .studio-map-lane').first().waitFor({ timeout: 10000 });
+  assert.ok(await page.evaluate(() => window.DoNoteStudio.getCheckedSourceKeys().length >= 1), 'Right-pane tool in ask-first mode must auto-recommend sources');
 
   // 2c. Narrow window: right tools collapse to a 48px icon strip, drawer must not cover chat
   await page.setViewportSize({ width: 1000, height: 800 });

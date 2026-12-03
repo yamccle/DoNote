@@ -39,22 +39,50 @@
     return { config, profileId };
   }
 
+  function runToolAi({ ai, workflow, retrieval, messages, tokenSource = '' }) {
+    const sel = window.DoNoteStudioComposer?.getModelSelection?.('reader') || null;
+    if (workflow && retrieval) {
+      window.DoNoteEvidence.recordAudit({
+        profileId: ai.profileId,
+        workflow,
+        model: sel?.modelId || ai.config.model,
+        sourceCount: retrieval.sourceCount,
+        chunkCount: retrieval.chunks.length,
+        estimatedTokens: window.DoNoteEvidence.estimateTokens(tokenSource)
+      });
+    }
+    return requestAiChatStream({
+      config: ai.config,
+      scene: 'reader',
+      profileId: ai.profileId,
+      modelId: sel?.modelId || '',
+      providerId: sel?.providerId || '',
+      tier: sel?.tier || '',
+      messages
+    });
+  }
+
   async function gatherCheckedEvidence(query, limit = 14, statusEl = null) {
     const keys = window.DoNoteStudio?.getCheckedSourceKeys?.() || [];
-    if (!keys.length) {
-      if (statusEl) statusEl.textContent = '请先在左栏勾选至少 1 份资料来源。';
-      return null;
-    }
-    if (statusEl) statusEl.textContent = '正在从勾选资料提取实证片段…';
-    const res = await window.DoNoteEvidence.searchEvidence({
+    const askFirst = !keys.length;
+    if (statusEl) statusEl.textContent = askFirst ? '未勾选来源，正在全库检索并自动推荐相关资料…' : '正在从勾选资料提取实证片段…';
+    let res = await window.DoNoteEvidence.searchEvidence({
       query,
-      sourceKeys: keys,
+      sourceKeys: askFirst ? null : keys,
       limit,
       autoIndex: true,
       onProgress: msg => { if (statusEl) statusEl.textContent = msg; }
     });
+    if (askFirst && !res.chunks.length && query) {
+      res = await window.DoNoteEvidence.searchEvidence({ query: '', sourceKeys: null, limit, autoIndex: false });
+    }
+    if (askFirst && res.chunks.length) {
+      const recommended = [...new Set(res.chunks.map(c => c.sourceKey))].slice(0, 4);
+      for (const key of recommended) window.DoNoteStudio?.addCheckedSourceKey?.(key);
+      if (statusEl) statusEl.textContent = `已自动推荐 ${recommended.length} 份相关资料，正在执行工坊分析…`;
+    }
     if (!res.chunks.length && statusEl) {
-      statusEl.textContent = '勾选资料暂无可检索文本（扫描版 PDF 可先框选识字）。';
+      statusEl.textContent = '资料库暂无可检索文本（扫描版 PDF 可先框选识字）。';
     }
     return res;
   }
@@ -142,18 +170,8 @@
         const evidenceText = retrieval.chunks
           .map((c, i) => `[E${i + 1}] 《${c.title}》(${c.locLabel}):\n${c.text}`)
           .join('\n\n');
-        window.DoNoteEvidence.recordAudit({
-          profileId: ai.profileId,
-          workflow: 'studio-table',
-          model: ai.config.model,
-          sourceCount: retrieval.sourceCount,
-          chunkCount: retrieval.chunks.length,
-          estimatedTokens: window.DoNoteEvidence.estimateTokens(evidenceText)
-        });
-        const raw = await requestAiChatStream({
-          config: ai.config,
-          scene: 'reader',
-          profileId: ai.profileId,
+        const raw = await runToolAi({
+          ai, workflow: 'studio-table', retrieval, tokenSource: evidenceText,
           messages: [
             {
               role: 'system',
@@ -290,18 +308,8 @@
       try {
         statusEl.textContent = '正在分析跨资料逻辑关系与证据张力…';
         const evDump = retrieval.chunks.map((c, i) => `[E${i + 1}] 《${c.title}》(${c.locLabel}):\n${c.text}`).join('\n\n');
-        window.DoNoteEvidence.recordAudit({
-          profileId: ai.profileId,
-          workflow: 'studio-tension-map',
-          model: ai.config.model,
-          sourceCount: retrieval.sourceCount,
-          chunkCount: retrieval.chunks.length,
-          estimatedTokens: window.DoNoteEvidence.estimateTokens(evDump)
-        });
-        const raw = await requestAiChatStream({
-          config: ai.config,
-          scene: 'reader',
-          profileId: ai.profileId,
+        const raw = await runToolAi({
+          ai, workflow: 'studio-tension-map', retrieval, tokenSource: evDump,
           messages: [
             {
               role: 'system',
@@ -569,10 +577,8 @@
       statusEl.textContent = '正在根据勾选资料生成可编辑提纲…';
       try {
         const evText = retrieval.chunks.map((c, i) => `[E${i + 1}] 《${c.title}》(${c.locLabel}): ${c.text.slice(0, 280)}`).join('\n');
-        const out = await requestAiChatStream({
-          config: ai.config,
-          scene: 'reader',
-          profileId: ai.profileId,
+        const out = await runToolAi({
+          ai, workflow: 'studio-outline', retrieval, tokenSource: evText,
           messages: [
             { role: 'system', content: '你是科研组会汇报助手。请根据证据拟定 4–6 条简洁的 Markdown 章节大纲（仅输出大纲要点，方便用户修改）。' },
             { role: 'user', content: `汇报主题：${goalInput.value.trim() || '近期文献精读与课题进展'}\n\n资料摘要：\n${evText}` }
@@ -591,10 +597,8 @@
       statusEl.textContent = '正在按大纲撰写带出处简报草稿…';
       try {
         const evText = retrieval.chunks.map((c, i) => `[E${i + 1}] 《${c.title}》(${c.locLabel}):\n${c.text}`).join('\n\n');
-        const md = await requestAiChatStream({
-          config: ai.config,
-          scene: 'reader',
-          profileId: ai.profileId,
+        const md = await runToolAi({
+          ai, workflow: 'studio-briefing', retrieval, tokenSource: evText,
           messages: [
             { role: 'system', content: '请严格按照用户审定的大纲与提供的本机证据撰写结构化中文综述/组会简报，关键事实标注 [E#] 与资料名，使用标准 Markdown 与 LaTeX。' },
             { role: 'user', content: `审定大纲：\n${outlineBox.value.trim() || '1. 核心背景\n2. 关键方法对比\n3. 实证结论与下一步计划'}\n\n本机证据：\n${evText}` }
@@ -624,10 +628,8 @@
       quizHost.replaceChildren();
       try {
         const evText = retrieval.chunks.map((c, i) => `[E${i + 1}] 《${c.title}》(${c.locLabel}):\n${c.text}`).join('\n\n');
-        const raw = await requestAiChatStream({
-          config: ai.config,
-          scene: 'reader',
-          profileId: ai.profileId,
+        const raw = await runToolAi({
+          ai, workflow: 'studio-quiz', retrieval, tokenSource: evText,
           messages: [
             { role: 'system', content: '请依据给定资料生成 5 张深度理解测试闪卡，只输出纯 JSON 数组：[{"q":"问题","a":"精炼解答","ref":1}]。' },
             { role: 'user', content: evText }

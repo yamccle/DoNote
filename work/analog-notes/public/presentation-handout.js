@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 读取 PPT/PPTX 解析结构、逐页元数据、渲染缓存与用户逐页批注。
- * [OUTPUT]: 提供 savePresentationSearchIndex、buildPresentationSearchIndex 与 exportPresentationHandout。
- * [POS]: 连接演示文稿工作台与全库全文检索索引层，并支持一键导出双栏图文复习讲义 (.html) 与结构化大纲 (.md)。
+ * [INPUT]: 读取 PPT/PPTX 解析结构、逐页元数据、渲染缓存、用户逐页批注与 AI 问答通道。
+ * [OUTPUT]: 提供 savePresentationSearchIndex、buildPresentationSearchIndex、exportPresentationHandout（导出前剥离音视频避免断链与体积暴涨）与 bindPresentationAiPanel（演示文稿右侧 AI 精读页签）。
+ * [POS]: 连接演示文稿工作台与全库全文检索索引层、双栏复习讲义导出及单页 AI 精读助手。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -28,7 +28,8 @@ async function buildPresentationSearchIndex(file, { profileId = appState.activeI
   signal?.throwIfAborted();
   const cached = await readSearchIndex(file.id, profileId);
   if (cached && cached.scannedPages === cached.totalPages) return cached;
-  if (file.size > MAX_DOCUMENT_PREVIEW) return null;
+  const maxBytes = typeof MAX_PRESENTATION_PREVIEW === 'number' ? MAX_PRESENTATION_PREVIEW : MAX_DOCUMENT_PREVIEW;
+  if (file.size > maxBytes) return null;
   const raw = await readBlob(file.id, profileId);
   signal?.throwIfAborted();
   const engine = await presentationEngine();
@@ -95,7 +96,8 @@ async function exportPresentationHandout(ctx, format = 'html') {
     let svgMarkup = '';
     try {
       const rendered = await renderSlideCached(i);
-      svgMarkup = rendered.svg || '';
+      const candidate = rendered.staticSvg || rendered.svg || '';
+      svgMarkup = typeof stripSvgMediaForStatic === 'function' ? stripSvgMediaForStatic(candidate) : candidate;
     } catch {}
     const svgDataUri = svgMarkup
       ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup)
@@ -145,4 +147,153 @@ async function exportPresentationHandout(ctx, format = 'html') {
   downloadBlob(outName, blob);
   toast('已导出双栏图文讲义 · 共 ' + total + ' 页');
   return window.__lastExportedPptHandout;
+}
+
+function bindPresentationAiPanel(pane, ctx) {
+  if (!pane) return;
+  pane.innerHTML = `<div class="ppt-ai-head">
+      <strong id="pptAiSlideTag">第 1 页 · AI 精读</strong>
+      <label class="ppt-ai-shot"><input type="checkbox" id="pptAiWithImage" checked>附带本页截图</label>
+    </div>
+    <div class="ppt-ai-chips">
+      <button type="button" class="ppt-quick-tag" data-ppt-ai-q="请提炼本页幻灯片的核心观点、关键结论与前提假设。">提炼核心</button>
+      <button type="button" class="ppt-quick-tag" data-ppt-ai-q="请逐步推导并通俗解释本页中的公式、图表或技术架构。">解释公式图表</button>
+      <button type="button" class="ppt-quick-tag" data-ppt-ai-q="结合本页正文与演讲者备注，梳理背后的逻辑脉络与延伸问题。">梳理脉络</button>
+      <button type="button" class="ppt-quick-tag" data-ppt-ai-q="基于本页内容出 3 道加深理解的自测题并给出简明解析。">生成自测题</button>
+    </div>
+    <div class="ppt-ai-log" id="pptAiLog"><p class="section-note">针对当前幻灯片提问，勾选「附带本页截图」可自动启用视觉模型解析图表与公式。</p></div>
+    <div class="ppt-ai-composer">
+      <textarea id="pptAiInput" rows="2" placeholder="就当前页幻灯片提问（Enter 发送，Shift+Enter 换行）…"></textarea>
+      <div class="ppt-ai-foot">
+        <span class="tiny" id="pptAiStatus" role="status">就绪</span>
+        <div class="ppt-ai-btns">
+          <button type="button" class="secondary" id="pptAiStopBtn" hidden>停止</button>
+          <button type="button" class="primary" id="pptAiSendBtn">提问</button>
+        </div>
+      </div>
+    </div>`;
+
+  const logEl = pane.querySelector('#pptAiLog');
+  const input = pane.querySelector('#pptAiInput');
+  const statusEl = pane.querySelector('#pptAiStatus');
+  const withImg = pane.querySelector('#pptAiWithImage');
+  const sendBtn = pane.querySelector('#pptAiSendBtn');
+  const stopBtn = pane.querySelector('#pptAiStopBtn');
+  const history = [];
+  let activeCtrl = null;
+
+  const ask = async rawQ => {
+    const q = String(rawQ || '').trim();
+    if (!q || activeCtrl) return;
+    const profileId = appState?.activeId;
+    const scene = withImg.checked ? 'vision' : 'reader';
+    let config;
+    try { config = await getAiModelConfig(profileId, scene); }
+    catch (err) { statusEl.textContent = err.message; return; }
+    if (!config?.model) {
+      statusEl.textContent = '请先在 AI 服务商中心配置模型。';
+      if (typeof openAiModelSettings === 'function') openAiModelSettings(scene);
+      return;
+    }
+
+    const slideInfo = ctx.getCurrentSlideInfo();
+    let imgDataUrl = '';
+    if (withImg.checked) {
+      statusEl.textContent = '正在截取本页画面…';
+      try { imgDataUrl = await ctx.captureCurrentSlideDataUrl(); } catch {}
+    }
+
+    activeCtrl = new AbortController();
+    sendBtn.disabled = true;
+    stopBtn.hidden = false;
+    statusEl.textContent = '正在分析第 ' + slideInfo.page + ' 页…';
+    if (logEl.querySelector('.section-note')) logEl.replaceChildren();
+
+    const turn = document.createElement('div');
+    turn.className = 'ppt-ai-turn';
+    const qEl = document.createElement('div');
+    qEl.className = 'ppt-ai-q';
+    qEl.textContent = `[P.${slideInfo.page}] ${q}`;
+    const aEl = document.createElement('div');
+    aEl.className = 'ppt-ai-a rich-content';
+    aEl.textContent = '思考中…';
+    turn.append(qEl, aEl);
+    logEl.append(turn);
+    turn.scrollIntoView({ block: 'nearest' });
+
+    const slideCtx = [
+      `当前演示文稿：${slideInfo.fileName}（第 ${slideInfo.page} / ${slideInfo.total} 页）`,
+      slideInfo.title ? `本页标题：${slideInfo.title}` : '',
+      slideInfo.text ? `本页提取文字：\n${slideInfo.text.slice(0, 2600)}` : '',
+      slideInfo.speakerNotes ? `原片讲义备注：\n${slideInfo.speakerNotes.slice(0, 1200)}` : '',
+      slideInfo.userNote ? `我的本页批注：\n${slideInfo.userNote.slice(0, 800)}` : ''
+    ].filter(Boolean).join('\n\n');
+
+    const userText = `${slideCtx}\n\n用户问题：${q}`;
+    const userContent = imgDataUrl
+      ? [{ type: 'text', text: userText }, { type: 'image_url', image_url: { url: imgDataUrl } }]
+      : userText;
+
+    let timer = 0;
+    try {
+      const answer = await requestAiChatStream({
+        config,
+        scene,
+        profileId,
+        signal: activeCtrl.signal,
+        messages: [
+          { role: 'system', content: '你是严谨的科研与工程演示文稿精读助教。请用清晰的中文 Markdown 与标准 LaTeX 公式（$...$ / $$...$$）解答，紧扣当前幻灯片正文、讲义备注与截图细节。' },
+          ...history.slice(-6),
+          { role: 'user', content: userContent }
+        ],
+        onDelta: partial => {
+          if (timer) return;
+          timer = setTimeout(() => {
+            timer = 0;
+            if (typeof renderAiAnswerRich === 'function') renderAiAnswerRich(aEl, partial, [], null);
+            else aEl.textContent = partial;
+          }, 90);
+        }
+      });
+      clearTimeout(timer);
+      if (typeof renderAiAnswerRich === 'function') renderAiAnswerRich(aEl, answer, [], null);
+      else aEl.textContent = answer;
+      history.push({ role: 'user', content: `[P.${slideInfo.page}] ${q}` }, { role: 'assistant', content: answer });
+      const act = document.createElement('div');
+      act.className = 'ppt-ai-actions';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'secondary';
+      saveBtn.textContent = '写入本页批注';
+      saveBtn.onclick = () => ctx.appendToSlideNote(`\n【AI 精读】${q}\n${answer.trim()}`);
+      act.append(saveBtn);
+      turn.append(act);
+      input.value = '';
+      statusEl.textContent = '已完成';
+    } catch (err) {
+      clearTimeout(timer);
+      statusEl.textContent = err.name === 'AbortError' ? '已停止' : err.message;
+      if (aEl.textContent === '思考中…') aEl.textContent = statusEl.textContent;
+    } finally {
+      activeCtrl = null;
+      sendBtn.disabled = false;
+      stopBtn.hidden = true;
+    }
+  };
+
+  sendBtn.onclick = () => void ask(input.value);
+  stopBtn.onclick = () => activeCtrl?.abort();
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); void ask(input.value); }
+  });
+  for (const chip of pane.querySelectorAll('[data-ppt-ai-q]')) {
+    chip.onclick = () => { input.value = chip.dataset.pptAiQ; void ask(chip.dataset.pptAiQ); };
+  }
+  return {
+    syncSlide: (page, total) => {
+      const tag = pane.querySelector('#pptAiSlideTag');
+      if (tag) tag.textContent = `第 ${page} / ${total} 页 · AI 精读`;
+    },
+    abort: () => activeCtrl?.abort()
+  };
 }

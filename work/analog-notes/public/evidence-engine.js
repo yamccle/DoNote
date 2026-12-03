@@ -17,7 +17,13 @@
     ['simulation', '仿真'], ['kickback', '回踢'], ['latch', '锁存'],
     ['comparator', '比较器'], ['power', '功耗'], ['noise', '噪声'],
     ['offset', '失调'], ['calibration', '校准'], ['linearity', '线性'],
-    ['bandwidth', '带宽'], ['gain', '增益'], ['delay', '延迟']
+    ['bandwidth', '带宽'], ['gain', '增益'], ['delay', '延迟'],
+    ['algorithm', '算法'], ['model', '模型'], ['dataset', '数据集'],
+    ['benchmark', '基准'], ['latency', '时延'], ['throughput', '吞吐'],
+    ['accuracy', '准确率'], ['efficiency', '效率'], ['ablation', '消融'],
+    ['quantization', '量化'], ['optimization', '优化'], ['stability', '稳定性'],
+    ['convergence', '收敛'], ['thermal', '热'], ['voltage', '电压'],
+    ['current', '电流'], ['frequency', '频率']
   ];
 
   function expandBilingualQuery(rawQuery, profileId) {
@@ -284,9 +290,14 @@
         }
       }
       const marks = typeof fileAnnotations === 'function' ? await fileAnnotations(profileId, file).catch(() => []) : [];
-      for (const page of idx?.pages || []) {
+      const pages = idx?.pages || [];
+      for (let pIdx = 0; pIdx < pages.length; pIdx++) {
+        const page = pages[pIdx];
+        const prevText = pIdx > 0 ? String(pages[pIdx - 1]?.text || '').trim() : '';
+        const prevTail = prevText && !/[。！？.!?\n]$/.test(prevText) ? prevText.slice(-110) : '';
         const parts = chunkText(page.text);
         parts.forEach((piece, cIdx) => {
+          const textWithBridge = cIdx === 0 && prevTail ? `${prevTail} ${piece}` : piece;
           chunks.push({
             id: `${src.sourceType}:${file.id}:p${page.n}:c${cIdx}`,
             sourceKey: src.key,
@@ -298,7 +309,7 @@
             page: page.n,
             rects: [],
             quote: piece,
-            text: piece,
+            text: textWithBridge,
             isAnnotation: false,
             ocrApprox: Array.isArray(idx?.emptyPages) && idx.emptyPages.includes(page.n),
             locLabel: `P.${page.n}`
@@ -443,10 +454,24 @@
       return true;
     });
 
+    const cleanQuery = String(query || '').trim();
+    const indexMetaCacheRef = cleanQuery ? expandBilingualQuery(cleanQuery, profileId) : '';
+    const orderedSources = !keySet && cleanQuery
+      ? (() => {
+        const qTokens = tokenizeText(indexMetaCacheRef).filter(t => t.length >= 2);
+        const titleScore = s => {
+          if (!qTokens.length) return 0;
+          const hay = `${s.title || ''} ${(s.tags || []).join(' ')} ${s.folderPath || ''}`.toLowerCase();
+          return qTokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 1 : 0), 0);
+        };
+        return [...activeSources].sort((a, b) => (Number(!!b.indexed) - Number(!!a.indexed)) || (titleScore(b) - titleScore(a)));
+      })()
+      : activeSources;
+
     const pool = [];
-    // 全库检索时限制自动建索引的数量：否则首次提问会对整个资料库逐份建索引，长时间占住同步/问答。
+    // 全库检索时限制自动建索引的数量，并优先为标题/标签命中的未索引文献建索引。
     let indexBudget = keySet ? Number.POSITIVE_INFINITY : 6;
-    for (const src of activeSources) {
+    for (const src of orderedSources) {
       signal?.throwIfAborted?.();
       let allowIndex = autoIndex;
       if (autoIndex && !keySet && !src.indexed) {
@@ -457,7 +482,6 @@
       pool.push(...items);
     }
 
-    const cleanQuery = String(query || '').trim();
     if (!cleanQuery || pool.length === 0) {
       const top = pool.slice(0, Math.max(1, Math.min(40, limit)));
       return {
@@ -468,7 +492,6 @@
       };
     }
 
-    const indexMetaCacheRef = expandBilingualQuery(cleanQuery, profileId);
     let ranked = [];
     if (typeof MiniSearch === 'function') {
       const mini = new MiniSearch({
@@ -730,6 +753,23 @@
     return parts.join('\n');
   }
 
+  function collectReferenceNotes(sourceKeys, profileId = appState?.activeId) {
+    if (!Array.isArray(sourceKeys) || !sourceKeys.length) return [];
+    const profile = appState?.profiles?.find(p => p.id === profileId);
+    const keySet = new Set(sourceKeys);
+    const notes = [];
+    for (const r of profile?.records || []) {
+      if (r.deletedAt || r.type === 'resource') continue;
+      const noteKey = sourceKeyOf(r.id, '');
+      if (!keySet.has(noteKey) && !keySet.has(r.id)) continue;
+      const body = notePlainBody(r);
+      if (!body) continue;
+      notes.push({ id: r.id, key: noteKey, title: r.title || '未命名笔记', body: body.slice(0, 900) });
+      if (notes.length >= 6) break;
+    }
+    return notes;
+  }
+
   window.DoNoteEvidence = Object.assign(window.DoNoteEvidence || {}, {
     formatStamp,
     estimateTokens,
@@ -739,6 +779,7 @@
     sourceKeyOf,
     listSources,
     searchEvidence,
+    collectReferenceNotes,
     verifyCitation,
     readDocumentPages,
     listAnnotations,

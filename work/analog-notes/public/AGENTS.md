@@ -44,10 +44,10 @@
 - `reader-ai.js` 提供工程精读快捷提问、SSE 流式回答、Markdown + KaTeX 公式防转义排版、可点击页码胶囊回跳与沉淀笔记；支持自动衔接桌面端统一 AI 服务商中心，并在勾选「附带本页截图」时自动切换多模态视觉场景模型。
 - `video-frame-notes.js`、`video-ai.js` 和 `video-frame-notes.css` 提供视频右侧「定格批注 / AI 助教问答」双页签面板，按是否勾选当前画面自动匹配多模态/文本场景模型，支持公式渲染、`[MM:SS]` 时间码跳播与一键沉淀定格批注或研究笔记。
 - `reader-toolbar.css` 和 `reader-panels.css` 统一布局工具菜单、右侧四页签面板、双栏翻译卡、紧凑批注卡与公式级 AI 问答界面。
-- `presentation-core.js`、`presentation-preview.js`、`presentation-handout.js` 和 `presentation-preview.css` 分离 PPT/PPTX 底层 SVG 解析栅格化核心与资料库级交互工作台：胶片导航、网格总览、沉浸全屏放映、原片讲义自动提取、逐页批注防抖保存、一键导出双栏图文复习讲义 (.html / .md)、全文检索索引构建与首页封面缩略图生成。
+- `presentation-core.js`、`presentation-preview.js`、`presentation-handout.js` 和 `presentation-preview.css` 分离 PPT/PPTX 底层 SVG 解析、安全净化与交互式媒体挂载核心，以及资料库级工作台：支持内嵌视频原生 `<video>` 播放与音频切换（不把音视频转 Base64）、超链接与 `slide:*` 页内跳转、舞台可选文字与 `Ctrl+滚轮` 平滑缩放、LRU 切片缓存、密码弹窗解锁、胶片导航、网格总览、沉浸全屏放映、原片讲义自动提取、逐页批注与「AI 精读」双页签侧栏、一键导出静态安全双栏图文复习讲义 (.html / .md)、全文检索索引构建与首页封面缩略图生成。
 - `pdf-search.js` 和 `workspace-search.js` 共用持久化分段页面索引，提供跨记录、PDF 正文/OCR、PPT 讲义/备注/批注与视频字幕/定格批注的全局全文检索。
-- `evidence-engine.js` 和 `evidence-provenance.js` 提供 `window.DoNoteEvidence` 统一多模态证据引擎：段落级重叠切分检索、三态确定性引文校验（原文已核验 / OCR近似 / 推断）、跨媒体一键出处直跳、研究上下文与术语表注入、本机 AI 请求发送审计及 `ai-drafts` 草稿存储。
-- `research-studio-composer.js`、`research-studio-inspector.js`、`research-studio-card.js`、`research-studio.js`、`research-studio-tools.js`、`research-studio.css` 和 `research-studio-panels.css` 提供全屏可拖拽分栏「课题研究工坊」：全站顶栏/侧轨/资料库醒目入口、左栏双行资料列表与同屏 PDF/视频原文对照检视器、阅读器双向无缝返回与一键截屏入工坊桥、支持多图粘贴/拖拽/上传的三分区流式实证问答，以及右栏对比矩阵、张力图谱、审查官、大纲简报/闪卡与草稿箱。
+- `evidence-engine.js` 和 `evidence-provenance.js` 提供 `window.DoNoteEvidence` 统一多模态证据引擎：段落级重叠与跨页尾句桥接切分检索、标题相关性优先的自动索引预算、显式勾选参考笔记提取、三态确定性引文校验（原文已核验 / OCR近似 / 推断）、跨媒体一键出处直跳、研究上下文与术语表注入、本机 AI 请求发送审计及 `ai-drafts` 草稿存储。
+- `research-studio-composer.js`、`research-studio-inspector.js`、`research-studio-card.js`、`research-studio-digest.js`、`research-studio.js`、`research-studio-tools.js`、`research-studio.css` 和 `research-studio-panels.css` 提供全屏可拖拽分栏「课题研究工坊」：全站顶栏/侧轨醒目入口、左栏双行资料列表与同屏 PDF/视频原文对照检视器、点击 `[E#]` 全文高亮定位与 `Shift+点击`/同屏按钮左栏对照、视觉场景自动路由与模型/思考档位透传、参考笔记反哺上下文、按工作台隔离的轻量会话恢复，以及支持先提问自动推荐的右栏对比矩阵、张力图谱、审查官、大纲简报/闪卡与草稿箱。
 - `web-capture.js`、`web-library.js` 和 `web-reader.js` 衔接单进程并发网页抓取、极速纯正文模式与离线网页阅读；选中正文或已有标注可保存为研究笔记并经 `webSource` 回跳定位。
 - `video-subtitles.js` 同步播放位置和当前字幕。识别和离线翻译可并行。字幕任务记录状态、视频编号和所属工作台。
 - `video-subtitles.css` 提供字幕操作、任务进度和当前字幕的状态样式。

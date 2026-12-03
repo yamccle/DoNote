@@ -335,16 +335,32 @@
     nextBtn.type = 'button';
     nextBtn.className = 'secondary';
     nextBtn.textContent = '下一页 ›';
-    toolbar.append(prevBtn, pageInput, pageInfo, nextBtn);
+    const zoomBtn = document.createElement('button');
+    zoomBtn.type = 'button';
+    zoomBtn.className = 'secondary';
+    zoomBtn.textContent = '150%';
+    zoomBtn.title = '切换适应宽度 / 150% 放大';
+    toolbar.append(prevBtn, pageInput, pageInfo, nextBtn, zoomBtn);
     const sheet = document.createElement('div');
     sheet.className = 'studio-ppt-sheet';
-    pane.append(toolbar, sheet);
+    const notesBox = document.createElement('details');
+    notesBox.className = 'studio-ppt-notes';
+    notesBox.hidden = true;
+    notesBox.innerHTML = '<summary>原片讲义备注</summary><pre></pre>';
+    pane.append(toolbar, sheet, notesBox);
 
     let parsed = null;
     let revision = 0;
+    let zoomed = false;
     const mediaCache = new Map();
     const blobUrls = new Set();
     activePptResource = { parsed, blobUrls };
+
+    zoomBtn.onclick = () => {
+      zoomed = !zoomed;
+      sheet.classList.toggle('is-zoomed', zoomed);
+      zoomBtn.textContent = zoomed ? '适应' : '150%';
+    };
 
     try {
       const engine = await presentationEngine();
@@ -358,21 +374,43 @@
 
       const renderSlide = async index => {
         const version = ++revision;
+        if (typeof pauseSlideMedia === 'function') pauseSlideMedia(sheet);
         sheet.setAttribute('aria-busy', 'true');
         try {
           const rawSvg = await embedPresentationMediaCached(
-            engine.renderSlideToSvg(parsed, parsed.slides[index], { textMode: 'svg' }),
+            engine.renderSlideToSvg(parsed, parsed.slides[index], { textMode: 'html', media: 'player' }),
             mediaCache
           );
           const svg = ensureSvgDimensions(rawSvg, parsed.width, parsed.height);
-          const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-          blobUrls.add(url);
-          const image = new Image();
-          image.alt = file.name + ' · 第 ' + (index + 1) + ' 页';
-          image.src = url;
-          await image.decode();
-          if (revision !== version) { URL.revokeObjectURL(url); return; }
-          sheet.replaceChildren(image);
+          if (revision !== version) return;
+          const mounted = typeof mountInteractiveSlideSvg === 'function'
+            ? mountInteractiveSlideSvg(sheet, svg, {
+              onNavigateSlide: href => {
+                const tok = String(href || '').replace(/^slide:/i, '').trim().toLowerCase();
+                if (tok === 'next') go(index + 1);
+                else if (tok === 'previous' || tok === 'prev') go(index - 1);
+                else if (tok === 'first') go(0);
+                else if (tok === 'last') go(total - 1);
+                else if (/^\d+$/.test(tok)) go(Number(tok) - 1);
+              },
+              onOpenPicture: (src, title) => openPresentationPicture?.(src, title),
+              slideTitle: `${file.name} · 第 ${index + 1} 页配图`
+            })
+            : null;
+          if (!mounted) {
+            const staticSvg = typeof stripSvgMediaForStatic === 'function' ? stripSvgMediaForStatic(svg) : svg;
+            const url = URL.createObjectURL(new Blob([staticSvg], { type: 'image/svg+xml;charset=utf-8' }));
+            blobUrls.add(url);
+            const image = new Image();
+            image.alt = file.name + ' · 第 ' + (index + 1) + ' 页';
+            image.src = url;
+            await image.decode();
+            if (revision !== version) { URL.revokeObjectURL(url); return; }
+            sheet.replaceChildren(image);
+          }
+          const meta = typeof extractSlideMetadata === 'function' ? extractSlideMetadata(parsed.slides[index], index) : null;
+          notesBox.hidden = !meta?.speakerNotes;
+          if (meta?.speakerNotes) notesBox.querySelector('pre').textContent = meta.speakerNotes;
           pageInput.value = String(index + 1);
           prevBtn.disabled = index === 0;
           nextBtn.disabled = index === total - 1;

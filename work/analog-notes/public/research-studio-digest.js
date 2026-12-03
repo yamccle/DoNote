@@ -1,13 +1,14 @@
 /**
- * [INPUT]: 读取工坊已选资料来源、全部来源与对话框节点。
- * [OUTPUT]: 挂载 window.DoNoteStudioDigest，渲染左栏已选摘要、首屏资料速览与「先提问」/「按来源类型」两类建议问题。
- * [POS]: 研究工坊「先提问后选源」首屏层；只读来源数据，不直接发起请求，与主会话编排解耦。
+ * [INPUT]: 读取工坊已选资料来源、全部来源、会话历史与对话框节点。
+ * [OUTPUT]: 挂载 window.DoNoteStudioDigest，渲染左栏已选摘要、首屏资料速览、「先提问」建议问题，并提供参考笔记提示词拼装与按工作台隔离的轻量会话持久化。
+ * [POS]: 研究工坊「先提问后选源」首屏与会话恢复层；不直接发起模型请求，与主会话编排解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
 
 (() => {
-  const TYPE_LABELS = { pdf: 'PDF', video: '视频', ppt: 'PPT', web: '网页', note: '笔记' };
+  const SESSION_PREFIX = 'donote-studio-session-v1:';
+  const TYPE_LABELS = { pdf: 'PDF', video: '视频', ppt: 'PPT', web: '网页', note: '参考笔记' };
   const DEFAULT_PROMPTS = [
     ['提炼核心创新与前提假设', '请基于勾选资料，提炼各文献的核心方法创新、关键理论假设与适用边界，每一条结论必须标注 [E#] 引用编号。'],
     ['横向对比架构与实证指标', '请横向对比勾选资料中的系统架构、关键实证参数、测试条件与优劣取舍，用表格与要点呈现并逐项标注 [E#]。'],
@@ -127,6 +128,69 @@
     }
   }
 
+  function formatReferenceNotes(notes) {
+    if (!Array.isArray(notes) || !notes.length) return '';
+    const lines = notes.map((n, i) => `[R${i + 1}] 《${n.title}》\n${n.body}`);
+    return `【用户勾选的参考笔记（仅作观点与阶段结论参考，不可冒充 [E#] 文章原文出处）】\n${lines.join('\n\n')}`;
+  }
+
+  function loadSession(profileId) {
+    if (!profileId) return { chatHistory: [], checkedKeys: [] };
+    try {
+      const raw = JSON.parse(sessionStorage.getItem(SESSION_PREFIX + profileId) || 'null');
+      return {
+        chatHistory: Array.isArray(raw?.chatHistory) ? raw.chatHistory.slice(-12) : [],
+        checkedKeys: Array.isArray(raw?.checkedKeys) ? raw.checkedKeys.slice(0, 60) : []
+      };
+    } catch { return { chatHistory: [], checkedKeys: [] }; }
+  }
+
+  function saveSession(profileId, { chatHistory = [], checkedKeys = [] } = {}) {
+    if (!profileId) return;
+    try {
+      sessionStorage.setItem(SESSION_PREFIX + profileId, JSON.stringify({
+        chatHistory: chatHistory.slice(-12).map(m => ({ role: m.role, content: String(m.content || '').slice(0, 4000) })),
+        checkedKeys: [...checkedKeys].slice(0, 60)
+      }));
+    } catch {}
+  }
+
+  function clearSession(profileId) {
+    if (!profileId) return;
+    try { sessionStorage.removeItem(SESSION_PREFIX + profileId); } catch {}
+  }
+
+  function renderRestoredHistory(dialog, chatHistory) {
+    const host = dialog?.querySelector('#studioMessages');
+    if (!host || !Array.isArray(chatHistory) || !chatHistory.length) return;
+    if (host.querySelector('.studio-exchange')) return;
+    const emptyEl = dialog.querySelector('#studioChatEmpty');
+    if (emptyEl) emptyEl.hidden = true;
+    for (let i = 0; i < chatHistory.length; i += 2) {
+      const u = chatHistory[i];
+      const a = chatHistory[i + 1];
+      if (!u || u.role !== 'user') continue;
+      const wrap = document.createElement('article');
+      wrap.className = 'studio-exchange is-restored';
+      const qRow = document.createElement('div');
+      qRow.className = 'studio-user-q';
+      qRow.textContent = u.content;
+      const card = document.createElement('div');
+      card.className = 'studio-answer-card';
+      const head = document.createElement('header');
+      head.className = 'studio-card-meta';
+      head.innerHTML = '<span class="studio-token-tag">已恢复会话</span>';
+      const body = document.createElement('div');
+      body.className = 'studio-answer-body rich-content';
+      const cleanA = String(a?.content || '').replace(/```donote-meta[\s\S]*?```\s*$/i, '').trim();
+      if (typeof renderAiAnswerRich === 'function') renderAiAnswerRich(body, cleanA, [], null);
+      else body.textContent = cleanA;
+      card.append(head, body);
+      wrap.append(qRow, card);
+      host.append(wrap);
+    }
+  }
+
   function render({ dialog, allSources, checkedKeys, onAsk, onSelectAll }) {
     if (!dialog) return;
     const sources = (allSources || []).filter(src => checkedKeys?.has(src.key));
@@ -134,5 +198,33 @@
     renderDigest(dialog, sources, onAsk, onSelectAll);
   }
 
-  window.DoNoteStudioDigest = { render };
+  function renderAuditDrawer(dialog) {
+    const listEl = dialog?.querySelector('#studioAuditList');
+    if (!listEl) return;
+    const logs = window.DoNoteEvidence.getAuditLogs(appState?.activeId);
+    listEl.replaceChildren();
+    if (!logs.length) {
+      const p = document.createElement('p');
+      p.className = 'studio-muted-note';
+      p.textContent = '暂无外部模型请求记录。';
+      listEl.append(p);
+      return;
+    }
+    for (const item of logs.slice(0, 30)) {
+      const row = document.createElement('div');
+      row.className = 'studio-audit-row';
+      row.textContent = `${new Date(item.at).toLocaleString('zh-CN')} · [${item.workflow}] · 模型 ${item.model} · 涉及 ${item.sourceCount} 份资料 / ${item.chunkCount} 段切片 · 约 ${item.estimatedTokens} tokens`;
+      listEl.append(row);
+    }
+  }
+
+  window.DoNoteStudioDigest = {
+    render,
+    renderAuditDrawer,
+    formatReferenceNotes,
+    loadSession,
+    saveSession,
+    clearSession,
+    renderRestoredHistory
+  };
 })();

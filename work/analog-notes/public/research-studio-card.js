@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 window.DoNoteEvidence、renderAiAnswerRich、askPdfExcerptTarget、records、put、marked/safeRichHtml 与 showDetail。
- * [OUTPUT]: 挂载 window.renderStudioAnswerCard，渲染 LobeHub 式三分区回答卡（TokenTag 头栏、点击直达原文预览的行内 [E#] 溯源胶囊正文、折叠证据链/推理过程与折叠模型思考过程、FollowUp 追问及反哺笔记飞轮动作）。
+ * [INPUT]: 依赖 window.DoNoteEvidence、window.DoNoteStudioInspector、renderAiAnswerRich、askPdfExcerptTarget、records、put、marked/safeRichHtml 与 showDetail。
+ * [OUTPUT]: 挂载 window.renderStudioAnswerCard，渲染三分区回答卡（TokenTag 头栏、点击直达全文高亮 / Shift+点击左栏同屏对照的行内 [E#] 溯源胶囊、严格三态核验、折叠证据链与模型思考、FollowUp 追问及反哺笔记飞轮动作）。
  * [POS]: 课题研究工坊中栏回答卡片渲染与引文胶囊装饰组件，与 research-studio.js 作用域与会话控制器按单一职责解耦。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,17 +11,34 @@
     let mainText = String(rawAnswer || '').trim();
     let citations = [];
     let followUps = [];
-    const fenceRe = /```(?:donote-meta|json)\s*([\s\S]*?)```\s*$/i;
+    const fenceRe = /```(donote-meta|json)\s*([\s\S]*?)```\s*$/i;
     const match = mainText.match(fenceRe);
     if (match) {
+      const tag = String(match[1] || '').toLowerCase();
       try {
-        const parsed = JSON.parse(match[1]);
-        if (Array.isArray(parsed?.citations)) citations = parsed.citations;
-        if (Array.isArray(parsed?.followUps)) followUps = parsed.followUps.filter(s => typeof s === 'string' && s.trim()).slice(0, 3);
-        mainText = mainText.slice(0, match.index).trim();
+        const parsed = JSON.parse(match[2]);
+        const hasCites = Array.isArray(parsed?.citations);
+        const hasFollows = Array.isArray(parsed?.followUps);
+        if (tag === 'donote-meta' || hasCites || hasFollows) {
+          if (hasCites) citations = parsed.citations;
+          if (hasFollows) followUps = parsed.followUps.filter(s => typeof s === 'string' && s.trim()).slice(0, 3);
+          mainText = mainText.slice(0, match.index).trim();
+        }
       } catch {}
     }
     return { mainText, citations, followUps };
+  }
+
+  function openCitationTarget(target, dialog, event) {
+    if ((event?.shiftKey || event?.altKey) && window.DoNoteStudioInspector?.openInViewer) {
+      void window.DoNoteStudioInspector.openInViewer(target);
+      return;
+    }
+    if (window.DoNoteStudioInspector?.jumpToFullOrigin) {
+      void window.DoNoteStudioInspector.jumpToFullOrigin(target);
+      return;
+    }
+    void window.DoNoteEvidence.openOrigin(target, () => dialog?.close());
   }
 
   function decorateInlineCitations(container, evidenceList, verifyMap, dialog) {
@@ -47,18 +64,17 @@
           frag.append(document.createTextNode(part));
           continue;
         }
-        const v = verifyMap.get(idx + 1) || { status: 'verified', badge: '原文出处' };
+        const v = verifyMap.get(idx + 1) || { status: 'approx', badge: '未附引文句 · 建议核对' };
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'studio-cite-pill';
         btn.dataset.citeTrust = v.status;
         const prefix = v.status === 'verified' ? '✓' : v.status === 'approx' ? '≈' : '?';
         btn.textContent = `${prefix} E${idx + 1}·${ev.locLabel}`;
-        btn.title = `【${v.badge}】${ev.title} (${ev.locLabel})\n“${(v.matchedQuote || ev.quote || '').slice(0, 180)}”\n点击打开原文预览（定位到引用位置）`;
-        btn.onclick = () => {
+        btn.title = `【${v.badge}】${ev.title} (${ev.locLabel})\n“${(v.matchedQuote || ev.quote || '').slice(0, 180)}”\n点击全屏定位原文并高亮 · Shift+点击在左栏同屏对照`;
+        btn.onclick = event => {
           const target = v.status === 'verified' && v.matchedQuote ? { ...ev, quote: v.matchedQuote } : ev;
-          if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(target);
-          else void window.DoNoteEvidence.openOrigin(target, () => dialog?.close());
+          openCitationTarget(target, dialog, event);
         };
         frag.append(btn);
       }
@@ -101,15 +117,16 @@
       if (!verifyMap.has(num)) {
         const ev = evidenceList[num - 1];
         verifyMap.set(num, {
-          status: ev.ocrApprox ? 'approx' : 'verified',
-          badge: ev.ocrApprox ? 'OCR 段落出处' : '段落锚定出处',
+          status: 'approx',
+          badge: ev.ocrApprox ? 'OCR 段落出处 · 未附引文' : '未附引文句 · 建议核对',
           matchedQuote: ev.quote
         });
       }
     }
 
     const citedEvidence = [...citedIndices].map(n => evidenceList[n - 1]).filter(Boolean);
-    const verifiedCount = [...verifyMap.values()].filter(v => v.status === 'verified' || v.status === 'approx').length;
+    const exactVerifiedCount = [...verifyMap.values()].filter(v => v.status === 'verified').length;
+    const groundedCount = [...verifyMap.values()].filter(v => v.status === 'verified' || v.status === 'approx').length;
     const tokenEst = window.DoNoteEvidence.estimateTokens(
       evidenceList.map(e => e.text).join('\n') + question + rawAnswer
     );
@@ -142,13 +159,16 @@
     const head = document.createElement('header');
     head.className = 'studio-card-meta';
     const trustLabel = citedIndices.size > 0
-      ? `核验出处 ${verifiedCount}/${citedIndices.size}`
-      : (images?.length ? '多图视觉实证解析' : '未引用具体段落 · 属模型推断');
+      ? (exactVerifiedCount < citedIndices.size
+        ? `已核验 ${exactVerifiedCount}/${citedIndices.size} · 建议核对`
+        : `核验出处 ${exactVerifiedCount}/${citedIndices.size}`)
+      : (images?.length ? '仅基于附图分析 · 无文献出处' : '未引用具体段落 · 属模型推断');
+    const trustGrounded = citedIndices.size > 0 && groundedCount > 0;
     head.innerHTML = `<span class="studio-token-tag">${esc(modelName)}</span>`
       + `<span class="studio-token-tag">${retrievalMeta.sourceCount} 份来源 · ${evidenceList.length} 段证据</span>`
       + (images?.length ? `<span class="studio-token-tag">附带 ${images.length} 张图</span>` : '')
       + `<span class="studio-token-tag">~${tokenEst} tokens</span>`
-      + `<span class="studio-trust-tag ${citedIndices.size || images?.length ? 'is-grounded' : 'is-inferred'}">${esc(trustLabel)}</span>`;
+      + `<span class="studio-trust-tag ${trustGrounded ? 'is-grounded' : 'is-inferred'}">${esc(trustLabel)}</span>`;
 
     const body = document.createElement('div');
     body.className = 'studio-answer-body rich-content';
@@ -187,17 +207,26 @@
       jump.className = 'studio-cite-pill';
       jump.dataset.citeTrust = v.status === 'unused' ? 'inferred' : v.status;
       jump.textContent = `[E${num}] ${ev.title} · ${ev.locLabel}`;
-      jump.onclick = () => {
+      jump.onclick = event => {
         const target = v.status === 'verified' && v.matchedQuote ? { ...ev, quote: v.matchedQuote } : ev;
-        if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(target);
-        else void window.DoNoteEvidence.openOrigin(target, () => dialog?.close());
+        openCitationTarget(target, dialog, event);
+      };
+      const peek = document.createElement('button');
+      peek.type = 'button';
+      peek.className = 'studio-source-peek';
+      peek.textContent = '同屏对照';
+      peek.title = '在工坊左栏同屏对照原文，不离开当前对话';
+      peek.onclick = () => {
+        const target = v.status === 'verified' && v.matchedQuote ? { ...ev, quote: v.matchedQuote } : ev;
+        if (window.DoNoteStudioInspector?.openInViewer) void window.DoNoteStudioInspector.openInViewer(target);
+        else openCitationTarget(target, dialog, null);
       };
       const badge = document.createElement('span');
       badge.className = 'studio-ev-badge';
       badge.textContent = v.badge;
       const quote = document.createElement('blockquote');
       quote.textContent = (v.matchedQuote || ev.quote || '').slice(0, 240);
-      item.append(jump, badge, quote);
+      item.append(jump, peek, badge, quote);
       evListHost.append(item);
     });
     evFold.append(evSum, evListHost);

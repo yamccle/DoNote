@@ -26,18 +26,23 @@ async function openPresentationAttachment(file, blob) {
   if (innerWidth < 980) $('pptWorkspace').classList.add('hide-filmstrip');
 
   let presentation = null, activePage = 0, revision = 0, slideSvg = '', saveTimer = 0, wheelLock = 0;
-  let gridMode = false, onlyNoted = false, pseudoFullscreen = false;
-  const mediaCache = new Map(), slideCache = new Map(), blobUrls = new Set();
-  let slideMetas = [], thumbObserver = null;
+  let gridMode = false, onlyNoted = false, pseudoFullscreen = false, customZoom = null;
+  const MAX_SLIDE_CACHE = 24;
+  const mediaCache = new Map(), slideCache = new Map(), staticUrlCache = new Map(), blobUrls = new Set();
+  let slideMetas = [], thumbObserver = null, aiPanelCtrl = null;
 
   const cleanup = () => {
     if (saveTimer) flushSlideNote(activePage + 1);
     clearTimeout(saveTimer);
+    aiPanelCtrl?.abort?.();
+    pauseSlideMedia($('pptSlideSheet'));
     thumbObserver?.disconnect();
     if (document.fullscreenElement === $('pptCenter')) document.exitFullscreen?.().catch(() => {});
     dialog.classList.remove('reader-presentation', 'reader-presentation-expanded');
     for (const url of blobUrls) URL.revokeObjectURL(url);
     blobUrls.clear();
+    staticUrlCache.clear();
+    slideCache.clear();
     presentation?.dispose?.();
   };
   signal.addEventListener('abort', cleanup, { once: true });
@@ -125,30 +130,48 @@ async function openPresentationAttachment(file, blob) {
     if (onlyNoted) renderFilmstripAndGrid();
   }
 
+  function evictSlideCacheIfNeeded() {
+    while (slideCache.size > MAX_SLIDE_CACHE) {
+      const oldestKey = [...slideCache.keys()].find(k => k !== activePage);
+      if (oldestKey === undefined) break;
+      slideCache.delete(oldestKey);
+      const oldUrl = staticUrlCache.get(oldestKey);
+      if (oldUrl) { URL.revokeObjectURL(oldUrl); blobUrls.delete(oldUrl); staticUrlCache.delete(oldestKey); }
+    }
+  }
+
   function renderSlideCached(index) {
-    if (slideCache.has(index)) return slideCache.get(index);
+    if (slideCache.has(index)) {
+      const existing = slideCache.get(index);
+      slideCache.delete(index);
+      slideCache.set(index, existing);
+      return existing;
+    }
     const task = (async () => {
       const engine = await presentationEngine();
-      const rawSvg = engine.renderSlideToSvg(presentation, presentation.slides[index], { textMode: 'svg' });
-      const svg = ensureSvgDimensions(
-        await embedPresentationMediaCached(rawSvg, mediaCache, signal),
-        presentation.width,
-        presentation.height
-      );
-      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      const slide = presentation.slides[index];
+      const [liveRaw, staticRaw] = await Promise.all([
+        embedPresentationMediaCached(engine.renderSlideToSvg(presentation, slide, { textMode: 'html', media: 'player' }), mediaCache, signal),
+        embedPresentationMediaCached(engine.renderSlideToSvg(presentation, slide, { textMode: 'svg' }), mediaCache, signal)
+      ]);
+      const svg = ensureSvgDimensions(liveRaw, presentation.width, presentation.height);
+      const staticSvg = ensureSvgDimensions(stripSvgMediaForStatic(staticRaw), presentation.width, presentation.height);
+      const url = URL.createObjectURL(new Blob([staticSvg], { type: 'image/svg+xml;charset=utf-8' }));
       blobUrls.add(url);
-      return { url, svg };
+      staticUrlCache.set(index, url);
+      return { url, svg, staticSvg };
     })().catch(error => {
       slideCache.delete(index);
       throw error;
     });
     slideCache.set(index, task);
+    evictSlideCacheIfNeeded();
     return task;
   }
 
   function applySlideSizing() {
     if (!presentation) return;
-    const mode = zoomSelect.value;
+    const mode = customZoom !== null ? String(customZoom) : zoomSelect.value;
     const sw = presentation.width || 960, sh = presentation.height || 540;
     if (mode === 'fit') {
       viewport.classList.remove('is-zoomed');
@@ -164,13 +187,14 @@ async function openPresentationAttachment(file, blob) {
       sheet.style.height = Math.round(sh * factor) + 'px';
     }
   }
-  zoomSelect.onchange = applySlideSizing;
+  zoomSelect.onchange = () => { customZoom = null; applySlideSizing(); };
   window.addEventListener('resize', () => { if (!signal.aborted) applySlideSizing(); }, { signal });
 
-  // 放大查看细节时支持鼠标按住拖拽平移画布
+  // 放大查看细节时支持鼠标按住拖拽平移画布（不拦截视频/音频/链接/可选文字）
   let panState = null;
   viewport.addEventListener('pointerdown', event => {
     if (event.button !== 0 || !viewport.classList.contains('is-zoomed')) return;
+    if (event.target?.closest?.('video, audio, [data-media-toggle], a, text, tspan')) return;
     panState = { id: event.pointerId, x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop };
     viewport.classList.add('is-dragging');
     viewport.setPointerCapture(event.pointerId);
@@ -284,6 +308,7 @@ async function openPresentationAttachment(file, blob) {
   }
 
   function setGridMode(enabled) {
+    if (enabled) pauseSlideMedia(sheet);
     gridMode = enabled;
     $('pptGridToggle').setAttribute('aria-pressed', String(enabled));
     $('pptGridView').hidden = !enabled;
@@ -292,6 +317,47 @@ async function openPresentationAttachment(file, blob) {
     if (enabled) renderFilmstripAndGrid();
     else requestAnimationFrame(applySlideSizing);
   }
+  for (const tabBtn of content.querySelectorAll('[data-ppt-side-tab]')) {
+    tabBtn.onclick = () => {
+      const target = tabBtn.dataset.pptSideTab;
+      for (const b of content.querySelectorAll('[data-ppt-side-tab]')) {
+        b.setAttribute('aria-selected', String(b.dataset.pptSideTab === target));
+      }
+      for (const p of content.querySelectorAll('[data-ppt-side-pane]')) {
+        p.hidden = p.dataset.pptSidePane !== target;
+      }
+    };
+  }
+  aiPanelCtrl = typeof bindPresentationAiPanel === 'function' ? bindPresentationAiPanel($('pptAiPane'), {
+    getCurrentSlideInfo: () => {
+      const meta = slideMetas[activePage] || { title: '', text: '', speakerNotes: '' };
+      return {
+        fileName: file.name,
+        page: activePage + 1,
+        total: presentation?.slides?.length || 1,
+        title: meta.title,
+        text: meta.text,
+        speakerNotes: meta.speakerNotes,
+        userNote: slideNoteRecord(activePage + 1)?.note || ''
+      };
+    },
+    captureCurrentSlideDataUrl: async () => {
+      const { url } = await renderSlideCached(activePage);
+      const png = await svgUrlToPngBlob(url, presentation.width, presentation.height, Math.min(1280, (presentation.width || 960) * 1.25));
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(png);
+      });
+    },
+    appendToSlideNote: text => {
+      noteInput.value = (noteInput.value ? noteInput.value.trimEnd() + '\n' : '') + text.trim();
+      fsNoteInput.value = noteInput.value;
+      flushSlideNote(activePage + 1);
+      toast('已将 AI 精读内容写入第 ' + (activePage + 1) + ' 页批注');
+    }
+  }) : null;
   $('pptGridToggle').onclick = () => setGridMode(!gridMode);
   $('pptSearchInput').oninput = () => renderFilmstripAndGrid();
   $('pptFilterNoted').onclick = () => {
@@ -435,9 +501,21 @@ async function openPresentationAttachment(file, blob) {
   };
   $('pptFsNoteClose').onclick = () => { $('pptFullscreenNoteDrawer').hidden = true; };
 
+  function navigateBySlideHref(href) {
+    if (!presentation) return;
+    const total = presentation.slides.length;
+    const token = String(href || '').replace(/^slide:/i, '').trim().toLowerCase();
+    if (token === 'next') void showSlide(activePage + 1);
+    else if (token === 'previous' || token === 'prev') void showSlide(activePage - 1);
+    else if (token === 'first') void showSlide(0);
+    else if (token === 'last') void showSlide(total - 1);
+    else if (/^\d+$/.test(token)) void showSlide(Number(token) - 1);
+  }
+
   async function showSlide(index) {
     if (signal.aborted || !presentation) return;
     if (saveTimer) flushSlideNote(activePage + 1);
+    pauseSlideMedia(sheet);
     activePage = Math.max(0, Math.min(presentation.slides.length - 1, index));
     const slideNumber = activePage + 1, total = presentation.slides.length, version = ++revision;
     session.page = slideNumber;
@@ -460,18 +538,28 @@ async function openPresentationAttachment(file, blob) {
       }
     }
     syncSidePanelForSlide(activePage);
+    aiPanelCtrl?.syncSlide?.(slideNumber, total);
     sheet.setAttribute('aria-busy', 'true');
     applySlideSizing();
 
     try {
       const { url, svg } = await renderSlideCached(activePage);
       if (signal.aborted || revision !== version) return;
-      const image = new Image();
-      image.alt = file.name + ' · 第 ' + slideNumber + ' 页';
-      image.src = url;
-      await image.decode();
-      if (signal.aborted || revision !== version) return;
-      sheet.replaceChildren(image);
+      const mounted = typeof mountInteractiveSlideSvg === 'function'
+        ? mountInteractiveSlideSvg(sheet, svg, {
+          onNavigateSlide: navigateBySlideHref,
+          onOpenPicture: (src, title) => openPresentationPicture(src, title),
+          slideTitle: '幻灯片原始配图 · 第 ' + slideNumber + ' 页'
+        })
+        : null;
+      if (!mounted) {
+        const image = new Image();
+        image.alt = file.name + ' · 第 ' + slideNumber + ' 页';
+        image.src = url;
+        await image.decode();
+        if (signal.aborted || revision !== version) return;
+        sheet.replaceChildren(image);
+      }
       slideSvg = svg;
       // 空闲预热前后相邻页，保证连续翻页零白屏等待
       for (const neighbor of [activePage + 1, activePage - 1]) {
@@ -498,7 +586,20 @@ async function openPresentationAttachment(file, blob) {
   pageInput.onchange = () => void showSlide((Math.round(Number(pageInput.value)) || 1) - 1);
 
   viewport.addEventListener('wheel', event => {
-    if (zoomSelect.value !== 'fit' || event.ctrlKey || Math.abs(event.deltaY) < 18) return;
+    if (event.ctrlKey) {
+      event.preventDefault();
+      const base = customZoom !== null ? customZoom : (zoomSelect.value === 'fit' ? 1 : (Number(zoomSelect.value) || 1));
+      const next = Math.max(0.5, Math.min(3, +(base + (event.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
+      customZoom = next;
+      let opt = zoomSelect.querySelector('option[data-custom-zoom]');
+      if (!opt) { opt = document.createElement('option'); opt.dataset.customZoom = '1'; zoomSelect.append(opt); }
+      opt.value = String(next);
+      opt.textContent = Math.round(next * 100) + '%';
+      zoomSelect.value = String(next);
+      applySlideSizing();
+      return;
+    }
+    if (customZoom !== null || zoomSelect.value !== 'fit' || Math.abs(event.deltaY) < 18) return;
     const now = performance.now();
     if (now - wheelLock < 160) return;
     wheelLock = now;
@@ -507,11 +608,17 @@ async function openPresentationAttachment(file, blob) {
   }, { passive: false, signal });
 
   viewport.addEventListener('dblclick', event => {
+    if (event.target?.closest?.('video, audio, [data-media-toggle], a, text, tspan')) return;
     event.preventDefault();
+    if (sheet.getAttribute('aria-busy') === 'true') return;
     const image = sheet.querySelector('img');
-    if (!image || sheet.getAttribute('aria-busy') === 'true') return;
-    const original = presentationPictureAt(slideSvg, image, event);
-    openPresentationPicture(original || image.src, original ? '幻灯片原始配图 · 第 ' + (activePage + 1) + ' 页' : '幻灯片大图 · 第 ' + (activePage + 1) + ' 页');
+    if (image) {
+      const original = presentationPictureAt(slideSvg, image, event);
+      openPresentationPicture(original || image.src, original ? '幻灯片原始配图 · 第 ' + (activePage + 1) + ' 页' : '幻灯片大图 · 第 ' + (activePage + 1) + ' 页');
+      return;
+    }
+    const staticUrl = staticUrlCache.get(activePage);
+    if (staticUrl) openPresentationPicture(staticUrl, '幻灯片大图 · 第 ' + (activePage + 1) + ' 页');
   }, { signal });
 
   dialog.addEventListener('keydown', event => {
@@ -534,8 +641,20 @@ async function openPresentationAttachment(file, blob) {
     ]);
     if (signal.aborted) return;
     session.annotations = storedMarks;
-    const parsed = await engine.parse(blob);
-    if (signal.aborted) { parsed.dispose?.(); return; }
+    let parsed = null;
+    try {
+      parsed = await engine.parse(blob);
+    } catch (firstErr) {
+      if (firstErr?.name !== 'PasswordRequiredError' || typeof promptPresentationPassword !== 'function') throw firstErr;
+      let retryMsg = '';
+      while (!parsed && !signal.aborted) {
+        const pwd = await promptPresentationPassword(file.name, retryMsg);
+        if (pwd === null) throw firstErr;
+        try { parsed = await engine.parse(blob, { password: pwd }); }
+        catch (e) { retryMsg = '密码不正确或解密失败，请重试（' + (e?.message || '错误') + '）：'; }
+      }
+    }
+    if (signal.aborted) { parsed?.dispose?.(); return; }
     presentation = parsed;
     if (!presentation.slides.length) throw new Error('文件中没有可预览的幻灯片。');
 
