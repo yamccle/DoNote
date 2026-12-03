@@ -19,7 +19,7 @@ function resolveToolPackage(pkgName) {
   const candidates = [
     process.env.DONOTE_LINT_MODULES,
     path.join(repoRoot, 'work/analog-notes/node_modules'),
-    'H:/WorkSpace/Codex/2026-11-03/sites-plugin-sites-openai-curated-remote-2/work/analog-notes/node_modules',
+    'H:/WorkSpace/DoNote_work/work/analog-notes/node_modules',
     path.join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules')
   ].filter(Boolean);
 

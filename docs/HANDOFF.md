@@ -8,7 +8,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 代码在哪
 
-- 仓库根：`H:\WorkSpace\Codex\2026-11-03\sites-plugin-sites-openai-curated-remote-2`
+- 仓库根：`H:\WorkSpace\DoNote_work`（2026-12-03 自 `H:\WorkSpace\Codex\2026-11-03\sites-plugin-sites-openai-curated-remote-2` 迁移；开发分支 `work/r142-installer`，本地 `main` 已对齐 `origin/main`）
 - GitHub 远程：`https://github.com/yamccle/DoNote`（public，只含源码；模型包、发布包、`Data/`、`models/` 不进 Git）
 - 只纳入正式源码（见 `.gitignore`）。`outputs/`、`work/*stage*`、安装目录、`Data/`、`models/` 都在 Git 之外。
 
@@ -30,6 +30,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 - 最新发布 **r153 / 26.1153.0099**（`outputs/r153/`；**GitHub 仅上传增量补丁与发布记录**，完整包与安装器仅在本机保留）。上一完整版为 r150。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
+- 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。
 - 多端协同：本地/云端加密快照为主力备份方案；「云盘文件夹对齐」定位为实验性功能（设置页显著标出提示），`/api/sync/v1` 提供账号级附件归属隔离与确定性无墙钟批注 CRDT。
 - 运行依赖锁定：`docs/releases/runtime-lock.json` 锁定 **r122**（`26.1121.0068`，SHA `6c4da1cf…`），**不要**改成 r123 及以后：发布包不含 `video-runtime/` 构建期资源，改了会构不出来
 - 工作树应为干净；脏树会被 `release.ps1` 直接拒绝
@@ -179,11 +180,11 @@ $previous = '.\outputs\r139\DoNote-Windows-x64-r139.zip'                   # 上
 ## 换手时先做这几件事
 
 ```powershell
-cd H:\WorkSpace\Codex\2026-11-03\sites-plugin-sites-openai-curated-remote-2
+cd H:\WorkSpace\DoNote_work
 & $git log --oneline -8
 & $git tag -l
 & $git status --porcelain
-Get-ChildItem outputs\r134
+Get-ChildItem outputs\r153
 Get-ChildItem outputs -Filter 'DoNote-Models*'
 Get-Content docs\releases\runtime-lock.json
 & $git remote -v
