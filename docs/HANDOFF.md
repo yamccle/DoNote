@@ -1,6 +1,6 @@
 # DoNote 接手说明
 
-> 给接手这个项目的新 AI / 新维护者。先读这份，再读 `AGENTS.md` 和各目录的 `AGENTS.md`（L2 规则），发布流程以 [docs/releases/README.md](releases/README.md) 为准。
+> 给接手这个项目的新 AI / 新维护者。先读 [QUICKSTART.md](QUICKSTART.md)（快速掌握总览），再读这份，最后读 `AGENTS.md` 和各目录的 `AGENTS.md`（L2 规则），发布流程以 [docs/releases/README.md](releases/README.md) 为准。
 
 ## 这是什么
 
