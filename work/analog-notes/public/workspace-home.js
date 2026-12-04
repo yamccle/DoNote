@@ -168,6 +168,8 @@ function renderWorkspaceHome() {
   $('homeResume').innerHTML = '<div class="home-section-head"><h2>' + svg('book') + '继续阅读</h2>'
     + (readings.length ? '<button type="button" class="home-link" data-home-library>全部资料 <span aria-hidden="true">→</span></button>' : '')
     + '</div>' + homeReadingMarkup(readings, profile);
+  const emptyHero = $('homeResume').querySelector('.bento-onboarding-card, .bento-empty-hero');
+  if (emptyHero) window.DoNoteAmbientMedia?.mountEmptyBanner?.(emptyHero, 'home-onboarding');
   const upcoming = $('homePlans');
   upcoming.hidden = !activeCategory('plan');
   if (upcoming.hidden) return;
@@ -227,3 +229,9 @@ $('workspaceHome').addEventListener('click', event => {
   }
 }
 if (ready) renderWorkspaceHome();
+document.addEventListener('workspace-records-changed', () => {
+  if (view === 'resource') {
+    const emptyLib = $('records')?.querySelector('.empty');
+    if (emptyLib) window.DoNoteAmbientMedia?.mountEmptyBanner?.(emptyLib, 'library-empty');
+  }
+});

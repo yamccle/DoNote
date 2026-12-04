@@ -16,9 +16,33 @@
  const launch = $('openPdfSearch');
  const controls = document.createElement('div');
  controls.className = 'row';
- controls.innerHTML = '<label>范围 <select id="workspaceSearchScope"><option value="all">全部</option><option value="pdf">PDF 文献与批注</option><option value="ppt">PPT 讲义与批注</option><option value="video">视频字幕与批注</option><option value="note">记录与笔记</option></select></label><button type="button" class="secondary" id="workspaceSearchPause" hidden>暂停文档索引</button><button type="button" class="secondary" id="workspaceSearchResume" hidden>继续 / 重试索引</button>';
+ controls.innerHTML = '<label class="visually-hidden">范围 <select id="workspaceSearchScope"><option value="all">全部</option><option value="pdf">PDF 文献与批注</option><option value="ppt">PPT 讲义与批注</option><option value="video">视频字幕与批注</option><option value="note">记录与笔记</option></select></label><div id="workspaceSearchScopePills" class="search-scope-segmented" role="group" aria-label="检索范围"></div><button type="button" class="secondary" id="workspaceSearchPause" hidden>暂停文档索引</button><button type="button" class="secondary" id="workspaceSearchResume" hidden>继续 / 重试索引</button>';
  status.before(controls);
  const scope = $('workspaceSearchScope');
+ const scopePills = $('workspaceSearchScopePills');
+ const SCOPE_LABELS = [['all', '全部'], ['pdf', 'PDF'], ['ppt', 'PPT'], ['video', '视频'], ['note', '笔记']];
+ function syncScopePills() {
+  if (!scopePills) return;
+  for (const btn of scopePills.querySelectorAll('button[data-scope]')) {
+   btn.setAttribute('aria-pressed', String(btn.dataset.scope === scope.value));
+  }
+ }
+ if (scopePills) {
+  scopePills.replaceChildren(...SCOPE_LABELS.map(([val, text]) => {
+   const btn = document.createElement('button');
+   btn.type = 'button';
+   btn.dataset.scope = val;
+   btn.textContent = text;
+   btn.setAttribute('aria-pressed', String(val === scope.value));
+   btn.onclick = () => {
+    if (scope.value === val) return;
+    scope.value = val;
+    syncScopePills();
+    scope.dispatchEvent(new Event('change'));
+   };
+   return btn;
+  }));
+ }
  const pause = $('workspaceSearchPause');
  const resume = $('workspaceSearchResume');
  $('pdfSearchTitle').textContent = '全库全文检索';
@@ -475,21 +499,31 @@
   }
  }
 
- function openSearch() {
-  if (!ensureReady() || dialog.open) return;
+ function openSearch(initialQuery = '') {
+  if (!ensureReady()) return;
   if (typeof MiniSearch !== 'function') { toast('本地检索组件未加载。'); return; }
-  const current = {profileId: appState.activeId, failures: new Map(), paused: false};
-  resetCache(current.profileId);
-  session = current;
-  input.value = '';
-  scope.value = 'all';
-  results.replaceChildren();
-  status.textContent = '';
-  pause.hidden = true;
-  resume.hidden = true;
-  dialog.showModal();
+  const preset = typeof initialQuery === 'string' ? initialQuery.trim() : '';
+  if (!dialog.open) {
+   const current = {profileId: appState.activeId, failures: new Map(), paused: false};
+   resetCache(current.profileId);
+   session = current;
+   scope.value = 'all';
+   syncScopePills();
+   results.replaceChildren();
+   status.textContent = '';
+   pause.hidden = true;
+   resume.hidden = true;
+   dialog.showModal();
+  }
+  input.value = preset;
   input.focus();
+  if (preset) {
+   input.select();
+   runCurrent();
+  }
  }
+
+ window.openWorkspaceFulltextSearch = openSearch;
 
  function runCurrent(retry = false) {
   if (!session || !activeProfile(session)) return;
@@ -498,7 +532,7 @@
   void runSearch(session, retry);
  }
 
- launch.onclick = openSearch;
+ launch.onclick = () => openSearch('');
  results.addEventListener('focusout', () => {
   const current = session;
   if (current?.run) setTimeout(() => drawResults(current, current.run), 0);

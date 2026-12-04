@@ -12,19 +12,160 @@
 }
 #recordTypeChoices button span {display:inline-flex;flex:none;color:var(--accent)}
 #recordTypeChoices button svg {width:18px;height:18px}
-#editor .editor-body {display:grid;align-content:start;gap:14px}
+#editor .modalhead .editor-head-actions {margin-inline-start:auto;margin-inline-end:6px}
+#editor .modalhead #editorModeBtn {
+ height:28px;min-height:28px;padding:0 10px;border-radius:8px;
+ border:1px solid transparent;background:color-mix(in srgb, var(--ink) 5%, transparent);
+ color:var(--text-soft);font-size:12.5px;box-shadow:none;
+}
+#editor .modalhead #editorModeBtn:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--ink) 9%, transparent);color:var(--ink);
+}
+#editor .editor-type-pills {
+ display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px;
+ width:fit-content;max-width:100%;padding:3px;border-radius:10px;
+ background:color-mix(in srgb, var(--ink) 5%, transparent);
+}
+#editor .editor-type-pills[hidden] {display:none !important}
+#editor .editor-type-pills button {
+ height:26px;min-height:26px;padding:0 10px;border:0;border-radius:7px;
+ background:transparent;color:var(--text-soft);font-size:12.5px;font-weight:500;
+ cursor:pointer;box-shadow:none;
+ transition:background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+#editor .editor-type-pills button:is(:hover,:focus-visible) {color:var(--ink)}
+#editor .editor-type-pills button[aria-pressed="true"] {
+ background:var(--surface);color:var(--ink);font-weight:600;
+ box-shadow:0 1px 3px rgba(15, 23, 42, 0.1);
+}
+:root[data-theme="dark"] #editor .editor-type-pills button[aria-pressed="true"] {
+ background:rgba(255, 255, 255, 0.12);color:#f8fafc;
+}
+#editor .editor-body {display:grid;align-content:start;gap:12px}
 #editor .editor-body .field {min-width:0;margin:0}
 #editor .editor-record-heading {
- display:grid;grid-template-columns:minmax(0,1fr) minmax(138px, .38fr);gap:12px
+ display:grid;grid-template-columns:minmax(0,1fr);gap:8px
 }
-#editor .editor-record-heading #title {font-size:1.06rem;font-weight:600}
+#editor .editor-type-select-field {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#editor .editor-record-heading #title {
+ font-size:1.12rem;font-weight:650;padding:6px 4px;
+ border:0;border-bottom:1px solid color-mix(in srgb, var(--line) 80%, transparent);
+ border-radius:0;background:transparent;box-shadow:none;
+}
+#editor .editor-record-heading #title:focus {
+ border-bottom-color:var(--accent);outline:none;box-shadow:none;
+}
 #editor .editor-body :is(input,select,textarea) {min-width:0}
 #editor .editor-body select {max-width:100%}
 #editor #planFields:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
 #editor .editor-content > label {margin-block-end:2px}
-#editor:not(.document-page) .editor-content .rich-editor {min-height:124px;height:clamp(136px,30dvh,260px)}
-#editor .editor-toolbar {gap:5px;padding:5px 8px}
-#editor .editor-toolbar #insertInlineImage {border-inline-start:1px solid var(--line);padding-inline-start:10px}
+#editor .rich-wrap {
+ border-radius:12px;
+ border:1px solid color-mix(in srgb, var(--line) 82%, transparent);
+ background:var(--surface);
+ overflow:hidden;
+ transition:border-color 140ms ease, box-shadow 140ms ease;
+}
+#editor .rich-wrap:focus-within {
+ border-color:color-mix(in srgb, var(--accent) 45%, var(--line));
+ box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+#editor:not(.document-page) .editor-content .rich-editor {
+ min-height:160px;height:clamp(168px,34dvh,300px);padding:12px 14px;border:0;
+}
+#editor .rich-editor:empty::before {
+ content:attr(data-placeholder);
+ color:var(--muted);opacity:0.72;pointer-events:none;font-size:13.5px;
+}
+#editor .editor-toolbar {
+ display:flex;align-items:center;flex-wrap:wrap;gap:3px;
+ padding:6px 8px;border:0;border-bottom:1px solid color-mix(in srgb, var(--line) 75%, transparent);
+ background:color-mix(in srgb, var(--surface-soft) 72%, var(--surface));
+}
+#editor .editor-toolbar .rich-tool,
+#editor .editor-toolbar #insertInlineImage {
+ display:inline-flex;align-items:center;justify-content:center;gap:4px;
+ min-width:28px;height:28px;min-height:28px;padding:0 7px;
+ border:1px solid transparent;border-radius:7px;background:transparent;
+ color:var(--text-soft);font-size:13px;font-weight:600;box-shadow:none;
+}
+#editor .editor-toolbar .rich-tool:is(:hover,:focus-visible),
+#editor .editor-toolbar #insertInlineImage:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--ink) 6%, transparent);color:var(--ink);
+}
+#editor .editor-toolbar .rich-tool[aria-pressed="true"] {
+ background:color-mix(in srgb, var(--accent) 12%, transparent);color:var(--accent);
+}
+#editor .editor-toolbar .rich-tool-sep {
+ width:1px;height:16px;margin:0 3px;background:color-mix(in srgb, var(--line) 85%, transparent);
+}
+#editor .editor-toolbar #insertInlineImage {
+ border-inline-start:1px solid color-mix(in srgb, var(--line) 80%, transparent);
+ border-radius:0 7px 7px 0;padding-inline:10px 8px;margin-inline-start:2px;font-weight:500;
+}
+#editor .image-width-presets {display:inline-flex;align-items:center;gap:3px}
+#editor .image-width-presets button {
+ height:24px;min-height:24px;padding:0 7px;border-radius:6px;
+ border:1px solid color-mix(in srgb, var(--line) 85%, transparent);
+ background:var(--surface);color:var(--text-soft);font-size:12px;box-shadow:none;
+}
+#editor .image-width-presets button:hover {border-color:var(--accent);color:var(--accent)}
+
+/* 正文富文本排版样式（编辑器与详情页共用） */
+.rich-content h1 {font-size:1.35rem;font-weight:700;margin:0.4em 0 0.25em;line-height:1.35}
+.rich-content h2 {font-size:1.15rem;font-weight:650;margin:0.4em 0 0.2em;line-height:1.4}
+.rich-content h3 {font-size:1.02rem;font-weight:600;margin:0.35em 0 0.15em;line-height:1.45}
+.rich-content blockquote {
+ margin:0.45em 0;padding:4px 12px;
+ border-inline-start:3px solid color-mix(in srgb, var(--accent) 55%, var(--line));
+ background:color-mix(in srgb, var(--accent) 5%, transparent);
+ color:var(--text-soft);border-radius:0 8px 8px 0;
+}
+.rich-content pre {
+ margin:0.45em 0;padding:10px 12px;border-radius:9px;
+ background:color-mix(in srgb, var(--ink) 5%, var(--surface-soft));
+ font:13px/1.55 var(--font-mono);overflow:auto;
+}
+.rich-content hr {border:0;border-top:1px solid var(--line);margin:0.75em 0}
+.rich-content ul.rich-checklist {list-style:none;padding-inline-start:0;margin:0.35em 0}
+.rich-content ul.rich-checklist li[data-checked] {
+ position:relative;padding-inline-start:24px;margin:4px 0;cursor:text;
+}
+.rich-content ul.rich-checklist li[data-checked]::before {
+ content:'';position:absolute;inset-inline-start:2px;top:4px;width:15px;height:15px;
+ border-radius:4px;border:1.5px solid color-mix(in srgb, var(--muted) 65%, var(--line));
+ background:var(--surface);cursor:pointer;
+}
+.rich-content ul.rich-checklist li[data-checked="1"] {color:var(--muted);text-decoration:line-through}
+.rich-content ul.rich-checklist li[data-checked="1"]::before {
+ content:'✓';display:grid;place-items:center;font-size:12px;line-height:1;font-weight:700;
+ border-color:var(--accent);background:var(--accent);color:#fff;text-decoration:none;
+}
+
+/* `/` 斜杠快捷插入浮层 */
+.rich-slash-menu {
+ position:absolute;z-index:30;width:196px;padding:5px;border-radius:12px;
+ border:1px solid color-mix(in srgb, var(--line) 85%, transparent);
+ background:color-mix(in srgb, var(--surface) 94%, transparent);
+ backdrop-filter:blur(16px) saturate(160%);
+ box-shadow:0 12px 32px -6px rgba(15, 23, 42, 0.2);
+ display:grid;gap:2px;
+}
+:root[data-theme="dark"] .rich-slash-menu {
+ background:rgba(24, 29, 40, 0.94);border-color:rgba(255,255,255,0.1);
+}
+.rich-slash-menu[hidden] {display:none !important}
+.rich-slash-item {
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ width:100%;height:30px;padding:0 9px;border:0;border-radius:7px;
+ background:transparent;color:var(--ink);font:500 13px/1 var(--font-ui);cursor:pointer;box-shadow:none;
+}
+.rich-slash-item.is-active,
+.rich-slash-item:hover {background:color-mix(in srgb, var(--accent) 11%, transparent);color:var(--accent)}
+.rich-slash-item kbd {
+ font:500 12px/1 var(--font-mono);color:var(--muted);
+ background:color-mix(in srgb, var(--ink) 5%, transparent);padding:2px 5px;border-radius:5px;
+}
 #editor #editorFormatting {min-width:0}
 #editor #editorFormatting[open] {flex:1 1 100%;border-block-start:1px solid var(--line);padding-block-start:4px}
 #editor #editorFormatting summary {

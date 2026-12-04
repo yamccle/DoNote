@@ -317,17 +317,17 @@ async function testRecordEditor(page) {
 
     await page.locator('[data-rail-view="all"]').click();
     await clickNew();
-    await picker.waitFor();
-    assert.equal(await editor.isVisible(), false);
+    await editor.waitFor();
+    assert.equal(await picker.isVisible(), false, '总览新建应跳过类型选择弹窗直接开写');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'richBody', '新建记录应直接聚焦正文区');
     await page.keyboard.press('Escape');
-    await picker.waitFor({ state: 'hidden' });
+    await editor.waitFor({ state: 'hidden' });
 
     await page.keyboard.press('Control+n');
-    await picker.locator('button[data-record-type="plan"]').click();
     await editor.waitFor();
+    await page.locator('#editorTypePills button[data-editor-type="plan"]').click();
     assert.equal(await picker.isVisible(), false);
     assert.equal(await type.inputValue(), 'plan');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'title');
     assert.equal(await page.locator('#editorMetadata').getAttribute('open'), null);
     assert.equal(await page.locator('#editorResources').getAttribute('open'), null);
     assert.equal(await page.locator('#addAttachments').evaluate(button => {
@@ -376,10 +376,21 @@ async function testRecordEditor(page) {
       return note && { type: note.type, planEnd: note.planEnd, tags: note.tags, url: note.url || '' };
     }, recordTitle);
     assert.deepEqual(saved, { type: 'plan', planEnd: '2026-12-02', tags: ['发布回归'], url: '' });
+
+    // 验证免标题直接写正文 + 1.5s 自动保存落库
+    await page.locator('[data-rail-view="journal"]').click();
+    await clickNew();
+    await editor.waitFor();
+    await page.locator('#richBody').fill('免标题自动保存验证首行\n第二行正文内容');
+    await page.waitForFunction(() => document.querySelector('#saveHint')?.textContent.includes('已自动保存'), null, { timeout: 6000 });
+    await page.keyboard.press('Escape');
+    await editor.waitFor({ state: 'hidden' });
+    const autoSaved = await page.evaluate(() => records.find(r => r.title === '免标题自动保存验证首行'));
+    assert.ok(autoSaved, '无标题输入正文后应自动推导标题并自动保存落库');
   } finally {
     await page.setViewportSize(viewport);
   }
-  console.log('PASS record editor: scoped entry, overview picker, narrow window, resume and type switching');
+  console.log('PASS record editor: direct quick-note, type pills, auto-save, narrow window, resume and type switching');
 }
 
 async function testDraft(page) {
@@ -531,7 +542,9 @@ async function testFolderManagement(page) {
 
     await library.locator('[data-folder-manage]').click();
     await folderRow(ids.source).waitFor();
-    assert.equal(await folderRow(ids.child).count(), 0, '子文件夹默认折叠');
+    assert.equal(await folderRow(ids.child).count(), 1, '顶层文件夹默认展开以展示目录层级');
+    await folderRow(ids.source).locator('[data-folder-toggle]').click();
+    assert.equal(await folderRow(ids.child).count(), 0, '点击切换按钮可折叠子文件夹');
     await folderRow(ids.source).locator('[data-folder-toggle]').click();
     await folderRow(ids.child).waitFor();
     await managerSearch.fill(labels.renamed);

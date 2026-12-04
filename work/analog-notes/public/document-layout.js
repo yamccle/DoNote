@@ -58,6 +58,18 @@ async function showOriginalBlob(file,blob){
 }
 richEditor.addEventListener('click',e=>{if(!e.target.closest('[data-image-id]'))selectInlineImage(null)});
 $('imageWidth').onchange=()=>{if(selectedInlineImage){applyImageWidth(selectedInlineImage,Number($('imageWidth').value)||70);$('imageWidth').value=selectedInlineImage.dataset.width}};
+(()=>{
+ const bar=$('imageTools'),widthInput=$('imageWidth');
+ if(!bar||!widthInput||bar.dataset.presetsAdded)return;
+ bar.dataset.presetsAdded='1';
+ const wrap=document.createElement('span');wrap.className='image-width-presets';
+ for(const pct of [50,75,100]){
+  const btn=document.createElement('button');btn.type='button';btn.textContent=pct+'%';btn.title='设为 '+pct+'% 宽度';
+  btn.onclick=()=>{if(!selectedInlineImage)return;applyImageWidth(selectedInlineImage,pct);widthInput.value=String(pct)};
+  wrap.append(btn);
+ }
+ widthInput.closest('label')?.after(wrap);
+})();
 document.querySelectorAll('[data-image-align]').forEach(b=>b.onclick=()=>{if(selectedInlineImage){selectedInlineImage.dataset.align=b.dataset.imageAlign;selectInlineImage(selectedInlineImage);syncRichBody()}});
 $('imageOriginal').onclick=()=>{const a=draftAttachments.find(a=>a.id===selectedInlineImage?.dataset.imageId);if(a)openInlineOriginal(a,true)};
 $('removeInlineImage').onclick=()=>{if(selectedInlineImage){selectedInlineImage.remove();selectInlineImage(null);syncRichBody();toast('已移出正文，原图仍保存在附件中')}};

@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 读取栏目工具栏控件、窗口宽度和主题颜色。
- * [OUTPUT]: 布置紧凑工具栏和原生筛选浮层。
- * [POS]: 搜索随窗口换行。次要操作折叠在同一位置。
+ * [OUTPUT]: 布置统一 34px 高度的苹果风幽灵工具栏、紧凑分组毛玻璃菜单与搜索框内全文直达按钮。
+ * [POS]: 搜索随窗口换行，次要操作折叠于「···」紧凑菜单中，保持低噪留白。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 .workspace-toolbar-source,
 .workspace-toolbar[hidden],
 .workspace-toolbar [hidden],
-:is(#workspaceFilters,#workspaceMore) [hidden],
+:is(#workspaceFilters,#workspaceMore,#libraryMore) [hidden],
 #resultCount[hidden] {display:none !important}
 
 .searchrow.workspace-toolbar {
@@ -15,33 +15,162 @@
  margin-block:0 12px;
 }
 .workspace-toolbar > .searchbox {
- flex:1 1 200px;min-width:0;max-width:none;min-height:35px;margin:0;
+ flex:1 1 200px;min-width:0;max-width:none;
+ height:34px;min-height:34px;margin:0;padding:0 5px 0 11px;
+ border-radius:10px;
+ border:1px solid color-mix(in srgb, var(--line) 82%, transparent);
+ background:color-mix(in srgb, var(--surface) 88%, var(--surface-soft));
+ box-shadow:none;
+ transition:border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
+.workspace-toolbar > .searchbox:focus-within {
+ border-color:var(--accent);
+ background:var(--surface);
+ box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.workspace-toolbar > .searchbox input {
+ height:32px;min-height:0;padding:0;font-size:13px;
+}
+.searchbox-fulltext-btn {
+ flex:none;display:inline-flex;align-items:center;justify-content:center;
+ height:24px;min-height:24px;padding:0 8px;margin-inline-start:4px;
+ border:0;border-radius:7px;
+ background:color-mix(in srgb, var(--ink) 5.5%, transparent);
+ color:var(--text-soft);font-size:12px;font-weight:500;line-height:1;
+ cursor:pointer;box-shadow:none;
+ transition:background-color 130ms ease, color 130ms ease;
+}
+.searchbox-fulltext-btn:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--accent) 12%, transparent);
+ color:var(--accent);
+}
+
 .workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) {
- display:flex;flex-wrap:wrap;align-items:center;gap:5px;
+ display:flex;flex-wrap:wrap;align-items:center;gap:4px;
  min-width:0;margin:0;padding:0;
 }
+.workspace-toolbar .view-mode-segmented {
+ height:34px;min-height:34px;padding:3px;border-radius:10px;
+ border:0;
+ background:color-mix(in srgb, var(--ink) 5.5%, transparent);
+}
+.workspace-toolbar .view-mode-segmented button {
+ height:28px;min-height:28px;padding:0 9px;border-radius:7px;font-size:12.5px;
+}
 .workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) > button {
- min-height:35px;padding:4px 8px;white-space:normal;
- color:var(--ink);font-size:var(--type-label);box-shadow:none;
+ height:34px;min-height:34px;padding:0 10px;white-space:nowrap;
+ border-radius:9px;
+ border:1px solid transparent;
+ background:transparent;
+ color:var(--text-soft);font-size:13px;font-weight:500;box-shadow:none;
+ transition:background-color 130ms ease, color 130ms ease, border-color 130ms ease;
 }
-.workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) > .primary {color:var(--on-strong)}
-.workspace-toolbar button[data-active-filters]:not([data-active-filters="0"]) {
- border-color:var(--accent);color:var(--accent);background:var(--surface-soft);
+.workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) > button:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--ink) 5.5%, transparent);
+ color:var(--ink);
 }
-.workspace-toolbar button[aria-pressed="true"] {border-color:var(--accent);background:var(--surface-soft)}
+.workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) > .primary {
+ background:var(--accent);color:var(--on-strong);border-color:transparent;
+}
+.workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) > .primary:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--accent) 90%, #000);color:var(--on-strong);
+}
+.workspace-toolbar button.toolbar-more-icon-btn {
+ width:34px;min-width:34px;padding:0;
+ display:inline-flex;align-items:center;justify-content:center;
+}
+.workspace-toolbar button[data-active-filters]:not([data-active-filters="0"]),
+.workspace-toolbar button[aria-pressed="true"] {
+ border-color:color-mix(in srgb, var(--accent) 26%, transparent);
+ color:var(--accent);
+ background:color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* ── Apple 风格紧凑分组弹出菜单 ── */
+.library-toolbar-popup {
+ width:min(212px,calc(100vw - 16px));
+ padding:5px;
+ border-radius:12px;
+ border:1px solid color-mix(in srgb, var(--line) 86%, transparent);
+ background:color-mix(in srgb, var(--surface) 92%, transparent);
+ backdrop-filter:blur(18px) saturate(160%);
+ box-shadow:0 10px 30px -6px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+:root[data-theme="dark"] .library-toolbar-popup {
+ background:rgba(24, 29, 40, 0.9);
+ border-color:rgba(255, 255, 255, 0.1);
+ box-shadow:0 14px 36px -6px rgba(0, 0, 0, 0.55);
+}
+#workspaceFilters.library-toolbar-popup,
+#libraryFilters.library-toolbar-popup {
+ width:min(272px,calc(100vw - 16px));
+ padding:10px;
+ overflow-x:hidden;
+}
+#libraryFilters > *,
+#workspaceFilters > *,
+#workspaceTopics {
+ min-width:0;width:100%;max-width:100%;box-sizing:border-box;
+}
+#libraryFilters select,
+#workspaceFilters select,
+#allSidebarTopics {
+ min-width:0;width:100%;max-width:100%;box-sizing:border-box;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#workspaceTopics .side-tags {
+ display:flex;flex-wrap:wrap;gap:5px;margin:8px 0;
+}
+:is(#workspaceMore,#libraryMore,#libraryAdd):popover-open {
+ display:grid;gap:2px;padding:5px;
+}
+.library-toolbar-action {
+ display:flex;align-items:center;gap:8px;
+ width:100%;min-height:30px;padding:5px 9px;
+ text-align:start;border:0;border-radius:7px;
+ background:transparent;color:var(--ink);
+ font:500 13px/1.3 var(--font-ui);box-shadow:none;
+ transition:background-color 110ms ease, color 110ms ease;
+}
+.library-toolbar-action:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--accent) 10%, transparent);
+ color:var(--accent);
+}
+.toolbar-menu-ico {
+ width:14px;height:14px;flex:none;display:inline-flex;align-items:center;justify-content:center;
+ color:var(--muted);transition:color 110ms ease;
+}
+.toolbar-menu-ico svg {width:14px;height:14px}
+.library-toolbar-action:is(:hover,:focus-visible) .toolbar-menu-ico {color:var(--accent)}
+.toolbar-menu-divider {
+ height:1px;margin:3px 6px;
+ background:color-mix(in srgb, var(--line) 80%, transparent);
+}
+
 .workspace-toolbar-field {
  display:grid;gap:4px;min-width:0;color:var(--muted);font-size:var(--type-label);
 }
-.workspace-toolbar-field select {width:100%;min-width:0}
+.workspace-toolbar-field select {width:100%;min-width:0;height:32px;border-radius:8px}
 .workspace-toolbar-checkbox {
  display:flex;align-items:center;gap:6px;margin:4px 0;
- color:var(--ink);font-size:var(--type-control);
+ color:var(--ink);font-size:13px;
 }
 .workspace-toolbar-checkbox > input {width:auto;margin:0}
-#workspaceMore:popover-open {gap:2px;padding:6px}
 #resultCount {display:block;margin-block:4px 8px}
 #libraryBatchActions:not([hidden]) {display:flex;flex-wrap:wrap;margin-block:0 10px}
+
+/* 资料库二级文件夹栏降噪：去掉大白框，贴合苹果轻量工具栏 */
+#libraryFolders .library-folder-actions button,
+#libraryFolders button.secondary {
+ height:30px;min-height:30px;padding:0 9px;border-radius:8px;
+ border:1px solid transparent;background:transparent;
+ color:var(--text-soft);font-size:12.5px;box-shadow:none;
+}
+#libraryFolders .library-folder-actions button:is(:hover,:focus-visible),
+#libraryFolders button.secondary:is(:hover,:focus-visible) {
+ background:color-mix(in srgb, var(--ink) 5.5%, transparent);
+ color:var(--ink);
+}
 
 @media(max-width:620px) {
  .workspace-toolbar > .searchbox {flex-basis:100%}

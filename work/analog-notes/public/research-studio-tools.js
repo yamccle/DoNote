@@ -693,70 +693,7 @@
     if (!hostEl) return;
     const pane = hostEl.querySelector('[data-studio-pane="drafts"]');
     if (!pane) return;
-    syncDraftBadge();
-    const pending = window.DoNoteEvidence.listDrafts(appState?.activeId).filter(d => d.state === 'pending');
-    pane.replaceChildren();
-    const intro = document.createElement('p');
-    intro.className = 'studio-muted-note';
-    intro.textContent = 'AI 生成的对比表、综述与简报均暂存在此，由你确认目标栏目后才正式写入记录库并建立反向引用。';
-    pane.append(intro);
-
-    if (!pending.length) {
-      const empty = document.createElement('div');
-      empty.className = 'studio-tool-box';
-      empty.textContent = '当前没有待确认的 AI 草稿。';
-      pane.append(empty);
-      return;
-    }
-
-    for (const d of pending) {
-      const card = document.createElement('article');
-      card.className = 'studio-draft-card';
-      card.dataset.draftId = d.id;
-      const titleInp = document.createElement('input');
-      titleInp.value = d.title;
-      titleInp.setAttribute('aria-label', '草稿标题');
-      const typeSel = document.createElement('select');
-      for (const [k, label] of [['paper', '文献阅读笔记'], ['issue', '问题与课题'], ['journal', '工作日志'], ['study', '学习日志']]) {
-        if (statusOptions?.[k]) typeSel.add(new Option(`归入：${label}`, k, false, d.recordType === k));
-      }
-      const preview = document.createElement('pre');
-      preview.className = 'studio-draft-preview';
-      preview.textContent = d.body.slice(0, 360) + (d.body.length > 360 ? '…' : '');
-      const meta = document.createElement('span');
-      meta.className = 'studio-muted-note';
-      meta.textContent = `附带 ${d.pdfEvidence?.length || 0} 处可回跳 PDF 原文引用`;
-
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end';
-      const discardBtn = document.createElement('button');
-      discardBtn.type = 'button';
-      discardBtn.className = 'secondary';
-      discardBtn.textContent = '丢弃';
-      discardBtn.onclick = () => {
-        window.DoNoteEvidence.rejectDraft(d.id);
-        renderDraftsInbox();
-      };
-      const acceptBtn = document.createElement('button');
-      acceptBtn.type = 'button';
-      acceptBtn.className = 'primary';
-      acceptBtn.textContent = '确认写入记录库';
-      acceptBtn.onclick = async () => {
-        try {
-          window.DoNoteEvidence.saveDraft({ ...d, title: titleInp.value.trim() || d.title, recordType: typeSel.value });
-          const saved = await window.DoNoteEvidence.acceptDraft(d.id);
-          await window.DoNoteStudio?.refreshSources?.();
-          renderDraftsInbox();
-          toast('已确认写入记录库并建立出处回跳', {
-            label: '查看记录',
-            run: () => { $('researchStudioDialog')?.close(); showDetail(saved.id); }
-          });
-        } catch (err) { toast(err.message); }
-      };
-      row.append(discardBtn, acceptBtn);
-      card.append(titleInp, typeSel, preview, meta, row);
-      pane.append(card);
-    }
+    window.DoNoteStudioDigest?.renderDraftsInbox?.(pane, { syncDraftBadge });
   }
 
   function mountToolsPane(container) {

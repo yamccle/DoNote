@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取现有搜索、筛选和栏目操作控件。
- * [OUTPUT]: 在同一工具栏布置常用操作，显示已应用的筛选数量。
+ * [OUTPUT]: 在同一工具栏布置统一高度的苹果风幽灵控件、紧凑分组「···」菜单、搜索框全文直达与已应用筛选计数。
  * [POS]: 保留控件的 ID 和事件，复用资料库的原生浮层。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,51 @@ const workspaceToolbarButtons=document.createElement('div');
 const workspaceToolbarPopovers=new Map();
 let workspaceToolbarView;
 
+const TOOLBAR_MORE_SVG='<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/></svg>';
+const TOOLBAR_MENU_ICONS={
+ openPdfSearch:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>',
+ importGrokPlan:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 9h3.5"/></svg>',
+ importExisting:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5m-2.8-2.8L8 10l2.8-2.8M3 12.5h10"/></svg>',
+ weeklyBtn:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M5.5 2v2.5M10.5 2v2.5M2.5 6.8h11"/></svg>',
+ createRecordFolder:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 4.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.3 1.5h4.7a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/><path d="M8 7.2v3.6M6.2 9h3.6"/></svg>',
+ openFolderManager:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 4.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.3 1.5h4.7a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/></svg>',
+ openLiteratureMatrix:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M2.5 6.5h11M6.5 6.5v7"/></svg>',
+ openTrash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6 4.5V3.2h4v1.3M4.5 4.5l.6 8.3a1.2 1.2 0 0 0 1.2 1.1h3.4a1.2 1.2 0 0 0 1.2-1.1l.6-8.3"/></svg>',
+ openCitationManager:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h9M3.5 8.5h9M3.5 11.5h5.5"/></svg>'
+};
+
+function decorateMenuAction(button){
+ if(!button||button.dataset.menuDecorated)return button;
+ const icon=TOOLBAR_MENU_ICONS[button.id];
+ if(icon){
+  const badge=document.createElement('span');
+  badge.className='toolbar-menu-ico';
+  badge.setAttribute('aria-hidden','true');
+  badge.innerHTML=icon;
+  button.prepend(badge);
+ }
+ button.dataset.menuDecorated='1';
+ return button;
+}
+
+function makeMoreIconButton(button){
+ if(!button)return;
+ button.classList.add('toolbar-more-icon-btn');
+ button.setAttribute('aria-label','更多操作');
+ button.title='更多操作';
+ button.innerHTML=TOOLBAR_MORE_SVG;
+}
+
+function syncMenuDividers(panel){
+ if(!panel)return;
+ for(const div of panel.querySelectorAll('.toolbar-menu-divider')){
+  let prev=div.previousElementSibling,next=div.nextElementSibling,hasPrev=false,hasNext=false;
+  while(prev){if(!prev.classList.contains('toolbar-menu-divider')&&!prev.hidden){hasPrev=true;break}prev=prev.previousElementSibling}
+  while(next){if(!next.classList.contains('toolbar-menu-divider')&&!next.hidden){hasNext=true;break}next=next.nextElementSibling}
+  div.hidden=!(hasPrev&&hasNext);
+ }
+}
+
 function positionToolbarPopover(button,panel){
  const anchor=button.getBoundingClientRect(),gap=6,margin=8;
  const below=innerHeight-anchor.bottom-gap-margin,above=anchor.top-gap-margin;
@@ -18,7 +63,8 @@ function positionToolbarPopover(button,panel){
  const opensBelow=below>=panel.getBoundingClientRect().height||below>=above;
  panel.style.maxHeight=Math.max(32,Math.min(430,opensBelow?below:above))+'px';
  const {width,height}=panel.getBoundingClientRect();
- panel.style.left=Math.max(margin,Math.min(anchor.left,innerWidth-width-margin))+'px';
+ const preferredLeft=anchor.right-width>=margin?anchor.right-width:anchor.left;
+ panel.style.left=Math.max(margin,Math.min(preferredLeft,innerWidth-width-margin))+'px';
  panel.style.top=Math.max(margin,opensBelow?anchor.bottom+gap:anchor.top-height-gap)+'px';
 }
 
@@ -50,7 +96,7 @@ function makeToolbarFilter(label,control){
 function styleToolbarMenuItem(button){
  button.classList.remove('primary','secondary');
  button.classList.add('library-toolbar-action');
- return button;
+ return decorateMenuAction(button);
 }
 
 workspaceToolbar.classList.add('workspace-toolbar');
@@ -61,6 +107,33 @@ workspaceToolbar.append(workspaceToolbarButtons,$('libraryControls'));
 workspaceToolbar.after($('libraryBatchActions'));
 $('records').before($('resultCount'));
 for(const id of ['recordTools','recordFolderBar'])$(id).classList.add('workspace-toolbar-source');
+
+const searchBoxWrap=workspaceToolbar.querySelector('.searchbox');
+if(searchBoxWrap&&!$('searchFulltextShortcut')){
+ const fullBtn=document.createElement('button');
+ fullBtn.type='button';
+ fullBtn.id='searchFulltextShortcut';
+ fullBtn.className='searchbox-fulltext-btn';
+ fullBtn.title='在 PDF / PPT / 视频正文中全文检索（按 Enter 直达）';
+ fullBtn.setAttribute('aria-label','全库全文检索');
+ fullBtn.innerHTML='<span>全文</span>';
+ fullBtn.onclick=event=>{
+  event.preventDefault();
+  event.stopPropagation();
+  const q=$('search')?.value.trim()||'';
+  if(typeof window.openWorkspaceFulltextSearch==='function')window.openWorkspaceFulltextSearch(q);
+  else $('openPdfSearch')?.click();
+ };
+ searchBoxWrap.append(fullBtn);
+ $('search')?.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.isComposing)return;
+  const q=$('search').value.trim();
+  if(!q)return;
+  event.preventDefault();
+  if(typeof window.openWorkspaceFulltextSearch==='function')window.openWorkspaceFulltextSearch(q);
+  else $('openPdfSearch')?.click();
+ });
+}
 
 const workspaceFiltersPanel=addToolbarPopover('workspaceFilters','筛选');
 const workspaceSortField=makeToolbarFilter('排序',$('sort'));
@@ -77,12 +150,22 @@ for(const id of ['workWeeklyBtn','studyWeeklyBtn','currentRecordFolderActions'])
 }
 
 const workspaceMorePanel=addToolbarPopover('workspaceMore','更多');
+makeMoreIconButton($('workspaceMoreToggle'));
+makeMoreIconButton($('libraryMoreToggle'));
 const workspaceSearchAction=styleToolbarMenuItem($('openPdfSearch'));
-workspaceMorePanel.append(...['importGrokPlan','importExisting','weeklyBtn','createRecordFolder','openFolderManager'].map(id=>styleToolbarMenuItem($(id))),workspaceSearchAction);
+const makeMenuDivider=()=>{const d=document.createElement('div');d.className='toolbar-menu-divider';d.setAttribute('role','separator');return d};
+workspaceMorePanel.append(
+ workspaceSearchAction,
+ makeMenuDivider(),
+ ...['importGrokPlan','importExisting','weeklyBtn'].map(id=>styleToolbarMenuItem($(id))),
+ makeMenuDivider(),
+ ...['createRecordFolder','openFolderManager'].map(id=>styleToolbarMenuItem($(id)))
+);
 workspaceMorePanel.addEventListener('click',event=>{
  if(event.target.closest('button')&&workspaceMorePanel.matches(':popover-open'))workspaceMorePanel.hidePopover();
 });
 $('libraryMore').prepend(styleToolbarMenuItem(researchEntry));
+for(const btn of $('libraryMore').querySelectorAll('button'))decorateMenuAction(btn);
 for(const id of ['libraryAdd','libraryFilters','libraryMore'])bindToolbarPopover($(id+'Toggle'),$(id));
 
 function repositionToolbarPopovers(){
@@ -125,6 +208,8 @@ function renderWorkspaceToolbar(){
  if($('sort').parentElement!==sortField)sortField.append($('sort'));
  const morePanel=library?$('libraryMore'):workspaceMorePanel;
  if(workspaceSearchAction.parentElement!==morePanel)morePanel.prepend(workspaceSearchAction);
+ syncMenuDividers(workspaceMorePanel);
+ syncMenuDividers($('libraryMore'));
  if(library){
   renderToolbarFilterStatus($('libraryFiltersToggle'),[
    $('libraryKind').value,$('libraryStatus').value,$('readingListFilter')?.value,topic,$('sort').value!=='recent-open'

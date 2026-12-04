@@ -8,10 +8,14 @@
 
 (function () {
   const SUPPORTED_EXT = /\.(pdf|pptx|ppt|docx|md|markdown|mp4|webm|mov|m4v|ogv|mp3|png|jpe?g|webp|gif|bmp)$/i;
+  const IGNORED_DROP_DIRS = /^(\.git|\.svn|\.hg|\.venv|venv|env|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.idea|\.vscode|dist|build|\.next|target|bin|obj)$/i;
+  const IS_MD_FILE = f => /\.(md|markdown)$/i.test(f?.name || '');
+  const IS_IMG_FILE = f => /\.(png|jpe?g|webp|gif|bmp)$/i.test(f?.name || '') || /^image\//i.test(f?.type || '');
   let overlay = null;
   let dialog = null;
   let dragDepth = 0;
   let stagedItems = [];
+  let companionPool = [];
   let selectedTopics = new Set();
   let importing = false;
 
@@ -114,6 +118,9 @@
               '</div>' +
               '<label class="drop-inline-check" id="dropMergeRow" hidden>' +
                 '<input type="checkbox" id="dropMergeSingle"> 将以上文件合并为同一条记录的多个附件' +
+              '</label>' +
+              '<label class="drop-inline-check" id="dropPreserveFoldersRow" hidden>' +
+                '<input type="checkbox" id="dropPreserveFolders" checked> 按本地子目录自动创建归档文件夹' +
               '</label>' +
               '<div class="field-row">' +
                 '<div class="field"><label for="dropTargetFolder">归档文件夹</label><select id="dropTargetFolder"></select></div>' +
@@ -218,9 +225,16 @@
     const list = dialog.querySelector('#dropTriageList');
     const score = dialog.querySelector('#dropTriageScore');
     const mergeRow = dialog.querySelector('#dropMergeRow');
+    const preserveRow = dialog.querySelector('#dropPreserveFoldersRow');
     const submitBtn = dialog.querySelector('#dropTriageSubmit');
-    score.textContent = '待归档 ' + stagedItems.length + ' 份';
+    const hasMd = stagedItems.some(it => IS_MD_FILE(it.file));
+    const companionCount = hasMd ? companionPool.length : 0;
+    score.textContent = '待归档 ' + stagedItems.length + ' 份' + (companionCount ? ' · 含 ' + companionCount + ' 张配图自动内嵌' : '');
     mergeRow.hidden = stagedItems.length <= 1;
+    if (preserveRow) {
+      const hasSubdirs = stagedItems.some(it => getFileRelPath(it.file).includes('/'));
+      preserveRow.hidden = !hasSubdirs;
+    }
     submitBtn.disabled = importing || stagedItems.length === 0;
     submitBtn.textContent = stagedItems.length > 1
       ? '归档全部 ' + stagedItems.length + ' 份文件'
@@ -274,6 +288,7 @@
     const errEl = dialog.querySelector('#dropTriageError');
     errEl.textContent = '';
     const rejected = [];
+    const incomingSupported = [];
     for (const file of rawFiles) {
       if (!file || (!SUPPORTED_EXT.test(file.name || '') && !/^(application\/pdf|image\/|video\/|audio\/)/i.test(file.type || ''))) {
         rejected.push(file?.name || '未知文件');
@@ -281,6 +296,23 @@
       }
       if (file.size > MAX_FILE) {
         rejected.push(file.name + '（超过 2 GB）');
+        continue;
+      }
+      incomingSupported.push(file);
+    }
+    const willHaveMd = stagedItems.some(it => IS_MD_FILE(it.file)) || incomingSupported.some(IS_MD_FILE);
+    if (willHaveMd) {
+      // 将之前已暂存的散图也折叠进配图池，避免随 .md 整包拖入时产生大量孤立图片卡片
+      const keep = [];
+      for (const it of stagedItems) {
+        if (IS_IMG_FILE(it.file)) companionPool.push(it.file);
+        else keep.push(it);
+      }
+      stagedItems = keep;
+    }
+    for (const file of incomingSupported) {
+      if (willHaveMd && IS_IMG_FILE(file)) {
+        companionPool.push(file);
         continue;
       }
       stagedItems.push({
@@ -301,6 +333,7 @@
     ensureDropUi();
     importing = false;
     stagedItems = [];
+    companionPool = [];
     selectedTopics = new Set(typeof topic === 'string' && topic ? [topic] : []);
 
     const cats = categoryList();
@@ -372,6 +405,16 @@
     };
 
     try {
+      setProgress(0, '正在预读文档并计算指纹…');
+      const preReadMd = new Map();
+      for (let i = 0; i < stagedItems.length; i++) {
+        const item = stagedItems[i];
+        if (!IS_MD_FILE(item.file) || item.file.size > 600000) continue;
+        const rawText = await item.file.text();
+        const contentHash = await computeMdContentHash(rawText);
+        preReadMd.set(item, { rawText, contentHash, relPath: getFileRelPath(item.file) });
+        if (i % 8 === 7) await new Promise(r => requestAnimationFrame(r));
+      }
       setProgress(0, '正在准备归档目录与校验文件…');
       const profileId = appState.activeId;
       const next = structuredClone(appState);
@@ -388,7 +431,13 @@
 
       const writes = [];
       const createdNotes = [];
-      const allRawFiles = stagedItems.map(entry => entry.file);
+      const touchedNotes = [];
+      const allRawFiles = [...stagedItems.map(entry => entry.file), ...companionPool];
+      const preserveFolders = Boolean(dialog.querySelector('#dropPreserveFolders')?.checked && !dialog.querySelector('#dropPreserveFoldersRow')?.hidden);
+      const mdStats = { missingImages: 0, unresolvedMdLinks: 0 };
+      let reusedCount = 0;
+      let updatedCount = 0;
+      let backfilledLinks = 0;
       const now = new Date().toISOString();
 
       if (mergeSingle) {
@@ -400,8 +449,8 @@
           const att = attachmentFromFile(file);
           attachments.push(att);
           writes.push({ key: fileKey(p.id, att.id), blob: file });
-          if (!mergedHtml && /\.(md|markdown)$/i.test(file.name) && file.size <= 600000) {
-            mergedHtml = await parseMarkdown(file, allRawFiles, attachments, writes, p.id);
+          if (!mergedHtml && IS_MD_FILE(file) && file.size <= 600000) {
+            mergedHtml = await parseMarkdown(file, allRawFiles, attachments, writes, p.id, mdStats);
           } else if (!mergedHtml && fileIsDocx(att) && !requiresExternalReader(att)) {
             mergedHtml = await readDocxHtml(file).catch(() => '');
           }
@@ -435,21 +484,109 @@
         addNewTopicTags(p, allTags);
         p.records.push(note);
         createdNotes.push(note);
+        touchedNotes.push(note);
       } else {
+        // Pass 1: 预扫描 .md 文件，查重并分配最终 noteId，建立跨文档链接索引
+        const mdPlans = new Map();
+        const batchEntries = [];
+        for (const item of stagedItems) {
+          const pre = preReadMd.get(item);
+          if (!pre) continue;
+          const { file } = item;
+          const { rawText, contentHash, relPath } = pre;
+          const existing = findExistingMdRecord(p.records, relPath, file.name, contentHash);
+          const action = existing ? (existing.record.importMeta?.contentHash === contentHash ? 'reuse' : 'update') : 'create';
+          const noteId = existing ? existing.record.id : crypto.randomUUID();
+          mdPlans.set(item, { rawText, contentHash, relPath, existing: existing?.record || null, action, noteId });
+          batchEntries.push({ relPath, fileName: file.name, noteId });
+        }
+        const resolver = batchEntries.length ? buildMdLinkResolver(p.records, batchEntries) : null;
+
+        // Pass 2: 解析文档、配图、互链并按需建子文件夹
         for (let i = 0; i < stagedItems.length; i++) {
           const item = stagedItems[i];
           const { file } = item;
           setProgress(i, '正在归档 ' + (i + 1) + ' / ' + total + ' · ' + file.name);
+          let itemFolderId = resolvedFolderId;
+          if (preserveFolders) {
+            const rel = getFileRelPath(file);
+            const dirParts = rel.includes('/') ? rel.split('/').slice(0, -1).filter(Boolean) : [];
+            if (dirParts.length) {
+              itemFolderId = folderFromImportPath(p, scope, dirParts, resolvedFolderId) || resolvedFolderId;
+              if (!validRecordFolders(p.folders)) throw new Error('文件夹层级或数量超出上限，请关闭「按子目录创建文件夹」后重试。');
+            }
+          }
+          const plan = mdPlans.get(item);
+          if (plan) {
+            if (plan.action === 'reuse' && plan.existing) {
+              if (plan.relPath && (!plan.existing.importMeta?.relPath || plan.relPath.length > plan.existing.importMeta.relPath.length)) {
+                plan.existing.importMeta = { relPath: plan.relPath, fileName: file.name, contentHash: plan.contentHash };
+              }
+              reusedCount++;
+              touchedNotes.push(plan.existing);
+              continue;
+            }
+            const att = attachmentFromFile(file);
+            const attachments = [att];
+            writes.push({ key: fileKey(p.id, att.id), blob: file });
+            const perStats = { missingImages: 0, unresolvedMdLinks: 0, linkedNoteIds: new Set() };
+            const html = await parseMarkdown(file, allRawFiles, attachments, writes, p.id, perStats, {
+              rawText: plan.rawText,
+              relPath: plan.relPath,
+              selfNoteId: plan.noteId,
+              resolver
+            });
+            mdStats.missingImages += perStats.missingImages;
+            mdStats.unresolvedMdLinks += perStats.unresolvedMdLinks;
+            const importMeta = { relPath: plan.relPath, fileName: file.name, contentHash: plan.contentHash };
+            if (plan.action === 'update' && plan.existing) {
+              const updated = normalizeRichNote({ ...plan.existing, bodyHtml: html, attachments, importMeta, updatedAt: now });
+              if (attachments.length > MAX_ATTACHMENTS || !validate(updated)) throw new Error('文件「' + file.name + '」字段不合法。');
+              Object.assign(plan.existing, updated);
+              linkBidirectionalResearch(p.records, plan.existing.id, [...perStats.linkedNoteIds]);
+              updatedCount++;
+              touchedNotes.push(plan.existing);
+            } else {
+              const cleanTitle = (item.title || '').trim().slice(0, 240) || baseTitleFromFileName(file.name);
+              const note = normalizeRichNote({
+                id: plan.noteId,
+                type: targetType,
+                title: cleanTitle,
+                date: today(),
+                body: '',
+                bodyHtml: html,
+                author: '',
+                reference: '',
+                url: '',
+                status: targetStatus,
+                tags: allTags,
+                journalKind: 'daily',
+                pinned: false,
+                attachments,
+                importMeta,
+                createdAt: now,
+                updatedAt: now
+              });
+              if (targetType === 'plan') {
+                note.planStart = today();
+                note.planEnd = planEndFor(note.planStart, 'week');
+              }
+              if (itemFolderId) note.folderId = itemFolderId;
+              window.DoNoteSync?.stampRecordMutation?.(note, null);
+              if (attachments.length > MAX_ATTACHMENTS || !validate(note)) throw new Error('文件「' + file.name + '」字段不合法。');
+              p.records.push(note);
+              linkBidirectionalResearch(p.records, note.id, [...perStats.linkedNoteIds]);
+              createdNotes.push(note);
+              touchedNotes.push(note);
+            }
+            continue;
+          }
           const att = attachmentFromFile(file);
           const attachments = [att];
           writes.push({ key: fileKey(p.id, att.id), blob: file });
           let html = '';
-          if (targetType !== 'resource') {
-            if (/\.(md|markdown)$/i.test(file.name) && file.size <= 600000) {
-              html = await parseMarkdown(file, allRawFiles, attachments, writes, p.id);
-            } else if (fileIsDocx(att) && !requiresExternalReader(att)) {
-              html = await readDocxHtml(file).catch(() => '');
-            }
+          if (targetType !== 'resource' && fileIsDocx(att) && !requiresExternalReader(att)) {
+            html = await readDocxHtml(file).catch(() => '');
           }
           const cleanTitle = (item.title || '').trim().slice(0, 240) || baseTitleFromFileName(file.name);
           const note = normalizeRichNote({
@@ -474,13 +611,14 @@
             note.planStart = today();
             note.planEnd = planEndFor(note.planStart, 'week');
           }
-          if (resolvedFolderId) note.folderId = resolvedFolderId;
+          if (itemFolderId) note.folderId = itemFolderId;
           window.DoNoteSync?.stampRecordMutation?.(note, null);
           if (!validate(note)) throw new Error('文件「' + file.name + '」字段不合法。');
           p.records.push(note);
           createdNotes.push(note);
-          if (i % 8 === 7) await new Promise(r => requestAnimationFrame(r));
+          touchedNotes.push(note);
         }
+        if (resolver) backfilledLinks = backfillPendingMdLinks(p.records, resolver);
         addNewTopicTags(p, allTags);
       }
 
@@ -489,22 +627,36 @@
       if (resourceNotes.length && typeof queueLiteratureRecognition === 'function') {
         queueLiteratureRecognition(resourceNotes, p.id);
       }
-      setProgress(total, '✓ 已成功归档 ' + createdNotes.length + ' 条记录（共 ' + total + ' 份文件）', true);
+      const parts = [];
+      if (createdNotes.length) parts.push('新增 ' + createdNotes.length + ' 份');
+      if (updatedCount) parts.push('更新 ' + updatedCount + ' 份');
+      if (reusedCount) parts.push('复用关联 ' + reusedCount + ' 份已有文档');
+      if (backfilledLinks) parts.push('自动补齐 ' + backfilledLinks + ' 处互链');
+      const doneSummary = parts.length ? parts.join('，') : '已归档 ' + touchedNotes.length + ' 条记录';
+      setProgress(total, '✓ ' + doneSummary, true);
       if (view !== targetType && targetType === 'resource') {
         if (resolvedFolderId) revealFolderLocation('resource', resolvedFolderId);
         else render();
       } else {
         render();
       }
-      toast('已归档 ' + createdNotes.length + ' 条记录');
+      let toastMsg = '归档完成：' + doneSummary;
+      if (mdStats.missingImages > 0 || mdStats.unresolvedMdLinks > 0) {
+        const hints = [];
+        if (mdStats.unresolvedMdLinks > 0) hints.push(mdStats.unresolvedMdLinks + ' 处未导入子文档');
+        if (mdStats.missingImages > 0) hints.push(mdStats.missingImages + ' 张未附带配图');
+        toastMsg += '；另有 ' + hints.join('、') + '，拖入所在文件夹即可自动补齐';
+      }
+      toast(toastMsg);
 
-      const firstNote = createdNotes[0];
+      const firstNote = touchedNotes[0] || createdNotes[0];
       const firstAtt = firstNote?.attachments?.[0];
       setTimeout(() => {
         importing = false;
         if (dialog.open) dialog.close();
         if (autoOpen && firstNote) {
-          if (firstNote.type === 'resource') void openResource(firstNote.id);
+          if (firstNote.type === 'resource' && !IS_MD_FILE(firstAtt)) void openResource(firstNote.id);
+          else if (firstNote.bodyHtml) showDetail(firstNote.id);
           else if (firstAtt) void openAttachment(firstAtt);
           else showDetail(firstNote.id);
         }
@@ -567,11 +719,39 @@
       if (event.key === 'Escape' && overlay && !overlay.hidden) hideOverlay();
     });
 
-    window.addEventListener('drop', event => {
+    async function readDroppedEntries(dataTransfer) {
+      const items = Array.from(dataTransfer?.items || []);
+      const entries = items.map(it => typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null).filter(Boolean);
+      if (!entries.some(e => e.isDirectory)) return Array.from(dataTransfer?.files || []);
+      const collected = [];
+      async function walk(entry, prefix) {
+        if (collected.length >= 2000) return;
+        if (entry.isFile) {
+          if (!SUPPORTED_EXT.test(entry.name || '')) return;
+          const file = await new Promise((res, rej) => entry.file(res, rej)).catch(() => null);
+          if (file) {
+            try { Object.defineProperty(file, '_dropRelativePath', { value: prefix + file.name, configurable: true }); } catch {}
+            collected.push(file);
+          }
+        } else if (entry.isDirectory) {
+          if (IGNORED_DROP_DIRS.test(entry.name || '')) return;
+          const reader = entry.createReader();
+          let batch = [];
+          do {
+            batch = await new Promise(res => reader.readEntries(res, () => res([])));
+            for (const child of batch) await walk(child, prefix + entry.name + '/');
+          } while (batch.length > 0 && collected.length < 2000);
+        }
+      }
+      for (const entry of entries) await walk(entry, '');
+      return collected;
+    }
+
+    window.addEventListener('drop', async event => {
       if (document.getElementById('researchStudioDialog')?.open) return;
       if (!hasExternalFiles(event)) return;
       event.preventDefault();
-      const files = Array.from(event.dataTransfer?.files || []);
+      const files = await readDroppedEntries(event.dataTransfer);
       if (!files.length) {
         hideOverlay();
         return;

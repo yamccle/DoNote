@@ -63,9 +63,9 @@ function renderPlanArchiveControl(){
  if(!button){button=document.createElement('button');button.id='planArchiveToggle';button.type='button';button.className='secondary';$('recordFolderBar').append(button);
   button.onclick=()=>{planArchiveMode=!planArchiveMode;libraryPage=1;render()};
  }
- button.hidden=view!=='plan';
- button.setAttribute('aria-pressed',String(planArchiveMode));
  const count=records.filter(archivedPlan).length;
+ button.hidden=view!=='plan'||(!planArchiveMode&&count===0);
+ button.setAttribute('aria-pressed',String(planArchiveMode));
  button.textContent=planArchiveMode?'返回未完成计划':'已完成归档（'+count+'）';
  if(view==='plan'){
   $('listTitle').textContent=planArchiveMode?'已完成归档':names.plan;

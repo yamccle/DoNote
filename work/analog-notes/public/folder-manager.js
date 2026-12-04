@@ -68,24 +68,61 @@ function toggleFolderBranch(expanded,id){
  else expanded.add(id);
 }
 
+const FOLDER_TREE_SVG='<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.8A1.8 1.8 0 0 1 4.3 4h3.3l1.5 1.8h6.6a1.8 1.8 0 0 1 1.8 1.8v6.6a1.8 1.8 0 0 1-1.8 1.8H4.3a1.8 1.8 0 0 1-1.8-1.8V5.8Z"/></svg>';
+const FOLDER_GRIP_SVG='<svg viewBox="0 0 12 16" width="10" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="4" r="1.1"/><circle cx="8.5" cy="4" r="1.1"/><circle cx="3.5" cy="8" r="1.1"/><circle cx="8.5" cy="8" r="1.1"/><circle cx="3.5" cy="12" r="1.1"/><circle cx="8.5" cy="12" r="1.1"/></svg>';
+let folderDragState=null,folderExpandHoverTimer=null;
+
+function folderRecordTotals(scope){
+ const folders=recordFolders(scope),children=new Map(),totals=new Map();
+ for(const f of folders){
+  if(!children.has(f.parentId))children.set(f.parentId,[]);
+  children.get(f.parentId).push(f.id);
+ }
+ for(const note of records){
+  if(folderScope(note.type)!==scope||!note.folderId)continue;
+  totals.set(note.folderId,(totals.get(note.folderId)||0)+1);
+ }
+ const seen=new Set();
+ const walk=id=>{
+  if(seen.has(id))return 0;
+  seen.add(id);
+  let sum=totals.get(id)||0;
+  for(const cid of children.get(id)||[])sum+=walk(cid);
+  totals.set(id,sum);
+  return sum;
+ };
+ for(const f of folders)if(!f.parentId)walk(f.id);
+ return totals;
+}
+
 function renderFolderManager(){
  const {scope,expanded}=folderManagerContext;
  const query=$('folderManagerSearch').value;
+ const searching=!!query.trim();
  const children=folderChildIds(scope);
+ const totals=folderRecordTotals(scope);
  const rows=visibleFolderRows(scope,query,expanded);
- $('folderRows').innerHTML=rows.map(({folder,path})=>{
+ const rootZone='<div id="folderRootDropzone" class="folder-root-dropzone" data-folder-root-drop hidden>拖放到此处，将文件夹移回根目录</div>';
+ const itemsHtml=rows.map(({folder,path})=>{
   const id=esc(folder.id),label=esc(folder.name+'的操作'),childCount=(children.get(folder.id)||[]).length;
-  return '<div class="folder-manager-row" data-folder-item="'+id+'" style="--folder-depth:'+(query.trim()?0:path.length-1)+'">'
-   +folderToggleButton(folder.id,folder.name,query.trim()?0:childCount,expanded)
-   +'<button type="button" class="folder-row-open" data-folder-browse="'+id+'" title="'+esc(path.join(' › '))+'">'+folderRowLabel(folder,path,query.trim(),childCount&&!query.trim()?childCount+' 个子文件夹':'')+'</button>'
-   +'<button type="button" class="icon-button" data-folder-more="'+id+'" aria-label="'+label+'" title="'+label+'" aria-haspopup="menu">…</button></div>';
- }).join('')||'<p class="section-note">'+(query.trim()?'没有匹配的文件夹。':'这里还没有文件夹。')+'</p>';
+  const recCount=totals.get(folder.id)||0;
+  const depth=searching?0:path.length-1;
+  const badgeText=[recCount?recCount+' 份':'',childCount&&!searching?childCount+' 子目录':''].filter(Boolean).join(' · ')||'空';
+  const dragAttr=searching?'':' draggable="true"';
+  return '<div class="folder-manager-row" data-folder-item="'+id+'" data-folder-depth="'+depth+'" style="--folder-depth:'+depth+'"'+dragAttr+'>'
+   +(searching?'<span class="folder-drag-grip is-disabled" aria-hidden="true"></span>':'<span class="folder-drag-grip" title="按住拖动以调整顺序或层级" aria-hidden="true">'+FOLDER_GRIP_SVG+'</span>')
+   +folderToggleButton(folder.id,folder.name,searching?0:childCount,expanded)
+   +'<button type="button" class="folder-row-open" data-folder-browse="'+id+'" title="'+esc(path.join(' › '))+'"><span class="folder-tree-ico" aria-hidden="true">'+FOLDER_TREE_SVG+'</span>'+folderRowLabel(folder,path,searching,'')+'<span class="folder-row-count">'+esc(badgeText)+'</span></button>'
+   +'<button type="button" class="icon-button folder-row-more" data-folder-more="'+id+'" aria-label="'+label+'" title="'+label+'" aria-haspopup="menu">⋯</button></div>';
+ }).join('');
+ $('folderRows').innerHTML=rootZone+(itemsHtml||'<p class="section-note">'+(searching?'没有匹配的文件夹。':'这里还没有文件夹。')+'</p>');
 }
 
 function openFolderManager({scope=folderScope(view)}={}){
  if(!ensureReady()||folderManagerDialog.open)return;
- folderManagerContext={scope,profileId:appState.activeId,expanded:new Set()};
- $('folderManagerTitle').textContent='文件夹管理';
+ const topExpanded=new Set(recordFolders(scope).filter(f=>!f.parentId).map(f=>f.id));
+ folderManagerContext={scope,profileId:appState.activeId,expanded:topExpanded};
+ $('folderManagerTitle').textContent='文件夹管理 · 拖拽排序与层级';
  $('folderManagerSearch').value='';
  $('folderManagerMessage').replaceChildren();
  renderFolderManager();
@@ -365,6 +402,138 @@ $('folderRows').oncontextmenu=event=>{
  const folder=recordFolders(scope).find(item=>item.id===id);
  if(folder)showFolderContextMenu(event,folder,scope);
 };
+async function reorderOrMoveFolder({scope,sourceId,targetId='',placement='into'}){
+ if(folderSaving||!sourceId||sourceId===targetId)return false;
+ const profileId=appState.activeId;
+ const next=structuredClone(appState),profile=folderActionProfile(next,profileId);
+ const scoped=recordFolders(scope,profile);
+ const source=scoped.find(f=>f.id===sourceId);
+ if(!source)return false;
+ const target=targetId?scoped.find(f=>f.id===targetId):null;
+ const newParent=placement==='root'?'':placement==='into'?(target?.id||''):(target?.parentId||'');
+ if(newParent&&folderDescendants(scope,source.id,profile).has(newParent)){
+  toast('不能将文件夹拖入它自己的子文件夹中。');return false;
+ }
+ // 校验层级深度与重名
+ const branchH=(id=>{
+  const ch=new Map();for(const f of scoped){if(!ch.has(f.parentId))ch.set(f.parentId,[]);ch.get(f.parentId).push(f.id)}
+  const h=cur=>1+Math.max(0,...(ch.get(cur)||[]).map(h));return h(id);
+ })(source.id);
+ const targetDepth=newParent?folderPathParts(newParent,scope,profile).length:0;
+ if(targetDepth+branchH>MAX_FOLDER_DEPTH){toast('超出最大目录层级限制（'+MAX_FOLDER_DEPTH+' 层）。');return false}
+ if(newParent!==source.parentId&&scoped.some(f=>f.id!==source.id&&f.parentId===newParent&&f.name.trim().toLocaleLowerCase()===source.name.trim().toLocaleLowerCase())){
+  toast('目标目录下已存在同名文件夹「'+source.name+'」。');return false;
+ }
+ const undoSnapshot=scoped.map(f=>({id:f.id,parentId:f.parentId,order:f.order}));
+ const siblings=scoped.filter(f=>f.parentId===newParent&&f.id!==source.id).sort(compareFolders);
+ let insertIdx=siblings.length;
+ if(target&&(placement==='before'||placement==='after')){
+  const idx=siblings.findIndex(f=>f.id===target.id);
+  if(idx>=0)insertIdx=placement==='before'?idx:idx+1;
+ }
+ source.parentId=newParent;
+ siblings.splice(insertIdx,0,source);
+ siblings.forEach((f,i)=>{f.order=i});
+ if(!validRecordFolders(profile.folders)){toast('文件夹顺序校验失败，未做修改。');return false}
+ folderSaving=true;
+ try{
+  await commitState(next);
+  if(placement==='into'&&newParent)folderManagerContext?.expanded?.add(newParent);
+  refreshFolderLocations();
+  const movedMsg=placement==='root'?'已将「'+source.name+'」移回根目录'
+   :placement==='into'?'已将「'+source.name+'」移入「'+(target?.name||'')+'」'
+   :'已调整「'+source.name+'」的排列位置';
+  showFolderNotice(movedMsg,{
+   label:'撤销',
+   run:async()=>{
+    if(folderSaving)return;
+    folderSaving=true;
+    try{
+     const rev=structuredClone(appState),rp=folderActionProfile(rev,profileId);
+     const snapMap=new Map(undoSnapshot.map(item=>[item.id,item]));
+     for(const f of recordFolders(scope,rp)){
+      const prev=snapMap.get(f.id);
+      if(!prev)continue;
+      f.parentId=prev.parentId;
+      if(prev.order===undefined)delete f.order;else f.order=prev.order;
+     }
+     await commitState(rev);refreshFolderLocations();toast('已撤销文件夹位置调整');
+    }catch(err){toast('撤销失败：'+err.message)}
+    finally{folderSaving=false}
+   }
+  });
+  return true;
+ }catch(err){toast('调整失败：'+err.message);return false}
+ finally{folderSaving=false}
+}
+
+function clearFolderDropMarks(){
+ clearTimeout(folderExpandHoverTimer);folderExpandHoverTimer=null;
+ for(const el of $('folderRows').querySelectorAll('.is-drop-before,.is-drop-into,.is-drop-after,.is-dragging,.is-drop-forbidden')){
+  el.classList.remove('is-drop-before','is-drop-into','is-drop-after','is-dragging','is-drop-forbidden');
+ }
+ const rz=$('folderRootDropzone');if(rz){rz.hidden=true;rz.classList.remove('is-active')}
+}
+
+$('folderRows').addEventListener('dragstart',event=>{
+ const row=event.target.closest('.folder-manager-row[data-folder-item]');
+ const scope=folderManagerContext?.scope;
+ if(!row||!scope||folderSaving){event.preventDefault();return}
+ const sourceId=row.dataset.folderItem;
+ const folder=recordFolders(scope).find(f=>f.id===sourceId);
+ folderDragState={scope,sourceId,descendants:folderDescendants(scope,sourceId)};
+ row.classList.add('is-dragging');
+ event.dataTransfer.effectAllowed='move';
+ try{event.dataTransfer.setData('text/plain',sourceId)}catch{}
+ const rz=$('folderRootDropzone');
+ if(rz&&folder?.parentId)rz.hidden=false;
+});
+
+$('folderRows').addEventListener('dragover',event=>{
+ if(!folderDragState)return;
+ const rz=event.target.closest('[data-folder-root-drop]');
+ if(rz){
+  event.preventDefault();event.dataTransfer.dropEffect='move';
+  for(const el of $('folderRows').querySelectorAll('.is-drop-before,.is-drop-into,.is-drop-after,.is-drop-forbidden'))el.classList.remove('is-drop-before','is-drop-into','is-drop-after','is-drop-forbidden');
+  rz.classList.add('is-active');
+  folderDragState.targetId='';folderDragState.placement='root';
+  return;
+ }
+ const row=event.target.closest('.folder-manager-row[data-folder-item]');
+ if(!row)return;
+ const targetId=row.dataset.folderItem;
+ const forbidden=folderDragState.descendants.has(targetId);
+ for(const el of $('folderRows').querySelectorAll('.is-drop-before,.is-drop-into,.is-drop-after,.is-drop-forbidden'))if(el!==row)el.classList.remove('is-drop-before','is-drop-into','is-drop-after','is-drop-forbidden');
+ $('folderRootDropzone')?.classList.remove('is-active');
+ if(forbidden){row.classList.add('is-drop-forbidden');folderDragState.placement='';return}
+ event.preventDefault();event.dataTransfer.dropEffect='move';
+ const rect=row.getBoundingClientRect(),ratio=(event.clientY-rect.top)/Math.max(1,rect.height);
+ const placement=ratio<0.26?'before':ratio>0.74?'after':'into';
+ row.classList.remove('is-drop-before','is-drop-into','is-drop-after','is-drop-forbidden');
+ row.classList.add('is-drop-'+placement);
+ folderDragState.targetId=targetId;folderDragState.placement=placement;
+ if(placement==='into'&&!folderManagerContext.expanded.has(targetId)){
+  if(!folderExpandHoverTimer){
+   folderExpandHoverTimer=setTimeout(()=>{
+    folderExpandHoverTimer=null;
+    if(folderDragState?.targetId===targetId&&folderDragState?.placement==='into'){
+     folderManagerContext.expanded.add(targetId);renderFolderManager();
+    }
+   },520);
+  }
+ }else{clearTimeout(folderExpandHoverTimer);folderExpandHoverTimer=null}
+});
+
+$('folderRows').addEventListener('drop',event=>{
+ if(!folderDragState)return;
+ event.preventDefault();
+ const {scope,sourceId,targetId,placement}=folderDragState;
+ clearFolderDropMarks();folderDragState=null;
+ if(placement)void reorderOrMoveFolder({scope,sourceId,targetId,placement});
+});
+
+$('folderRows').addEventListener('dragend',()=>{clearFolderDropMarks();folderDragState=null});
+
 $('currentRecordFolderActions').onclick=event=>{
  const scope=folderScope(view),id=activeFolderFilter(scope);
  const folder=recordFolders(scope).find(item=>item.id===id);

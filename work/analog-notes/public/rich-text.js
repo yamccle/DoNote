@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 读取正文 DOM、选区和格式工具。
- * [OUTPUT]: 规范正文 HTML，同步纯文本并通知草稿存储。
- * [POS]: 负责正文的编辑与序列化。
+ * [INPUT]: 读取正文 DOM、选区、格式工具与键盘输入事件。
+ * [OUTPUT]: 提供安全富文本清洗、单行苹果风排版工具栏、Markdown 行首即时触发、`/` 斜杠插入菜单与可勾选待办清单。
+ * [POS]: 负责正文的富文本编辑、快捷输入与安全序列化。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -14,7 +14,7 @@ const richColors=new Map(RICH_PALETTE.map(color=>[cssColor(color),color]));
 function safeRichHtml(source){
  // Rebuild supported document markup; only validated styles and image references survive.
  const parsed=document.createElement('template'),output=document.createElement('div');parsed.innerHTML=String(source);
- const allowed=new Set(['SPAN','DIV','P','BR','B','STRONG','I','EM','SUB','SUP','SMALL','FONT','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','TABLE','THEAD','TBODY','TR','TH','TD','HR','A']);
+ const allowed=new Set(['SPAN','DIV','P','BR','B','STRONG','I','EM','U','S','DEL','SUB','SUP','SMALL','FONT','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','TABLE','THEAD','TBODY','TR','TH','TD','HR','A']);
  const discard=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','MATH','IMG','VIDEO','AUDIO','LINK','META','TEMPLATE','INPUT','BUTTON','TEXTAREA','SELECT']);
  function append(node,parent){
   if(node.nodeType===Node.TEXT_NODE){parent.append(document.createTextNode(node.data.replace(/\u200b/g,'')));return}
@@ -26,14 +26,31 @@ function safeRichHtml(source){
    slot.dataset.align=['left','right','center'].includes(node.getAttribute('data-align'))?node.getAttribute('data-align'):'center';
    parent.append(slot);return;
   }
+  const noteRef=node.getAttribute('data-note-ref');
+  if(node.tagName==='SPAN'&&noteRef&&noteRef.length<=260&&node.classList.contains('pending-note-link')){
+   const pending=document.createElement('span');pending.className='pending-note-link';pending.dataset.noteRef=noteRef;
+   const anchor=(node.getAttribute('data-note-anchor')||'').slice(0,160);if(anchor)pending.dataset.noteAnchor=anchor;
+   pending.title='关联文档尚未导入，拖入所在文件夹后将自动关联';
+   for(const child of node.childNodes)append(child,pending);
+   parent.append(pending);return;
+  }
   if(!allowed.has(node.tagName)){for(const child of node.childNodes)append(child,parent);return}
   const target=document.createElement(node.tagName==='FONT'?'span':node.tagName.toLowerCase());
+  if(node.tagName==='UL'&&node.classList.contains('rich-checklist'))target.className='rich-checklist';
+  if(node.tagName==='LI'&&['0','1'].includes(node.getAttribute('data-checked')||''))target.dataset.checked=node.getAttribute('data-checked');
   if(node.tagName==='A'){
-   let url;try{url=new URL(node.getAttribute('href')||'')}catch{}
-   if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4000){
-    for(const child of node.childNodes)append(child,parent);return;
+   const noteId=node.getAttribute('data-note-id')||'';
+   if(noteId&&/^[a-zA-Z0-9-]{1,80}$/.test(noteId)){
+    target.className='internal-note-link';target.setAttribute('href','#note-'+noteId);target.dataset.noteId=noteId;
+    const anchor=(node.getAttribute('data-note-anchor')||'').slice(0,160);if(anchor)target.dataset.noteAnchor=anchor;
+    const ref=(node.getAttribute('data-note-ref')||'').slice(0,260);if(ref)target.dataset.noteRef=ref;
+   }else{
+    let url;try{url=new URL(node.getAttribute('href')||'')}catch{}
+    if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4000){
+     for(const child of node.childNodes)append(child,parent);return;
+    }
+    target.href=url.href;target.target='_blank';target.rel='noopener noreferrer';
    }
-   target.href=url.href;target.target='_blank';target.rel='noopener noreferrer';
   }
   if(node.tagName==='OL'&&/^\d{1,6}$/.test(node.getAttribute('start')||''))target.setAttribute('start',node.getAttribute('start'));
   const style=node.style;
@@ -124,3 +141,184 @@ richEditor.addEventListener('paste',e=>{
  document.execCommand('insertHTML',false,clean);syncRichBody();rememberBodyRange();
 });
 richEditor.addEventListener('drop',e=>{if(!e.dataTransfer?.files.length){e.preventDefault();toast('可使用图片排版栏调整位置和文字环绕。')}});
+
+// ── 富文本增强：单行苹果风图标工具栏 + Markdown 即时触发 + `/` 斜杠插入菜单 + 待办清单 ──
+richEditor.dataset.placeholder='输入正文，支持 # 标题、- 列表、[] 待办、/ 插入或 Ctrl+V 粘贴截图…';
+
+function insertRichBlock(kind){
+ restoreBodyRange();
+ if(kind==='h1'||kind==='h2'||kind==='h3'){
+  document.execCommand('formatBlock',false,kind);
+ }else if(kind==='p'){
+  document.execCommand('formatBlock',false,'div');
+ }else if(kind==='ul'){
+  document.execCommand('insertUnorderedList',false,null);
+ }else if(kind==='ol'){
+  document.execCommand('insertOrderedList',false,null);
+ }else if(kind==='todo'){
+  document.execCommand('insertHTML',false,'<ul class="rich-checklist"><li data-checked="0">&#8203;</li></ul>');
+ }else if(kind==='quote'){
+  document.execCommand('formatBlock',false,'blockquote');
+ }else if(kind==='code'){
+  document.execCommand('insertHTML',false,'<pre><code>&#8203;</code></pre><div><br></div>');
+ }else if(kind==='hr'){
+  document.execCommand('insertHTML',false,'<hr><div><br></div>');
+ }else if(kind==='image'){
+  $('insertInlineImage')?.click();
+  return;
+ }
+ syncRichBody();rememberBodyRange();updateRichToolbar();
+ richEditor.dispatchEvent(new Event('input',{bubbles:true}));
+}
+
+// 1. 扩充工具栏高频图标（保持原按钮与 ID 完整）
+(()=>{
+ const bar=document.querySelector('.editor-toolbar');
+ const imgBtn=$('insertInlineImage');
+ if(!bar||!imgBtn||bar.dataset.richEnhanced)return;
+ bar.dataset.richEnhanced='1';
+ imgBtn.title='插入图片（支持直接 Ctrl+V 粘贴截图或拖入本地图片）';
+ const extras=[
+  {id:'richH2',label:'H2',title:'二级标题 (行首输入 ## + 空格)',run:()=>insertRichBlock('h2')},
+  {id:'richUnderline',label:'<u>U</u>',title:'下划线 (Ctrl+U)',run:()=>applyRichCommand('underline')},
+  {id:'richStrike',label:'<s>S</s>',title:'删除线',run:()=>applyRichCommand('strikeThrough')},
+  {sep:true},
+  {id:'richUl',label:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="3" cy="4.5" r="1" fill="currentColor" stroke="none"/><circle cx="3" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="3" cy="11.5" r="1" fill="currentColor" stroke="none"/><path d="M6 4.5h7.5M6 8h7.5M6 11.5h7.5"/></svg>',title:'无序列表 (行首输入 - + 空格)',run:()=>insertRichBlock('ul')},
+  {id:'richOl',label:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M2.6 4.5h1.2M3.2 3.2v2.6M2.5 8.6h1.6M2.5 11.8h1.6"/></svg>',title:'有序列表 (行首输入 1. + 空格)',run:()=>insertRichBlock('ol')},
+  {id:'richTodo',label:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="m5.6 8.2 1.7 1.7 3.4-3.6"/></svg>',title:'待办清单 (行首输入 [] + 空格)',run:()=>insertRichBlock('todo')},
+  {id:'richQuote',label:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 3.5v9M6.5 5.5h6.5M6.5 8.5h6.5M6.5 11.5h4.5"/></svg>',title:'引用块 (行首输入 > + 空格)',run:()=>insertRichBlock('quote')},
+  {id:'richCode',label:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5.5 5-3 3 3 3M10.5 5l3 3-3 3M8.8 3.5l-1.6 9"/></svg>',title:'代码块 (输入 ``` + 回车)',run:()=>insertRichBlock('code')},
+  {id:'richHr',label:'<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 8h11"/></svg>',title:'分割线 (输入 --- + 回车)',run:()=>insertRichBlock('hr')}
+ ];
+ for(const item of extras){
+  if(item.sep){
+   const sep=document.createElement('span');sep.className='rich-tool-sep';sep.setAttribute('aria-hidden','true');
+   bar.insertBefore(sep,imgBtn);continue;
+  }
+  const btn=document.createElement('button');
+  btn.type='button';btn.id=item.id;btn.className='rich-tool';btn.title=item.title;btn.setAttribute('aria-label',item.title);
+  btn.innerHTML=item.label;
+  btn.addEventListener('mousedown',e=>{rememberBodyRange();e.preventDefault()});
+  btn.onclick=item.run;
+  bar.insertBefore(btn,imgBtn);
+ }
+})();
+
+// 2. 待办清单勾选交互（编辑态直接点击切换）
+richEditor.addEventListener('click',e=>{
+ const li=e.target.closest('li[data-checked]');
+ if(!li)return;
+ const rect=li.getBoundingClientRect();
+ if(e.clientX<=rect.left+26){
+  e.preventDefault();
+  li.dataset.checked=li.dataset.checked==='1'?'0':'1';
+  syncRichBody();
+  richEditor.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+});
+
+// 3. Markdown 行首即时触发 + `/` 斜杠快捷菜单
+const SLASH_ITEMS=[
+ {id:'h1',title:'一级标题',hint:'#',keys:'h1 biaoti 标题'},
+ {id:'h2',title:'二级标题',hint:'##',keys:'h2 biaoti 标题'},
+ {id:'ul',title:'无序列表',hint:'-',keys:'ul list 列表'},
+ {id:'ol',title:'有序列表',hint:'1.',keys:'ol list 列表'},
+ {id:'todo',title:'待办清单',hint:'[]',keys:'todo task 待办 清单'},
+ {id:'quote',title:'引用块',hint:'>',keys:'quote yinyong 引用'},
+ {id:'code',title:'代码块',hint:'```',keys:'code daima 代码'},
+ {id:'hr',title:'分割线',hint:'---',keys:'hr line 分割线'},
+ {id:'image',title:'插入图片',hint:'Ctrl+V',keys:'img image tupian 图片'}
+];
+let slashMenu=null,slashActive=0,slashFiltered=SLASH_ITEMS,slashRange=null;
+function ensureSlashMenu(){
+ if(slashMenu)return slashMenu;
+ slashMenu=document.createElement('div');
+ slashMenu.id='richSlashMenu';
+ slashMenu.className='rich-slash-menu';
+ slashMenu.setAttribute('role','listbox');
+ slashMenu.hidden=true;
+ $('editor').append(slashMenu);
+ return slashMenu;
+}
+function hideSlashMenu(){if(slashMenu)slashMenu.hidden=true;slashRange=null}
+function renderSlashMenu(filter=''){
+ const menu=ensureSlashMenu();
+ const q=filter.trim().toLowerCase();
+ slashFiltered=q?SLASH_ITEMS.filter(it=>it.title.includes(q)||it.keys.includes(q)||it.hint.toLowerCase().includes(q)):SLASH_ITEMS;
+ if(!slashFiltered.length){hideSlashMenu();return}
+ slashActive=Math.max(0,Math.min(slashActive,slashFiltered.length-1));
+ menu.replaceChildren(...slashFiltered.map((it,idx)=>{
+  const btn=document.createElement('button');
+  btn.type='button';btn.className='rich-slash-item'+(idx===slashActive?' is-active':'');
+  btn.setAttribute('role','option');btn.setAttribute('aria-selected',String(idx===slashActive));
+  btn.innerHTML='<span>'+esc(it.title)+'</span><kbd>'+esc(it.hint)+'</kbd>';
+  btn.onpointerenter=()=>{slashActive=idx;renderSlashMenu(filter)};
+  btn.onmousedown=e=>{e.preventDefault();applySlashSelection(it)};
+  return btn;
+ }));
+ menu.hidden=false;
+ const rect=bodyRange()?.getBoundingClientRect();
+ const hostRect=$('editor').getBoundingClientRect();
+ if(rect&&rect.height>0){
+  const left=Math.max(12,Math.min(rect.left-hostRect.left,hostRect.width-210));
+  const top=Math.min(rect.bottom-hostRect.top+6,hostRect.height-260);
+  menu.style.left=left+'px';menu.style.top=Math.max(48,top)+'px';
+ }
+}
+function applySlashSelection(item){
+ if(slashRange){
+  const sel=window.getSelection();sel.removeAllRanges();sel.addRange(slashRange);
+  document.execCommand('delete',false,null);
+ }
+ hideSlashMenu();
+ insertRichBlock(item.id);
+}
+
+richEditor.addEventListener('keydown',e=>{
+ if(slashMenu&&!slashMenu.hidden){
+  if(e.key==='ArrowDown'){e.preventDefault();slashActive=(slashActive+1)%slashFiltered.length;renderSlashMenu(slashRange?.toString().slice(1)||'');return}
+  if(e.key==='ArrowUp'){e.preventDefault();slashActive=(slashActive-1+slashFiltered.length)%slashFiltered.length;renderSlashMenu(slashRange?.toString().slice(1)||'');return}
+  if(e.key==='Enter'){e.preventDefault();applySlashSelection(slashFiltered[slashActive]);return}
+  if(e.key==='Escape'){e.preventDefault();hideSlashMenu();return}
+ }
+ if(e.isComposing)return;
+ const range=bodyRange();
+ if(!range||!range.collapsed||range.startContainer.nodeType!==Node.TEXT_NODE)return;
+ const node=range.startContainer,before=node.data.slice(0,range.startOffset);
+ if(e.key===' '){
+  const mdMap={'#':'h1','##':'h2','###':'h3','-':'ul','*':'ul','1.':'ol','[]':'todo','[ ]':'todo','>':'quote'};
+  const hit=mdMap[before.trim()];
+  if(hit&&before.trimStart()===before){
+   e.preventDefault();
+   const del=document.createRange();del.setStart(node,0);del.setEnd(node,range.startOffset);
+   const sel=window.getSelection();sel.removeAllRanges();sel.addRange(del);
+   document.execCommand('delete',false,null);
+   insertRichBlock(hit);
+  }
+ }else if(e.key==='Enter'){
+  const trimmed=before.trim();
+  if(trimmed==='---'||trimmed==='```'){
+   e.preventDefault();
+   const del=document.createRange();del.setStart(node,0);del.setEnd(node,range.startOffset);
+   const sel=window.getSelection();sel.removeAllRanges();sel.addRange(del);
+   document.execCommand('delete',false,null);
+   insertRichBlock(trimmed==='---'?'hr':'code');
+  }
+ }
+});
+
+richEditor.addEventListener('input',()=>{
+ const range=bodyRange();
+ if(!range||!range.collapsed||range.startContainer.nodeType!==Node.TEXT_NODE){hideSlashMenu();return}
+ const node=range.startContainer,before=node.data.slice(0,range.startOffset);
+ const match=before.match(/(?:^|\s)(\/[^\s/]{0,12})$/);
+ if(match){
+  const token=match[1],start=range.startOffset-token.length;
+  slashRange=document.createRange();slashRange.setStart(node,start);slashRange.setEnd(node,range.startOffset);
+  slashActive=0;renderSlashMenu(token.slice(1));
+ }else{
+  hideSlashMenu();
+ }
+});
+$('editor').addEventListener('close',hideSlashMenu);
+document.addEventListener('pointerdown',e=>{if(slashMenu&&!slashMenu.hidden&&!slashMenu.contains(e.target))hideSlashMenu()});

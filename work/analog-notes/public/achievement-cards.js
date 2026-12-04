@@ -102,6 +102,7 @@
 
   // 生成高雅暖羊皮纸蚀刻插画 SVG Data URI（与 001 卡面风格一脉相承）
   function makeCardArt(bgTop, bgBot, accent, motifSvg, emblem) {
+    const safeEmblem = String(emblem || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const svgXml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
       <defs>
         <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -117,7 +118,7 @@
       <rect width="360" height="480" fill="url(#r)"/>
       <rect x="18" y="18" width="324" height="444" rx="12" fill="none" stroke="${accent}" stroke-opacity="0.32" stroke-width="1.2"/>
       <rect x="26" y="26" width="308" height="428" rx="8" fill="none" stroke="${accent}" stroke-opacity="0.16" stroke-dasharray="4 4"/>
-      <text x="180" y="64" text-anchor="middle" fill="${accent}" fill-opacity="0.72" font-family="Georgia,serif" font-size="11" letter-spacing="4">${emblem}</text>
+      <text x="180" y="64" text-anchor="middle" fill="${accent}" fill-opacity="0.72" font-family="Georgia,serif" font-size="11" letter-spacing="4">${safeEmblem}</text>
       <g transform="translate(180,232)" stroke="${accent}" fill="none" stroke-linecap="round" stroke-linejoin="round">${motifSvg}</g>
       <circle cx="180" cy="414" r="3" fill="${accent}" fill-opacity="0.5"/>
       <path d="M128 414h40M192 414h40" stroke="${accent}" stroke-opacity="0.32" stroke-width="1"/>
@@ -418,6 +419,7 @@
       const backStrong = flip.querySelector('.analog-flashcard-back strong');
       const backSpan = flip.querySelector('.analog-flashcard-back span');
       if (img) { img.src = card.image; img.alt = card.title; }
+      window.DoNoteAmbientMedia?.attachPreviewCard?.(flip, card.kind, card.image);
       if (num) num.textContent = 'DoNote / ' + card.number + ' · ' + card.title;
       if (backSmall) backSmall.textContent = card.eyebrow;
       if (backStrong) backStrong.innerHTML = esc(card.headline).replace(/\n/g, '<br>');
@@ -483,7 +485,10 @@
       + '<div class="achievement-grid">' + tiles + '</div></section>';
 
     host.querySelectorAll('[data-achievement]').forEach(btn => {
-      btn.onclick = () => { void openCardPreview(btn.dataset.achievement, false); };
+      const kind = btn.dataset.achievement;
+      const card = ACHIEVEMENT_CARDS.find(c => c.kind === kind);
+      btn.onclick = () => { void openCardPreview(kind, false); };
+      if (card) window.DoNoteAmbientMedia?.attachCardTile?.(btn, card.kind, card.image);
     });
   }
 

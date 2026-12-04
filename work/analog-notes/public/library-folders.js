@@ -73,11 +73,60 @@ function libraryFolderCard(folder,total,subfolders){
  const label=total?total+' 份文件':(subfolders?'暂无文件':'空文件夹');
  const meta=label+(subfolders?' · '+subfolders+' 个子文件夹':'');
  const title=esc(folder.name),id=esc(folder.id);
- return '<div class="library-folder-item"><button type="button" class="library-folder-card" data-folder-open="'+id+
-  '" title="打开 '+title+'（'+esc(meta)+'）"><span class="folder-glyph">'+FOLDER_ICON+'</span><span class="folder-name">'+title+'</span><small>'+
+ return '<div class="library-folder-item" draggable="true" data-folder-card-id="'+id+'"><button type="button" class="library-folder-card" data-folder-open="'+id+
+  '" title="打开 '+title+'（'+esc(meta)+' · 可拖动调整顺序或拖入其他文件夹）"><span class="folder-glyph">'+FOLDER_ICON+'</span><span class="folder-name">'+title+'</span><small>'+
   meta+'</small></button>'+
   '<button type="button" class="icon-button library-folder-more" data-folder-more="'+id+'" aria-haspopup="menu" aria-label="文件夹操作：'+title+
   '" title="文件夹操作">⋯</button></div>';
+}
+
+let cardDragState=null;
+function bindLibraryFolderCardDrag(host,scope){
+ if(host.dataset.cardDragBound)return;
+ host.dataset.cardDragBound='1';
+ const clearMarks=()=>{
+  for(const el of host.querySelectorAll('.is-card-before,.is-card-into,.is-card-after,.is-dragging'))el.classList.remove('is-card-before','is-card-into','is-card-after','is-dragging');
+ };
+ host.addEventListener('dragstart',event=>{
+  const item=event.target.closest('.library-folder-item[data-folder-card-id]');
+  if(!item)return;
+  const sourceId=item.dataset.folderCardId;
+  cardDragState={scope,sourceId,descendants:folderDescendants(scope,sourceId)};
+  item.classList.add('is-dragging');
+  event.dataTransfer.effectAllowed='move';
+  try{event.dataTransfer.setData('text/plain',sourceId)}catch{}
+ });
+ host.addEventListener('dragover',event=>{
+  if(!cardDragState)return;
+  const crumb=event.target.closest('.library-crumb[data-folder-crumb]');
+  if(crumb){
+   const target=crumb.dataset.folderCrumb;
+   if(target!==FOLDER_ALL&&target!==FOLDER_ROOT&&!cardDragState.descendants.has(target)){
+    event.preventDefault();event.dataTransfer.dropEffect='move';
+    clearMarks();crumb.classList.add('is-card-into');
+    cardDragState.targetId=target;cardDragState.placement=target?'into':'root';
+   }
+   return;
+  }
+  const item=event.target.closest('.library-folder-item[data-folder-card-id]');
+  if(!item)return;
+  const targetId=item.dataset.folderCardId;
+  if(cardDragState.descendants.has(targetId))return;
+  event.preventDefault();event.dataTransfer.dropEffect='move';
+  clearMarks();
+  const rect=item.getBoundingClientRect(),ratio=(event.clientX-rect.left)/Math.max(1,rect.width);
+  const placement=ratio<0.26?'before':ratio>0.74?'after':'into';
+  item.classList.add('is-card-'+placement);
+  cardDragState.targetId=targetId;cardDragState.placement=placement;
+ });
+ host.addEventListener('drop',event=>{
+  if(!cardDragState)return;
+  event.preventDefault();
+  const {sourceId,targetId,placement}=cardDragState;
+  clearMarks();cardDragState=null;
+  if(placement&&typeof reorderOrMoveFolder==='function')void reorderOrMoveFolder({scope,sourceId,targetId,placement});
+ });
+ host.addEventListener('dragend',()=>{clearMarks();cardDragState=null});
 }
 
 function renderLibraryFolders(){
@@ -89,7 +138,7 @@ function renderLibraryFolders(){
  const cards=[];
  if(filter!==FOLDER_ALL&&filter!==FOLDER_ROOT){
   const totals=libraryFolderTotals(records,folders);
-  for(const folder of folders.filter(item=>item.parentId===filter).sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'))){
+  for(const folder of folders.filter(item=>item.parentId===filter).sort(compareFolders)){
    cards.push(libraryFolderCard(folder,totals.get(folder.id)||0,libraryFolderSubCount(folder.id,folders)));
   }
   if(!filter){
@@ -98,6 +147,7 @@ function renderLibraryFolders(){
   }
  }
  host.innerHTML=libraryFolderToolbar(filter,byId)+(cards.length?'<div class="library-folder-grid">'+cards.join('')+'</div>':'');
+ bindLibraryFolderCardDrag(host,scope);
  const path=host.querySelector('.library-crumbs');
  if(filter)path.scrollLeft=path.scrollWidth;
  host.oncontextmenu=event=>{

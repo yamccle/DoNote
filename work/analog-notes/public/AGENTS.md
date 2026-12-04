@@ -3,18 +3,18 @@
 > L2 | 项目规则来自工作区 AGENTS.md。
 
 - `notebook.html` 装配主页、栏目工具栏与记录编辑器纯骨架（零内联脚本）。
-- `core.js` 提供全局图标、转义与校验工具、带增量缓存的万级记录亚 50ms 检索过滤、列表局部刷新渲染与记录详情浮窗。
+- `core.js` 提供全局图标、转义与校验工具（含 `importMeta` 指纹校验）、带增量缓存的万级记录亚 50ms 检索过滤、列表局部刷新渲染与记录详情浮窗（含站内 Markdown 互链点击与 `#小节锚点` 定位）。
 - `workspace-home.js` 和 `workspace-home.css` 从保存的附件位置和计划生成总览问候语、0 记录四步科研闭环引导、继续阅读进度环卡片、近期计划列表及账户弹窗成就卡牌快捷入口。
 - `dashboard-widgets.js` 提供可一键收起的行动导向栏目指标条、近 7 天/8 周足迹图、`<1480px` 默认让出全宽的自适应右侧抽屉（大屏可固定）与里程碑倒计时编排，默认不再重复展示快速开始卡片。
 - `workspace-motion.js` 和 `workspace-bento.css` 提供顶部紧凑不抢焦点的 `快捷指令 Ctrl+K` 胶囊与聚光灯面板、资料库画廊/列表双视图切换、问题与计划多列拖拽看板及备份恢复中心样式。
 - `reader-session.js` 和 `reader-tabs.js` 从附件检查点恢复 PDF / PPT / 视频阅读位置，并支持在论文 PDF 与讲义 PPT 多标签之间切换。新增标签时按需读取所选文件。
-- `workspace-toolbar.js` 重用搜索、栏目筛选和菜单动作，按当前栏目排列。
-- `workspace-toolbar.css` 布置栏目的主操作和响应式菜单。
+- `workspace-toolbar.js` 重用搜索、栏目筛选和 `···` 紧凑分组菜单动作，并在搜索框内置全库全文直达入口。
+- `workspace-toolbar.css` 布置统一 34px 高度的苹果风幽灵工具栏、紧凑分组毛玻璃菜单与资料库文件夹栏降噪样式。
 - `workspace-layout.css` 布置标题、左侧导航栏、统计条、主页侧栏、全站记录卡片及资料库列表。
 - `categories.js` 为导航和编辑器同步当前工作台的栏目与类型名称。
-- `record-editor.js` 按当前栏目选择新建路径。编辑器切换类型时保留已填写的正文与计划日期。
+- `record-editor.js` 提供免选类型直接开写、顶部类型胶囊切换、无标题正文首行推导与 1.5 秒防抖自动保存落库。
 - `plans.js` 提供计划日期和周期字段，切换类型时由编辑器决定是否初始化日期。
-- `rich-text.js` 同步正文纯文本，并通知草稿存储正文已经改变。
+- `rich-text.js` 清洗安全富文本（放行安全站内记录链接与待补齐占位链接）、同步正文纯文本，并提供单行图标工具栏、Markdown 行首即时触发、`/` 斜杠快捷插入菜单与可勾选待办清单。
 - `record-editor.css` 布置类型选择器和记录编辑器。附件与关联资料集中于正文前。
 - `library.js` 在展开关联资料时生成候选列表。已选择的资料在收起后继续保留。
 - `reliability.js` 暂存记录草稿、计划日期、归档文件夹和附件，并刷新备份恢复中心的规模健康指标、超限提示与实时进度横幅。
@@ -45,7 +45,7 @@
 - `video-frame-notes.js`、`video-ai.js` 和 `video-frame-notes.css` 提供视频右侧「定格批注 / AI 助教问答」双页签面板，按是否勾选当前画面自动匹配多模态/文本场景模型，支持公式渲染、`[MM:SS]` 时间码跳播与一键沉淀定格批注或研究笔记。
 - `reader-toolbar.css` 和 `reader-panels.css` 统一布局工具菜单、右侧四页签面板、双栏翻译卡、紧凑批注卡与公式级 AI 问答界面。
 - `presentation-core.js`、`presentation-preview.js`、`presentation-handout.js` 和 `presentation-preview.css` 分离 PPT/PPTX 底层 SVG 解析、安全净化与交互式媒体挂载核心，以及资料库级工作台：支持内嵌视频原生 `<video>` 播放与音频切换（不把音视频转 Base64）、超链接与 `slide:*` 页内跳转、舞台可选文字与 `Ctrl+滚轮` 平滑缩放、LRU 切片缓存、密码弹窗解锁、胶片导航、网格总览、沉浸全屏放映、原片讲义自动提取、逐页批注与「AI 精读」双页签侧栏、一键导出静态安全双栏图文复习讲义 (.html / .md)、全文检索索引构建与首页封面缩略图生成。
-- `pdf-search.js` 和 `workspace-search.js` 共用持久化分段页面索引，提供跨记录、PDF 正文/OCR、PPT 讲义/备注/批注与视频字幕/定格批注的全局全文检索。
+- `pdf-search.js` 和 `workspace-search.js` 共用持久化分段页面索引，提供跨记录、PDF 正文/OCR、PPT 讲义/备注/批注与视频字幕/定格批注的全局全文检索、分段范围胶囊及 `openWorkspaceFulltextSearch` 直达入口。
 - `evidence-engine.js` 和 `evidence-provenance.js` 提供 `window.DoNoteEvidence` 统一多模态证据引擎：段落级重叠与跨页尾句桥接切分检索、标题相关性优先的自动索引预算、显式勾选参考笔记提取、三态确定性引文校验（原文已核验 / OCR近似 / 推断）、跨媒体一键出处直跳、研究上下文与术语表注入、本机 AI 请求发送审计及 `ai-drafts` 草稿存储。
 - `research-studio-composer.js`、`research-studio-inspector.js`、`research-studio-card.js`、`research-studio-digest.js`、`research-studio.js`、`research-studio-tools.js`、`research-studio.css` 和 `research-studio-panels.css` 提供全屏可拖拽分栏「课题研究工坊」：全站顶栏/侧轨醒目入口、左栏双行资料列表与同屏 PDF/视频原文对照检视器、点击 `[E#]` 全文高亮定位与 `Shift+点击`/同屏按钮左栏对照、视觉场景自动路由与模型/思考档位透传、参考笔记反哺上下文、按工作台隔离的轻量会话恢复，以及支持先提问自动推荐的右栏对比矩阵、张力图谱、审查官、大纲简报/闪卡与草稿箱。
 - `web-capture.js`、`web-library.js` 和 `web-reader.js` 衔接单进程并发网页抓取、极速纯正文模式与离线网页阅读；选中正文或已有标注可保存为研究笔记并经 `webSource` 回跳定位。
@@ -54,11 +54,13 @@
 - `video-player-learning.js` 在学习控制栏保留字幕显示开关。
 - `topic-curation.js` 拦截日期串、附件文件名与组会周报标签污染研究方向，并在「管理研究方向」弹窗提供搜索分类筛选、一键无损收纳杂项（保留原记录标签）与空方向清理。
 - `achievement-cards.js` 记录每日打开/使用活跃足迹与专注分钟数 (`DoNoteUsage`)，驱动成就殿宇 10 张里程碑卡牌、3D 翻面预览及设置页显隐开关 (`isEnabled` / `setEnabled`)。
+- `ambient-media.js` 与 `media/manifest.json` 提供 `window.DoNoteAmbientMedia` 渐进增强微动效控制器：按清单为成就殿宇卡牌（悬停/预览播放、离开暂停）与总览/研究工坊/资料库空状态挂载轻量静音循环 `.webm` 动效，未放素材或系统开启 `prefers-reduced-motion` 时静默回退静态图且零 404。
 - `task-center.js` 在工作台标题动作栏和阅读器左下角（视频全屏时自动移至左上角，避开右侧 AI 发送按钮与底部播控栏）汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
-- `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持入库前一键清洗标题、选择栏目或合并附件、即时新建子文件夹与套用研究标签。
+- `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持过滤 `.venv`/`node_modules` 等噪声目录、自动折叠 Markdown 伴随配图、按本地子目录自动建文件夹、两阶段 Markdown 去重互链入库、一键清洗标题与套用研究标签。
+- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-ui.js` 和 `knowledge-tree.css` 提供「知识脉络 · 思维树工作台」双视图（思维树与关系图），自动聚合 MD 互链、文献/视频/设计问题关联、待导入占位节点与同域名外部网站，支持环路消解、分支折叠、节点拖拽摆放记忆、右键菜单、右侧点击即时正文/进度预览与在线关联/解绑。
 - `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并（含同页幻灯片离线并发批注无损归并）及底层加解密协议原语（桌面 UI 当前暂未挂载口令面板）。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。
-- `workspace-evolution.css` 和 `workspace-polish.css` 定义侧边栏微层次、精简版 AI 管理页、后台任务中心、胶囊分页器、研究方向治理弹窗及全站低饱和莫兰迪类型色相样式。
+- `workspace-evolution.css` 和 `workspace-polish.css` 定义侧边栏微层次、顶栏毛玻璃去重与幽灵态、精简版 AI 管理页、后台任务中心、胶囊分页器、分段范围胶囊及双主题卡片悬停精修样式。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

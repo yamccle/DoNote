@@ -4,7 +4,7 @@
  * [POS]: 由桌面构建脚本调用，输出供 WebView2 同源加载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { mapWorkspaceAssets, publicDir, readAsset } from './workspace-assets.mjs';
 
@@ -22,6 +22,10 @@ const html = mapWorkspaceAssets(readAsset('notebook.html', 'utf8'), (name, type,
 const vendorDirectories = ['katex', 'ocr', 'pdfjs'];
 for (const directory of vendorDirectories) {
   cpSync(path.join(publicDir, directory), path.join(destination, directory), { recursive: true });
+}
+const mediaDir = path.join(publicDir, 'media');
+if (existsSync(mediaDir)) {
+  cpSync(mediaDir, path.join(destination, 'media'), { recursive: true });
 }
 for (const name of files) {
   if (vendorDirectories.includes(name.split('/')[0])) continue;

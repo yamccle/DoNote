@@ -480,3 +480,21 @@ main[data-view="all"] #records .card .card-excerpt {
   .bento-study-grid { grid-template-columns: minmax(0, 1fr); }
   #homeResume, #homePlans { padding: 12px; }
 }
+/* Flow 微动效成就卡面与空状态插画（零 404 渐进增强，遵循系统减弱动效） */
+.achievement-art-wrap, .analog-flashcard-front { position: relative; }
+.ambient-card-video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; pointer-events: none; transition: opacity 260ms ease; border-radius: inherit; z-index: 1;
+}
+.has-ambient-playing > .ambient-card-video { opacity: 1; }
+.achievement-art-wrap .achievement-badge-pill,
+.analog-flashcard-front .analog-flashcard-number { z-index: 2; }
+.ambient-empty-stage {
+  position: relative; width: 100%; max-width: 440px; aspect-ratio: 16 / 9;
+  margin: 0 auto 10px; border-radius: var(--radius-card, 12px); overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface-soft);
+}
+.ambient-empty-video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ambient-card-video, .ambient-empty-stage { display: none !important; }
+}

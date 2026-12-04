@@ -196,6 +196,8 @@
     const sources = (allSources || []).filter(src => checkedKeys?.has(src.key));
     renderSummary(dialog, sources);
     renderDigest(dialog, sources, onAsk, onSelectAll);
+    const emptyBox = dialog.querySelector('#studioChatEmpty');
+    if (emptyBox && !emptyBox.hidden) window.DoNoteAmbientMedia?.mountEmptyBanner?.(emptyBox, 'studio-welcome');
   }
 
   function renderAuditDrawer(dialog) {
@@ -218,9 +220,188 @@
     }
   }
 
+  function summarizeDraftBody(rawBody) {
+    const text = String(rawBody || '').trim();
+    if (!text) return { question: '', analysis: '' };
+    const qMatch = text.match(/###\s*研究提问\s*\n+([\s\S]*?)(?=\n+###\s*|$)/);
+    const aMatch = text.match(/###\s*实证分析\s*\n+([\s\S]*)$/);
+    const question = qMatch ? qMatch[1].replace(/\s+/g, ' ').trim() : '';
+    const analysisRaw = aMatch ? aMatch[1] : text.replace(/###\s*研究提问[\s\S]*?(?=\n+###\s*|$)/, '');
+    const analysis = analysisRaw
+      .replace(/```donote-meta[\s\S]*?```/gi, '')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return { question, analysis: analysis || text.replace(/\s+/g, ' ').trim() };
+  }
+
+  function extractDraftSources(draft) {
+    const profile = appState?.profiles?.find(p => p.id === appState?.activeId);
+    const recMap = new Map((profile?.records || []).map(r => [r.id, r]));
+    const byRec = new Map();
+    for (const ev of draft.pdfEvidence || []) {
+      const rid = ev.recordId || ev.fileId || ev.title || '';
+      if (!rid) continue;
+      const rec = recMap.get(ev.recordId);
+      const title = rec?.title || ev.title || ev.fileName || '未命名文献';
+      let entry = byRec.get(rid);
+      if (!entry) {
+        entry = { recordId: ev.recordId || '', fileId: ev.fileId || '', title, pages: new Set() };
+        byRec.set(rid, entry);
+      }
+      if (Number.isFinite(Number(ev.page)) && Number(ev.page) > 0) entry.pages.add(Number(ev.page));
+    }
+    return [...byRec.values()].map(item => ({
+      ...item,
+      pagesList: [...item.pages].sort((a, b) => a - b)
+    }));
+  }
+
+  function renderDraftsInbox(pane, { syncDraftBadge } = {}) {
+    if (!pane) return;
+    syncDraftBadge?.();
+    const pending = window.DoNoteEvidence.listDrafts(appState?.activeId).filter(d => d.state === 'pending');
+    pane.replaceChildren();
+    const intro = document.createElement('p');
+    intro.className = 'studio-muted-note';
+    intro.textContent = 'AI 生成的对比表、综述与简报均暂存在此，可先核对来源文档与完整结论，再确认写入记录库。';
+    pane.append(intro);
+
+    if (!pending.length) {
+      const empty = document.createElement('div');
+      empty.className = 'studio-tool-box';
+      empty.textContent = '当前没有待确认的 AI 草稿。';
+      pane.append(empty);
+      return;
+    }
+
+    for (const d of pending) {
+      const card = document.createElement('article');
+      card.className = 'studio-draft-card';
+      card.dataset.draftId = d.id;
+
+      const titleInp = document.createElement('input');
+      titleInp.className = 'studio-draft-title-input';
+      titleInp.value = d.title;
+      titleInp.setAttribute('aria-label', '草稿标题');
+
+      const sources = extractDraftSources(d);
+      const sourceRow = document.createElement('div');
+      sourceRow.className = 'studio-draft-sources';
+      if (sources.length) {
+        for (const src of sources.slice(0, 3)) {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'studio-draft-source-pill';
+          const pageSuffix = src.pagesList.length ? ` · p.${src.pagesList.slice(0, 3).join(',')}${src.pagesList.length > 3 ? '…' : ''}` : '';
+          pill.title = `${src.title}${pageSuffix}（点击核对原文）`;
+          pill.textContent = `📄 ${src.title.slice(0, 18)}${src.title.length > 18 ? '…' : ''}${pageSuffix}`;
+          pill.onclick = () => {
+            if (src.recordId && window.DoNoteStudioInspector?.openByRecordId) {
+              window.DoNoteStudioInspector.openByRecordId(src.recordId, src.fileId, src.pagesList[0] || 1);
+            } else if (src.recordId) {
+              showDetail(src.recordId);
+            }
+          };
+          sourceRow.append(pill);
+        }
+        if (sources.length > 3) {
+          const more = document.createElement('span');
+          more.className = 'studio-draft-source-more';
+          more.textContent = `+${sources.length - 3} 篇`;
+          sourceRow.append(more);
+        }
+      } else {
+        const none = document.createElement('span');
+        none.className = 'studio-muted-note';
+        none.textContent = '未绑定特定原文页码';
+        sourceRow.append(none);
+      }
+
+      const typeSel = document.createElement('select');
+      typeSel.className = 'studio-draft-type-select';
+      for (const [k, label] of [['paper', '文献阅读笔记'], ['issue', '问题与课题'], ['journal', '工作日志'], ['study', '学习日志']]) {
+        if (statusOptions?.[k]) typeSel.add(new Option(`归入：${label}`, k, false, d.recordType === k));
+      }
+
+      const { question, analysis } = summarizeDraftBody(d.body);
+      const summaryBox = document.createElement('div');
+      summaryBox.className = 'studio-draft-summary';
+      if (question) {
+        const qLine = document.createElement('div');
+        qLine.className = 'studio-draft-question';
+        qLine.textContent = `提问：${question.slice(0, 68)}${question.length > 68 ? '…' : ''}`;
+        summaryBox.append(qLine);
+      }
+      const aLine = document.createElement('div');
+      aLine.className = 'studio-draft-excerpt';
+      aLine.textContent = analysis.slice(0, 180) + (analysis.length > 180 ? '…' : '');
+      summaryBox.append(aLine);
+
+      const fullBody = document.createElement('div');
+      fullBody.className = 'studio-draft-full rich-content';
+      fullBody.hidden = true;
+
+      const meta = document.createElement('span');
+      meta.className = 'studio-muted-note';
+      meta.textContent = `涉及 ${sources.length} 篇文档 · ${d.pdfEvidence?.length || 0} 处原文引用`;
+
+      const row = document.createElement('div');
+      row.className = 'studio-draft-actions';
+      const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'studio-draft-expand-btn';
+      expandBtn.textContent = '展开全文';
+      expandBtn.onclick = () => {
+        const opening = fullBody.hidden;
+        if (opening && !fullBody.dataset.rendered) {
+          const clean = String(d.body || '').replace(/```donote-meta[\s\S]*?```\s*$/i, '').trim();
+          if (typeof renderAiAnswerRich === 'function') renderAiAnswerRich(fullBody, clean, [], null);
+          else fullBody.textContent = clean;
+          fullBody.dataset.rendered = '1';
+        }
+        fullBody.hidden = !opening;
+        summaryBox.hidden = opening;
+        expandBtn.textContent = opening ? '收起全文' : '展开全文';
+      };
+
+      const rightBtns = document.createElement('div');
+      rightBtns.className = 'studio-draft-actions-right';
+      const discardBtn = document.createElement('button');
+      discardBtn.type = 'button';
+      discardBtn.className = 'secondary';
+      discardBtn.textContent = '丢弃';
+      discardBtn.onclick = () => {
+        window.DoNoteEvidence.rejectDraft(d.id);
+        renderDraftsInbox(pane, { syncDraftBadge });
+      };
+      const acceptBtn = document.createElement('button');
+      acceptBtn.type = 'button';
+      acceptBtn.className = 'primary';
+      acceptBtn.textContent = '确认写入记录库';
+      acceptBtn.onclick = async () => {
+        try {
+          window.DoNoteEvidence.saveDraft({ ...d, title: titleInp.value.trim() || d.title, recordType: typeSel.value });
+          const saved = await window.DoNoteEvidence.acceptDraft(d.id);
+          await window.DoNoteStudio?.refreshSources?.();
+          renderDraftsInbox(pane, { syncDraftBadge });
+          toast('已确认写入记录库并建立出处回跳', {
+            label: '查看记录',
+            run: () => { $('researchStudioDialog')?.close(); showDetail(saved.id); }
+          });
+        } catch (err) { toast(err.message); }
+      };
+      rightBtns.append(discardBtn, acceptBtn);
+      row.append(expandBtn, rightBtns);
+      card.append(titleInp, sourceRow, typeSel, summaryBox, fullBody, meta, row);
+      pane.append(card);
+    }
+  }
+
   window.DoNoteStudioDigest = {
     render,
     renderAuditDrawer,
+    renderDraftsInbox,
     formatReferenceNotes,
     loadSession,
     saveSession,

@@ -419,14 +419,26 @@
   }
 
   function renderCommandItems() {
+    const rawQuery = cmdInput.value.trim();
     cmdItems = buildCommandCandidates(cmdInput.value);
+    if (rawQuery) {
+      cmdItems.push({
+        group: '全库正文检索',
+        title: `在 PDF / PPT / 视频正文中搜索「${rawQuery.slice(0, 24)}」`,
+        sub: '跨全库检索正文页码、讲义备注、批注与视频字幕时间轴',
+        hint: '全文',
+        run: () => {
+          if (typeof window.openWorkspaceFulltextSearch === 'function') window.openWorkspaceFulltextSearch(rawQuery);
+          else {
+            $('openPdfSearch')?.click();
+            const qInput = $('pdfSearchQuery');
+            if (qInput) { qInput.value = rawQuery; qInput.dispatchEvent(new Event('input')); }
+          }
+        }
+      });
+    }
     if (!cmdItems.length) {
-      cmdList.innerHTML = '<div class="cmdk-empty">未找到匹配项，可按 Enter 尝试打开「全库全文检索」搜索文档内部页码。</div>';
-      cmdItems = [{ group: '检索', title: '全库全文检索', sub: '', hint: 'Enter', run: () => {
-        $('openPdfSearch')?.click();
-        const qInput = $('pdfSearchQuery');
-        if (qInput) { qInput.value = cmdInput.value.trim(); qInput.dispatchEvent(new Event('input')); }
-      } }];
+      cmdList.innerHTML = '<div class="cmdk-empty">未找到匹配项，可输入关键词或按 Enter 打开全库全文检索。</div>';
       return;
     }
     const frag = document.createDocumentFragment();

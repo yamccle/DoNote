@@ -1,0 +1,19 @@
+{
+    "empty":  {
+                  "home-onboarding":  "empty/home-onboarding.mp4",
+                  "studio-welcome":  "empty/studio-welcome.mp4",
+                  "library-empty":  "empty/library-empty.mp4"
+              },
+    "cards":  {
+                  "analog-v1":  "cards/analog-v1.mp4",
+                  "scholar-first-doc":  "cards/scholar-first-doc.mp4",
+                  "scholar-library-10":  "cards/scholar-library-10.mp4",
+                  "scholar-annotator":  "cards/scholar-annotator.mp4",
+                  "scholar-questioner":  "cards/scholar-questioner.mp4",
+                  "scholar-architect":  "cards/scholar-architect.mp4",
+                  "time-days-7":  "cards/time-days-7.mp4",
+                  "time-hours-5":  "cards/time-hours-5.mp4",
+                  "time-days-30":  "cards/time-days-30.mp4",
+                  "master-pantheon":  "cards/master-pantheon.mp4"
+              }
+}

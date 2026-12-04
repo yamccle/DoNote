@@ -19,19 +19,24 @@
     if (ROUTINE_TOPIC_SET.has(tag)) return true;
     // 文件名后缀（如 GmC_Filter_260811.pptx, paper.pdf, notes.docx）
     if (/\.(pptx?|pdf|docx?|xlsx?|csv|md|markdown|txt|mp4|mp3|webm|mov|zip|rar|7z|png|jpe?g|svg)$/i.test(tag)) return true;
-    // 纯日期数字或周次（如 20260811, 260811, 2026-08-11, 2026.08.11, 2026-W32, W32）
-    if (/^(?:19|20)?\d{6}$/.test(tag) || /^(?:19|20)\d{6}$/.test(tag)) return true;
+    // 纯数字（如 20260901, 260901, 2026, 01）
+    if (/^\d{2,10}$/.test(tag)) return true;
+    // 纯日期数字或周次（如 2026-08-11, 2026.08.11, 2026-W32, W32）
     if (/^\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?$/.test(tag)) return true;
     if (/^(?:\d{4}-)?W\d{1,2}$/i.test(tag)) return true;
-    // 典型带日期后缀的下划线课件标识（如 XXX_260811, Slide_20260819）
-    if (/_(?:19|20)?\d{6}$/.test(tag)) return true;
+    // 典型带日期/数字后缀的下划线课件标识（如 XXX_260811, 电路仿真_261001）
+    if (/_(?:19|20)?\d{4,8}$/.test(tag)) return true;
+    // 版次、序数与临时版本词（如 1st, 2nd, 3rd, 1st电压版, v1, v2.0, rev2, 第1版, 最终版）
+    if (/^\d+(?:st|nd|rd|th)(?:[\u4e00-\u9fa5A-Za-z0-9_-]{0,8})?$/i.test(tag)) return true;
+    if (/^(?:v|ver|rev)\d+(?:\.\d+)*$/i.test(tag)) return true;
+    if (/^(?:第[一二三四五六七八九十\d]+[版次讲章节]|最终版|修改版|初稿|终稿)$/.test(tag)) return true;
     // 含明显组会汇报字样且带数字日期
     if (/组会|周报|例会/.test(tag)) return true;
     return false;
   }
 
   function isAutoPromoteEnabled() {
-    try { return localStorage.getItem(AUTO_PROMOTE_KEY) !== 'off'; } catch { return true; }
+    try { return localStorage.getItem(AUTO_PROMOTE_KEY) === 'on'; } catch { return false; }
   }
 
   function setAutoPromoteEnabled(on) {

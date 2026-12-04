@@ -313,8 +313,23 @@
 }
 .studio-flashcard { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; }
 .studio-flashcard.is-mastered { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
-.studio-draft-card { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.studio-draft-card { display: grid; gap: 8px; padding: 12px; border: 1px solid color-mix(in srgb, var(--line) 85%, transparent); border-radius: 12px; background: var(--surface); }
 .studio-draft-card h4 { margin: 0; font-size: 13px; }
+.studio-draft-title-input { width: 100%; min-width: 0; padding: 3px 2px 5px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 0; background: transparent; color: var(--ink); font: 600 13.5px/1.35 var(--font-ui); }
+.studio-draft-title-input:focus { outline: none; border-bottom-color: var(--accent); }
+.studio-draft-sources { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.studio-draft-source-pill { max-width: 100%; padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--accent); font-size: 12px; line-height: 1.3; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-draft-source-pill:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.studio-draft-source-more { font-size: 12px; color: var(--muted); }
+.studio-draft-type-select { width: 100%; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); font-size: 12.5px; }
+.studio-draft-summary { display: grid; gap: 4px; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--surface-soft) 80%, transparent); font-size: 12.5px; line-height: 1.5; }
+.studio-draft-question { font-size: 12px; color: var(--muted); }
+.studio-draft-excerpt { color: var(--ink); overflow-wrap: anywhere; }
+.studio-draft-full { max-height: 360px; overflow: auto; padding: 10px; border-radius: 9px; background: color-mix(in srgb, var(--surface-soft) 72%, transparent); font-size: 12.5px; line-height: 1.55; }
+.studio-draft-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.studio-draft-actions-right { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.studio-draft-expand-btn { height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.studio-draft-expand-btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .studio-draft-preview { max-height: 96px; overflow: hidden; margin: 0; font-size: 12px; color: var(--text-soft); white-space: pre-wrap; }
 
 /* ── 左栏标签式原文查看器 ── */

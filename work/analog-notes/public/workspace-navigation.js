@@ -49,6 +49,11 @@ function renderWorkspaceRail(items){
   studioBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/><path d="M5 16l.7 1.6L7.3 18.3l-1.6.7L5 20.6l-.7-1.6-1.6-.7 1.6-.7L5 16z"/></svg><span class="rail-label">研究工坊</span>';
   studioBtn.onclick=()=>{hideWorkspaceRailTip();window.DoNoteStudio?.open()};
   rail.append(studioBtn);
+  const treeBtn=document.createElement('button');treeBtn.type='button';treeBtn.className='icon-button rail-tree-btn';treeBtn.id='railOpenKnowledgeTree';treeBtn.dataset.railTree='true';
+  treeBtn.setAttribute('aria-label','知识脉络');treeBtn.title='知识脉络 · 思维树与文献/视频/网站关系网';
+  treeBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M7.2 12h4.2c1.8 0 2.2-6 5.4-6M7.2 12h9.6M7.2 12h4.2c1.8 0 2.2 6 5.4 6"/></svg><span class="rail-label">知识脉络</span>';
+  treeBtn.onclick=()=>{hideWorkspaceRailTip();window.DoNoteKnowledgeTree?.open()};
+  rail.append(treeBtn);
   const spacer=document.createElement('div');spacer.className='rail-spacer';rail.append(spacer);
   const avatar=document.createElement('button');avatar.type='button';avatar.className='icon-button rail-avatar';avatar.dataset.railView='account';
   const initial=document.createElement('span');initial.className='rail-initial';initial.textContent=Array.from(label)[0]||'A';
@@ -88,7 +93,9 @@ function chooseSidebarTopic(tag){
  topic=tag;writeSidebarTopicHistory([tag,...readSidebarTopicHistory()]);render();
 }
 function renderSidebarTopics(){
- const tags=activeProfile()?.topics||[],recent=readSidebarTopicHistory().filter(tag=>tags.includes(tag));
+ const rawTags=activeProfile()?.topics||[];
+ const tags=typeof window.isNoiseTopicTag==='function'?rawTags.filter(tag=>!window.isNoiseTopicTag(tag)):rawTags;
+ const recent=readSidebarTopicHistory().filter(tag=>tags.includes(tag));
  const visible=[...new Set([...recent,...tags])].slice(0,SIDEBAR_TOPIC_LIMIT);
  const list=$('sideTags'),picker=$('allSidebarTopics'),focused=document.activeElement?.dataset.topic;
  list.replaceChildren();
@@ -99,7 +106,7 @@ function renderSidebarTopics(){
   if(tag===focused)button.focus({preventScroll:true});
  }
  picker.hidden=tags.length<=SIDEBAR_TOPIC_LIMIT;
- picker.replaceChildren(new Option('全部标签',''),...tags.map(tag=>new Option(tag,tag)));
+ picker.replaceChildren(new Option('更多研究方向',''),...tags.map(tag=>new Option(tag,tag)));
  picker.onchange=()=>{const tag=picker.value;if(tag)chooseSidebarTopic(tag)};
 }
 let workspaceRailTipTimer;

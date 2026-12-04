@@ -44,6 +44,12 @@ function folderPathParts(id,scope,profile=activeProfile()){
  return parts;
 }
 function folderPath(id,scope,profile=activeProfile()){return folderPathParts(id,scope,profile).join(' › ')}
+function compareFolders(a,b){
+ const ao=Number.isFinite(a?.order)?a.order:Infinity;
+ const bo=Number.isFinite(b?.order)?b.order:Infinity;
+ if(ao!==bo)return ao-bo;
+ return String(a?.name||'').localeCompare(String(b?.name||''),'zh-CN');
+}
 function folderTreeRows(scope,profile=activeProfile()){
  const children=new Map();
  for(const folder of recordFolders(scope,profile)){
@@ -54,7 +60,7 @@ function folderTreeRows(scope,profile=activeProfile()){
  function walk(parentId,ancestors){
   if(ancestors.length>=MAX_FOLDER_DEPTH)return;
   const siblings=children.get(parentId)||[];
-  siblings.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
+  siblings.sort(compareFolders);
   for(const folder of siblings){
    const path=[...ancestors,folder.name];
    rows.push({folder,path});

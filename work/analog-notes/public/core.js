@@ -79,23 +79,42 @@ $('dateLabel').textContent = new Date().toLocaleDateString('zh-CN', {
 });
 
 function toast(text, action) {
-  document.querySelector('.toast')?.remove();
+  const prev = document.querySelector('.toast');
+  if (prev) {
+    try { prev.hidePopover?.(); } catch {}
+    prev.remove();
+  }
   const el = document.createElement('div');
   el.className = 'toast';
   el.role = 'status';
+  el.setAttribute('popover', 'manual');
   el.append(text);
+  const dismiss = () => {
+    try { el.hidePopover?.(); } catch {}
+    el.remove();
+  };
   if (action) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = action.label;
     b.onclick = () => {
-      el.remove();
+      dismiss();
       Promise.resolve(action.run()).catch(e => toast(e.message));
     };
     el.append(b);
   }
-  document.body.append(el);
-  setTimeout(() => el.remove(), action ? 7000 : 4200);
+  // 挂载到最顶层打开的模态 dialog 内并用 popover="manual" 升入 Top Layer，既不被遮挡也不被 dialog inert 拦截点击
+  const topDialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+  (topDialog || document.body).append(el);
+  try { el.showPopover?.(); } catch {}
+  if (topDialog) {
+    topDialog.addEventListener('close', () => {
+      if (!el.isConnected) return;
+      document.body.append(el);
+      try { el.showPopover?.(); } catch {}
+    }, { once: true });
+  }
+  setTimeout(dismiss, action ? 7000 : 4200);
 }
 
 if (location.origin === 'https://yams-one.example' && window.chrome?.webview) {
@@ -139,6 +158,16 @@ function getRecordSearchText(r) {
   return text;
 }
 
+function validImportMeta(m) {
+  if (m === undefined) return true;
+  if (!m || typeof m !== 'object') return false;
+  return (
+    (m.relPath === undefined || (typeof m.relPath === 'string' && m.relPath.length <= 400)) &&
+    (m.fileName === undefined || (typeof m.fileName === 'string' && m.fileName.length <= 260)) &&
+    (m.contentHash === undefined || (typeof m.contentHash === 'string' && /^[a-f0-9]{16,64}$/i.test(m.contentHash)))
+  );
+}
+
 function validate(n) {
   return (
     n &&
@@ -153,6 +182,7 @@ function validate(n) {
     validCitationRecord(n.citation) &&
     validPdfNoteSource(n.pdfSource) &&
     validWebNoteSource(n.webSource) &&
+    validImportMeta(n.importMeta) &&
     (n.acceptsEvidence === undefined || typeof n.acceptsEvidence === 'boolean') &&
     (n.pdfEvidence === undefined ||
       (Array.isArray(n.pdfEvidence) &&
@@ -523,7 +553,17 @@ document.querySelectorAll('[data-close]:not([data-close="editor"])').forEach(but
   };
 });
 
-function showDetail(id) {
+function slugifyMdHeading(text) {
+  return String(text || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function showDetail(id, anchor = '') {
   const n = records.find(r => r.id === id);
   if (!n) return;
   discardMinimizedWorkspaceDialog('detail');
@@ -568,8 +608,34 @@ function showDetail(id) {
   renderPdfSourceLinks(n);
   renderWebSourceLink(n);
   const body = $('detailContent').querySelector('.detail-body');
+  if (body) {
+    body.addEventListener('click', ev => {
+      const link = ev.target.closest('a.internal-note-link[data-note-id]');
+      if (!link) return;
+      ev.preventDefault();
+      const targetId = link.dataset.noteId;
+      const targetAnchor = link.dataset.noteAnchor || '';
+      if (records.some(r => r.id === targetId)) {
+        showDetail(targetId, targetAnchor);
+      } else {
+        toast('关联的文档记录已被删除或移出当前资料库');
+      }
+    });
+  }
   hideLegacyPptxExcerpt(n, body, appState.activeId).then(() => {
     if (body.isConnected) hydrateDocumentImages(body, n, false);
+    if (anchor && body.isConnected) {
+      const targetSlug = slugifyMdHeading(anchor);
+      const heading = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h => {
+        const raw = h.textContent.trim().toLowerCase();
+        return raw === anchor.toLowerCase() || slugifyMdHeading(raw) === targetSlug;
+      });
+      if (heading) {
+        heading.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        heading.classList.add('anchor-target-flash');
+        setTimeout(() => heading.classList.remove('anchor-target-flash'), 1600);
+      }
+    }
   });
   if (!$('detail').open) $('detail').showModal();
   refreshWorkspaceLauncher();
@@ -580,6 +646,14 @@ $('editBtn').onclick = () => {
   $('detail').close();
   openEditor(n.type, n);
 };
+
+if ($('detailKnowledgeTreeBtn')) {
+  $('detailKnowledgeTreeBtn').onclick = () => {
+    const id = current;
+    $('detail').close();
+    window.DoNoteKnowledgeTree?.open({ rootId: id });
+  };
+}
 
 $('pinBtn').onclick = async () => {
   const n = records.find(r => r.id === current);

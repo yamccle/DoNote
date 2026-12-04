@@ -159,6 +159,7 @@ async function put(note,writes=[],deletions=[]){
  if(saved.pdfSource===undefined&&previous?.pdfSource)saved.pdfSource=previous.pdfSource;
  if(saved.webSource===undefined&&previous?.webSource)saved.webSource=previous.webSource;
  if(saved.researchLinks===undefined&&previous?.researchLinks)saved.researchLinks=previous.researchLinks;
+ if(saved.importMeta===undefined&&previous?.importMeta)saved.importMeta=previous.importMeta;
  if(saved.pdfEvidence===undefined&&previous?.pdfEvidence)saved.pdfEvidence=previous.pdfEvidence;
  if(previous?.webArticle){
   saved.webArticle=previous.webArticle;saved.webAnnotations=previous.webAnnotations;saved.webReading=previous.webReading;
