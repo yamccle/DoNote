@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取资料库筛选条件、附件类型与阅读进度记录。
- * [OUTPUT]: 提供附件类型判断、阅读进度清洗 sanitizeReadingProgress、关联资料选择与批量文件导入。
+ * [OUTPUT]: 提供附件类型判断、阅读进度清洗 sanitizeReadingProgress、关联资料选择与批量文件导入（附件登记导入相对路径 sourcePath）。
  * [POS]: 连接文献与媒体库、编辑器关联资料与阅读器进度标签。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -114,7 +114,7 @@ $('resourceFileInput').onchange=$('resourceFolderInput').onchange=async e=>{
    const next=structuredClone(appState),p=next.profiles.find(item=>item.id===next.activeId),writes=[],added=[];
    for(const file of chunk){
     if(file.size>MAX_FILE){failed+=1;continue}
-    const a={id:crypto.randomUUID(),name:file.name,size:file.size,mime:inferredMime(file),addedAt:new Date().toISOString()};
+    const a={id:crypto.randomUUID(),name:file.name,size:file.size,mime:inferredMime(file),addedAt:new Date().toISOString(),sourcePath:String(file.webkitRelativePath||file.name||'').replace(/\\/g,'/')};
     const note={id:crypto.randomUUID(),type:'resource',title:file.name.replace(/\.[^.]+$/,'').slice(0,240)||'未命名资料',author:'',reference:'',url:'',body:'',bodyHtml:'',date:today(),tags:[],status:'待读',pinned:false,attachments:[a],updatedAt:new Date().toISOString()};
     try{
      assignDefaultFolder(note);

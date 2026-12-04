@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖全局 markdownit / markdownitFootnote / markdownitTaskLists / hljs、KaTeX auto-render 与 #reader 对话框。
- * [OUTPUT]: 挂载 window.DoNoteMdPreview，提供 isMarkdown、render 与 openAttachment，把 .md 附件渲染为带目录、脚注、任务列表、代码高亮与公式的预览，并支持全屏、分栏编辑与保存回附件。
+ * [OUTPUT]: 挂载 window.DoNoteMdPreview，提供 isMarkdown、render 与 openAttachment，把 .md 附件渲染为带目录、脚注、任务列表、代码高亮与公式的预览，并支持全屏、分栏编辑与保存回附件、本地图片按附件解析、子 Markdown 内链跳转与返回栈。
  * [POS]: Markdown 预览层，供附件打开与后续任意 MD 视图复用；只读渲染，不修改记录或附件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -78,6 +78,207 @@
     return String(text || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   }
 
+  // ── 本地引用解析：把 Markdown 里的相对路径映射回已入库附件 ──
+  let activePreview = null;
+  const previewHistory = [];
+
+  function normalizeDocPath(raw) {
+    let value = String(raw || '').trim();
+    try { value = decodeURIComponent(value); } catch {}
+    value = value.replace(/\\/g, '/').split(/[?#]/)[0].replace(/^\.\//, '');
+    const parts = [];
+    for (const part of value.split('/')) {
+      if (!part || part === '.') continue;
+      if (part === '..') parts.pop();
+      else parts.push(part);
+    }
+    return parts.join('/');
+  }
+
+  function docBasename(path) {
+    return String(path || '').split('/').filter(Boolean).pop() || '';
+  }
+
+  function currentRecords() {
+    try { return typeof records !== 'undefined' && Array.isArray(records) ? records : []; } catch { return []; }
+  }
+
+  function recordOfFile(fileId) {
+    if (!fileId) return null;
+    return currentRecords().find(r => (r.attachments || []).some(a => a.id === fileId)) || null;
+  }
+
+  function isImageAttachment(att) {
+    return /^image\//i.test(att?.mime || '') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(att?.name || '');
+  }
+
+  function sourcePathMatches(attSourcePath, target) {
+    const sp = normalizeDocPath(attSourcePath).toLowerCase();
+    if (!sp || !target) return false;
+    const want = normalizeDocPath(target).toLowerCase();
+    return sp === want || sp.endsWith('/' + want);
+  }
+
+  function findImageForRef(refPath, ownerRecord, ownerSourcePath) {
+    const resolved = (ownerSourcePath && typeof resolveRelativeMdPath === 'function')
+      ? resolveRelativeMdPath(ownerSourcePath, refPath).resolvedPath
+      : normalizeDocPath(refPath);
+    const base = docBasename(refPath).toLowerCase();
+    // 1. 附件登记的来源路径精确匹配（新导入数据）
+    for (const rec of currentRecords()) {
+      for (const att of (rec.attachments || [])) {
+        if (!isImageAttachment(att)) continue;
+        if (sourcePathMatches(att.sourcePath, resolved)) return { record: rec, att };
+      }
+    }
+    // 2. 当前记录内按文件名匹配（多选导入的伴随配图）
+    if (ownerRecord) {
+      const own = (ownerRecord.attachments || []).find(a => isImageAttachment(a) && (a.name || '').toLowerCase() === base);
+      if (own) return { record: ownerRecord, att: own };
+    }
+    // 3. 同文件夹兄弟记录按文件名匹配（「选择文件夹导入」场景）
+    if (ownerRecord && ownerRecord.folderId) {
+      for (const rec of currentRecords()) {
+        if (rec === ownerRecord || rec.folderId !== ownerRecord.folderId) continue;
+        const hit = (rec.attachments || []).find(a => isImageAttachment(a) && (a.name || '').toLowerCase() === base);
+        if (hit) return { record: rec, att: hit };
+      }
+    }
+    // 4. 存量数据（无 sourcePath）按全库唯一文件名兜底；同名多份时宁可不配也不配错。
+    const candidates = [];
+    for (const rec of currentRecords()) {
+      const hit = (rec.attachments || []).find(a => isImageAttachment(a) && (a.name || '').toLowerCase() === base);
+      if (hit) candidates.push({ record: rec, att: hit });
+    }
+    return candidates.length === 1 ? candidates[0] : null;
+  }
+
+  function findNoteForPath(path, ctx) {
+    const resolved = (ctx.ownerSourcePath && typeof resolveRelativeMdPath === 'function')
+      ? resolveRelativeMdPath(ctx.ownerSourcePath, path).resolvedPath
+      : normalizeDocPath(path);
+    const base = docBasename(path).toLowerCase();
+    const isMd = a => /\.(md|markdown)$/i.test(a?.name || '');
+    // 1. 附件来源路径精确匹配
+    for (const rec of currentRecords()) {
+      for (const att of (rec.attachments || [])) {
+        if (!isMd(att)) continue;
+        if (sourcePathMatches(att.sourcePath, resolved)) return { record: rec, file: att };
+      }
+    }
+    // 2. 同文件夹按附件文件名
+    const sameFolder = ctx.ownerRecord?.folderId
+      ? currentRecords().filter(r => r !== ctx.ownerRecord && r.folderId === ctx.ownerRecord.folderId)
+      : [];
+    const byAttachmentName = list => {
+      for (const rec of list) {
+        const hit = (rec.attachments || []).find(a => isMd(a) && (a.name || '').toLowerCase() === base);
+        if (hit) return { record: rec, file: hit };
+      }
+      return null;
+    };
+    const inFolder = byAttachmentName(sameFolder);
+    if (inFolder) return inFolder;
+    // 3. 同文件夹按标题（标题即去掉扩展名的文件名）
+    const stem = base.replace(/\.(md|markdown)$/i, '');
+    const byTitle = sameFolder.find(rec => String(rec.title || '').trim().toLowerCase() === stem);
+    if (byTitle) {
+      const file = (byTitle.attachments || []).find(isMd);
+      if (file) return { record: byTitle, file };
+    }
+    // 4. 全库唯一同名 md 视为目标
+    const all = currentRecords().filter(rec => rec !== ctx.ownerRecord);
+    const matches = [];
+    for (const rec of all) {
+      const hit = (rec.attachments || []).find(a => isMd(a) && (a.name || '').toLowerCase() === base);
+      if (hit) matches.push({ record: rec, file: hit });
+    }
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function splitLocalHref(href) {
+    const raw = String(href || '');
+    const hashIndex = raw.indexOf('#');
+    const pathRaw = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+    const anchor = hashIndex >= 0 ? raw.slice(hashIndex + 1) : '';
+    let decoded = pathRaw;
+    try { decoded = decodeURIComponent(pathRaw); } catch {}
+    return { path: decoded.replace(/\\/g, '/'), anchor };
+  }
+
+  function revokeContainerUrls(container) {
+    const urls = container?.__mdObjectUrls;
+    if (Array.isArray(urls)) for (const url of urls) { try { URL.revokeObjectURL(url); } catch {} }
+    if (container) container.__mdObjectUrls = null;
+  }
+
+  function markMissingImage(img, raw) {
+    const span = document.createElement('span');
+    span.className = 'md-missing-image';
+    const alt = (img.getAttribute('alt') || '').trim();
+    const base = docBasename(raw);
+    const label = alt && alt !== base ? alt + ' · ' + base : (base || alt);
+    span.textContent = '［图片：' + label + '，未随 Markdown 导入］';
+    img.replaceWith(span);
+  }
+
+  function resolvePreviewImages(article, ownerRecord, ownerSourcePath) {
+    if (typeof readBlob !== 'function' || typeof appState === 'undefined') return;
+    const profileId = appState.activeId;
+    const urls = [];
+    for (const img of [...article.querySelectorAll('img')]) {
+      const raw = img.getAttribute('src') || '';
+      if (!raw || /^(https?:|data:|blob:|mailto:)/i.test(raw)) continue;
+      // 先断开相对路径，避免挂载瞬间对页面源发起 404 请求。
+      img.removeAttribute('src');
+      const found = findImageForRef(raw, ownerRecord, ownerSourcePath);
+      if (!found) { markMissingImage(img, raw); continue; }
+      readBlob(found.att.id, profileId, { fromSync: true }).then(blob => {
+        if (!blob) { if (img.isConnected) markMissingImage(img, raw); return; }
+        const url = URL.createObjectURL(blob);
+        if (!img.isConnected) { URL.revokeObjectURL(url); return; }
+        urls.push(url);
+        img.classList.remove('is-broken');
+        img.src = url;
+      }).catch(() => { if (img.isConnected) markMissingImage(img, raw); });
+    }
+    article.__mdObjectUrls = urls;
+  }
+
+  function wireLocalLinks(article, ctx) {
+    for (const anchor of article.querySelectorAll('a[href]')) {
+      const href = (anchor.getAttribute('href') || '').trim();
+      if (!href || href.startsWith('#') || /^(https?:|mailto:|data:|javascript:)/i.test(href)) continue;
+      const { path, anchor: fragment } = splitLocalHref(href);
+      if (!path) continue;
+      anchor.classList.add('md-local-link');
+      anchor.addEventListener('click', event => {
+        event.preventDefault();
+        if (!/\.(md|markdown)$/i.test(path)) {
+          if (typeof toast === 'function') toast('本地文件链接：请在资料库中打开「' + docBasename(path) + '」');
+          return;
+        }
+        const target = findNoteForPath(path, ctx);
+        if (!target) {
+          if (typeof toast === 'function') toast('「' + path + '」尚未导入，请先导入所在文件夹。');
+          return;
+        }
+        ctx.onNavigate?.(target.record, target.file, fragment);
+      });
+    }
+  }
+
+  function scrollToAnchor(container, anchor) {
+    let fragment = String(anchor || '').trim();
+    try { fragment = decodeURIComponent(fragment); } catch {}
+    if (!fragment) return;
+    const wanted = normalizeSlug(fragment);
+    for (const heading of container.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+      if (normalizeSlug(heading.textContent) === wanted) { heading.scrollIntoView({ block: 'start' }); return; }
+    }
+    container.querySelector('#' + CSS.escape(fragment))?.scrollIntoView({ block: 'start' });
+  }
+
   function stripFrontMatter(source) {
     const match = String(source || '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
     if (!match) return { body: String(source || ''), meta: [] };
@@ -127,7 +328,9 @@
   function render(source) {
     const md = ensureRenderer();
     if (!md) return { html: '<pre>' + escapeHtml(source) + '</pre>', headings: [], meta: [] };
-    const { body, meta } = stripFrontMatter(source);
+    // 复用导入层的 Obsidian 语法转换（[[doc]] / ![[img.png|宽]]），保持导入与预览一致。
+    const prepared = typeof preprocessMarkdownImages === 'function' ? preprocessMarkdownImages(source) : source;
+    const { body, meta } = stripFrontMatter(prepared);
     const { shielded, slots } = shieldMath(body);
     const template = document.createElement('template');
     template.innerHTML = md.render(shielded);
@@ -173,7 +376,8 @@
     return details;
   }
 
-  function mount(container, source, { toc: withToc = true } = {}) {
+  function mount(container, source, { toc: withToc = true, file = null, onNavigate = null } = {}) {
+    revokeContainerUrls(container);
     const { html, headings, meta } = render(source);
     container.replaceChildren();
     container.classList.add('md-preview');
@@ -187,6 +391,16 @@
     if (toc) layout.append(toc);
     layout.classList.toggle('has-toc', !!toc);
     layout.append(article);
+    // 本地图片在挂载前解析（此时 article 尚未连接，不会触发相对路径请求）。
+    const ownerRecord = file ? recordOfFile(file.id) : null;
+    const ownerSourcePath = normalizeDocPath(
+      file?.sourcePath
+      || (ownerRecord && (ownerRecord.attachments || []).find(a => a.id === file?.id)?.sourcePath)
+      || file?.name
+      || ''
+    );
+    resolvePreviewImages(article, ownerRecord, ownerSourcePath);
+    wireLocalLinks(article, { file, ownerRecord, ownerSourcePath, onNavigate });
     container.append(layout);
     if (typeof renderMathInElement === 'function') {
       try {
@@ -275,7 +489,18 @@
     state.blob = blob;
   }
 
-  async function openAttachment(file, blob) {
+  async function openAttachment(file, blob, options = {}) {
+    if (options.viaNavigation) {
+      if (activePreview && options.pushHistory !== false) {
+        previewHistory.push({ file: activePreview.file, blob: activePreview.blob });
+      }
+    } else {
+      previewHistory.length = 0;
+    }
+    if (activePreview) {
+      try { activePreview.cleanup(); } catch {}
+      activePreview = null;
+    }
     const reader = document.getElementById('reader');
     const panel = document.createElement('div');
     panel.className = 'modalbody md-preview-panel';
@@ -298,7 +523,10 @@
     downloadButton.title = '下载原文件';
     const closeButton = makeButton('✕', 'icon-button');
     closeButton.title = '关闭预览';
-    actions.append(fullButton, editButton, saveButton, downloadButton, closeButton);
+    const backButton = makeButton('← 上一文档');
+    backButton.title = '返回上一份 Markdown';
+    backButton.hidden = previewHistory.length === 0;
+    actions.append(backButton, fullButton, editButton, saveButton, downloadButton, closeButton);
     head.append(meta, actions);
 
     const body = document.createElement('div');
@@ -325,14 +553,20 @@
 
     const state = { file, blob, text: '', dirty: false, editing: false };
     state.text = await blob.text();
+    const navigate = (record, targetFile, anchor) => {
+      if (state.dirty && !confirm('当前有未保存的修改，仍要跳转？')) return;
+      state.dirty = false;
+      void openNestedMarkdown(targetFile, anchor);
+    };
     const renderBody = () => {
       body.hidden = false;
-      mount(body, state.text);
+      mount(body, state.text, { file: state.file, onNavigate: navigate });
     };
     renderBody();
+    if (options.anchor) setTimeout(() => scrollToAnchor(body, options.anchor), 60);
 
     let liveTimer = 0;
-    const renderLive = () => mount(live, source.value, { toc: false });
+    const renderLive = () => mount(live, source.value, { toc: false, file: state.file });
 
     const enterEdit = () => {
       state.editing = true;
@@ -384,6 +618,11 @@
     };
     downloadButton.onclick = () => { const dl = document.getElementById('readerDownload'); if (dl) dl.click(); };
     closeButton.onclick = () => reader.close();
+    backButton.onclick = () => {
+      if (state.dirty && !confirm('当前有未保存的修改，仍要返回？')) return;
+      state.dirty = false;
+      goBackMarkdown();
+    };
     editButton.onclick = () => {
       if (!state.editing) {
         enterEdit();
@@ -426,15 +665,41 @@
     };
     const cleanup = () => {
       clearTimeout(liveTimer);
+      revokeContainerUrls(body);
+      revokeContainerUrls(live);
       reader.classList.remove('md-preview-full', 'md-preview-mode');
       lockBodyScroll(false);
       reader.removeEventListener('click', guardClick, true);
       reader.removeEventListener('cancel', guardCancel);
       reader.removeEventListener('close', cleanup);
+      if (!reader.open) previewHistory.length = 0;
+      if (activePreview && activePreview.cleanup === cleanup) activePreview = null;
     };
     reader.addEventListener('click', guardClick, true);
     reader.addEventListener('cancel', guardCancel);
     reader.addEventListener('close', cleanup);
+    activePreview = { file, blob, cleanup };
+  }
+
+  async function openNestedMarkdown(file, anchor) {
+    const profileId = typeof appState !== 'undefined' ? appState.activeId : '';
+    if (!profileId || typeof readBlob !== 'function') {
+      if (typeof toast === 'function') toast('无法读取目标文档。');
+      return;
+    }
+    try {
+      const blob = await readBlob(file.id, profileId, { fromSync: true });
+      if (!blob) throw new Error('目标文档为空。');
+      await openAttachment(file, blob, { viaNavigation: true, anchor });
+    } catch (error) {
+      if (typeof toast === 'function') toast(error?.message || '无法打开目标文档。');
+    }
+  }
+
+  function goBackMarkdown() {
+    const prev = previewHistory.pop();
+    if (!prev) return;
+    void openAttachment(prev.file, prev.blob, { viaNavigation: true, pushHistory: false });
   }
 
   function open({ title = 'Markdown', markdown = '' } = {}) {

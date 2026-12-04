@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 接收构建后的桌面端 workspace 目录，启动真实无头 Edge。
- * [OUTPUT]: 验证 .md 附件预览的标题锚点、目录、前置元信息、表格、代码高亮、任务列表、脚注、KaTeX 公式、安全外链、脚本清除，以及附件置顶、全屏切换、分栏编辑与保存回附件。
- * [POS]: Markdown 预览门禁，覆盖 markdown-it + highlight.js + KaTeX 渲染链与附件入口。
+ * [OUTPUT]: 验证 .md 附件预览的标题锚点、目录、前置元信息、表格、代码高亮、任务列表、脚注、KaTeX 公式、安全外链、脚本清除，附件置顶、全屏切换、分栏编辑与保存回附件，以及本地图片按附件解析与子 Markdown 内链跳转/返回。
+ * [POS]: Markdown 预览门禁，覆盖 markdown-it + highlight.js + KaTeX 渲染链、附件入口与本地引用解析。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 
 const workspaceDir = resolve(process.argv[2] || 'work/analog-notes/public');
@@ -177,8 +177,71 @@ try {
   assert.ok(jumped > 0, `Own-TOC anchor click must scroll the body (got ${jumped})`);
   await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
 
+  // 本地图片解析 + 子 Markdown 内链跳转与返回栈
+  const fixtureDir = await mkdtemp(join(tmpdir(), 'donote-md-refs-'));
+  const pngBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await mkdir(join(fixtureDir, 'assets'), { recursive: true });
+  await writeFile(join(fixtureDir, 'assets', 'fig1.png'), pngBytes);
+  await writeFile(join(fixtureDir, 'assets', 'fig2.png'), pngBytes);
+  await writeFile(join(fixtureDir, 'main.md'), [
+    '# 主文档', '',
+    '[进入子文档](sub.md#第二节)', '',
+    'Obsidian 链接：[[sub]]', '',
+    '![图一](assets/fig1.png)', '',
+    '![反斜杠图](assets\\fig2.png)', '',
+    '![未导入图](C:\\Users\\Nobody\\Pictures\\missing.png)', ''
+  ].join('\n'));
+  await writeFile(join(fixtureDir, 'sub.md'), [
+    '# 子文档', '', '## 第一节', '', '正文甲。'.repeat(600), '',
+    '## 第二节', '', '正文乙。'.repeat(600), '',
+    '## 第三节', '', '正文丙。'.repeat(600), ''
+  ].join('\n'));
+  await page.setInputFiles('#existingFileInput', [
+    join(fixtureDir, 'main.md'), join(fixtureDir, 'sub.md'),
+    join(fixtureDir, 'assets', 'fig1.png'), join(fixtureDir, 'assets', 'fig2.png')
+  ]);
+  await page.waitForFunction(() => records.some(r => r.title === 'main'), null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  await page.evaluate(async () => {
+    const rec = records.find(r => r.title === 'main');
+    const md = rec.attachments.find(a => /\.md$/i.test(a.name));
+    await openAttachment(md);
+  });
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('.md-preview-body .md-body img')];
+    return imgs.length === 2 && imgs.every(img => img.naturalWidth > 0);
+  }, null, { timeout: 10000 });
+  const mdLocal = await page.evaluate(() => ({
+    images: [...document.querySelectorAll('.md-preview-body .md-body img')].map(img => ({ blob: img.src.startsWith('blob:'), w: img.naturalWidth })),
+    missing: [...document.querySelectorAll('.md-preview-body .md-missing-image')].map(el => el.textContent),
+    obsidianLink: [...document.querySelectorAll('.md-preview-body .md-body a')].some(a => a.textContent.trim() === 'sub')
+  }));
+  assert.equal(mdLocal.images.length, 2, 'Both local images must render');
+  assert.ok(mdLocal.images.every(img => img.blob && img.w > 0), 'Local images must resolve to blob URLs');
+  assert.equal(mdLocal.missing.length, 1, 'Unimported image must show a diagnostic placeholder');
+  assert.match(mdLocal.missing[0], /missing\.png/, 'Placeholder must name the missing image');
+  assert.equal(mdLocal.obsidianLink, true, 'Obsidian [[sub]] link must render as a link');
+  await page.evaluate(() => {
+    const link = [...document.querySelectorAll('.md-preview-body .md-body a[href]')].find(a => /sub\.md/.test(a.getAttribute('href')));
+    link.click();
+  });
+  await page.waitForFunction(() => document.querySelector('.md-preview-body .md-body h1')?.textContent === '子文档', null, { timeout: 8000 });
+  await page.waitForTimeout(500);
+  const nested = await page.evaluate(() => ({
+    scrollTop: document.querySelector('.md-preview-body')?.scrollTop || 0,
+    backVisible: [...document.querySelectorAll('.md-preview-actions button')].some(b => /上一文档/.test(b.textContent) && !b.hidden)
+  }));
+  assert.ok(nested.scrollTop > 0, `Navigating to #第二节 must scroll the sub document (got ${nested.scrollTop})`);
+  assert.equal(nested.backVisible, true, 'Back button must appear after navigating to a sub document');
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.md-preview-actions button')].find(b => /上一文档/.test(b.textContent))?.click();
+  });
+  await page.waitForFunction(() => document.querySelector('.md-preview-body .md-body h1')?.textContent === '主文档', null, { timeout: 8000 });
+  await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
+  await rm(fixtureDir, { recursive: true, force: true });
+
   assert.deepEqual(errors, [], 'Zero page errors allowed');
-  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, single toolbar, scroll lock, edit & save');
+  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, single toolbar, scroll lock, edit & save, local images, nested md navigation');
 } finally {
   await browser.close().catch(() => {});
 }

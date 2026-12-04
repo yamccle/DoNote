@@ -184,6 +184,17 @@
 .md-toc a { color: var(--text-soft); text-decoration: none; padding: 2px 0; }
 .md-toc a:hover { color: var(--accent); }
 
+/* 本地图片与内链：未随文档导入的图片显示可诊断占位，本地 md 链接可点击跳转 */
+.md-missing-image {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.md-body a.md-local-link { cursor: pointer; }
+
 /* highlight.js token colors，按莫兰迪色板收敛 */
 .hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section, .hljs-link { color: #7952b3; }

@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 读取用户选择的本地 Markdown / DOCX / PPTX / PDF 等文件及同批导入的配图与关联子文档。
- * [OUTPUT]: 提供 attachmentFromFile、parseMarkdown、Markdown 两阶段去重互链与历史占位链接回填、legacyPptxExcerpt 与既有文档批量入库流程。
+ * [OUTPUT]: 提供 attachmentFromFile（登记导入相对路径 sourcePath）、parseMarkdown、Markdown 两阶段去重互链与历史占位链接回填、legacyPptxExcerpt 与既有文档批量入库流程。
  * [POS]: 工作台外部文档解析与结构化入库层，衔接 file-drop-triage.js、import-progress.js 与记录持久化。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
 $('importExisting').onclick=()=>$('existingFileInput').click();
-function attachmentFromFile(file){return {id:crypto.randomUUID(),name:file.name,size:file.size,mime:inferredMime(file),addedAt:new Date().toISOString()}}
+function attachmentFromFile(file){return {id:crypto.randomUUID(),name:file.name,size:file.size,mime:inferredMime(file),addedAt:new Date().toISOString(),sourcePath:getFileRelPath(file)}}
 function readXml(source){const doc=new DOMParser().parseFromString(source,'text/xml');if(doc.querySelector('parsererror'))throw new Error('文档内的 XML 格式无效。');return doc}
 function safeDecodeUriPart(str){
  try{return decodeURIComponent(str)}catch{return str}
