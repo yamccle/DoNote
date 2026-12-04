@@ -42,6 +42,32 @@
     const rec = node.record;
     if (!rec) return '';
 
+    const isCanvasNote = (rec.tags || []).includes('画布便签');
+    const isCanvasGallery = (rec.tags || []).includes('画布图集');
+    if (isCanvasNote) {
+      return (
+        '<div class="kt-preview-card">' +
+          '<div class="kt-preview-head"><strong>可索引画布文本框</strong><span>支持全库检索</span></div>' +
+          '<form class="kt-quick-edit-form" id="ktQuickNoteForm">' +
+            '<input type="text" id="ktQuickNoteTitle" maxlength="240" value="' + esc(rec.title) + '" placeholder="文本框标题">' +
+            '<textarea id="ktQuickNoteBody" rows="5" placeholder="输入笔记或说明内容…">' + esc(extractExcerptText(rec)) + '</textarea>' +
+            '<button type="submit" class="primary kt-btn">保存并更新索引</button>' +
+          '</form>' +
+        '</div>'
+      );
+    }
+
+    if (isCanvasGallery) {
+      const imgs = (rec.attachments || []).filter(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || ''));
+      return (
+        '<div class="kt-preview-card">' +
+          '<div class="kt-preview-head"><strong>画布图片夹预览</strong><span>' + imgs.length + ' 张图片</span></div>' +
+          '<div class="kt-gallery-grid" id="ktGalleryGrid"></div>' +
+          '<p class="kt-preview-hint">点击缩略图可打开原图查看；文件名已自动纳入全库搜索。</p>' +
+        '</div>'
+      );
+    }
+
     const tagsHtml = (rec.tags || []).length
       ? '<div class="kt-preview-tags">' + rec.tags.slice(0, 8).map(t => '<span class="kt-tag-chip">' + esc(t) + '</span>').join('') + '</div>'
       : '';
@@ -93,6 +119,15 @@
 
   function render(panel, ctx) {
     const { graph, currentLayout, selectedId, rootId, linkPickerOpen, previewExpanded, callbacks } = ctx;
+    if (!selectedId) {
+      const nCount = currentLayout?.nodes?.length || 0;
+      const eCount = currentLayout?.edges?.length || 0;
+      panel.innerHTML =
+        '<div class="kt-ins-sticky"><div class="kt-ins-head"><span class="kt-type-badge kt-b-doc">画布总览</span><h3>全部节点已全亮显示</h3><p class="kt-ins-meta">当前画布 ' + nCount + ' 个节点 · ' + eCount + ' 条关联</p></div></div>' +
+        '<div class="kt-ins-scroll"><div class="kt-preview-card"><div class="kt-preview-head"><strong>快捷操作提示</strong></div>' +
+        '<p class="kt-preview-hint">• 点击任意节点：高亮上下游链路并即时预览内容<br>• 点击画布空白处或按 Esc：恢复全部全亮<br>• 右键画布空白处：新建可索引文本框、图片夹或分组框<br>• 拖动节点右侧「+」把手：直接拖线关联另一节点<br>• 按 0 快速居中，点击顶栏「⌨ 快捷键」可自由改键</p></div></div>';
+      return;
+    }
     const node = graph?.nodes.get(selectedId) || currentLayout?.root?.node || null;
     if (!node) {
       panel.innerHTML = '<div class="kt-ins-empty">点击画布中的任意节点，即时预览正文、上下游关联与快捷操作</div>';
@@ -193,6 +228,35 @@
         ev.preventDefault();
         callbacks.onFocusNode(a.dataset.noteId);
       });
+    }
+    const quickForm = panel.querySelector('#ktQuickNoteForm');
+    if (quickForm && node.record) {
+      quickForm.onsubmit = ev => {
+        ev.preventDefault();
+        const t = quickForm.querySelector('#ktQuickNoteTitle')?.value || '';
+        const b = quickForm.querySelector('#ktQuickNoteBody')?.value || '';
+        callbacks.onQuickEditCanvasNote?.(node.record.id, t, b);
+      };
+    }
+    const galleryEl = panel.querySelector('#ktGalleryGrid');
+    if (galleryEl && node.record && typeof readBlob === 'function') {
+      const imgs = (node.record.attachments || []).filter(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || ''));
+      const pid = appState.activeId;
+      for (const att of imgs) {
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = 'kt-gallery-item';
+        itemBtn.title = att.name;
+        itemBtn.onclick = () => { if (typeof openAttachment === 'function') void openAttachment(att); };
+        galleryEl.append(itemBtn);
+        void readBlob(att.id, pid).then(blob => {
+          if (!blob || !itemBtn.isConnected) return;
+          const img = document.createElement('img');
+          img.src = URL.createObjectURL(blob);
+          img.alt = att.name;
+          itemBtn.append(img);
+        }).catch(() => {});
+      }
     }
 
     panel.querySelector('#ktOpenPrimary')?.addEventListener('click', () => callbacks.onOpenNode(node));

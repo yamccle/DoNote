@@ -1,0 +1,298 @@
+/* [INPUT]: 依赖 design-system.css 与 knowledge-tree.css 的语义色变量。 */
+/* [OUTPUT]: 提供左轨「研究工坊 / 知识脉络」专属视觉色彩、分组框、拖线关联把手、图片夹缩略图、迷你导航地图、快捷键录制弹窗与画布便签样式。 */
+/* [POS]: 「知识脉络 · 思维树工作台」扩展视觉层，严格保持字号 >= 12px。 */
+/* [PROTOCOL]: Update this header on change, then check AGENTS.md */
+
+/* 左轨工作台双核专属色彩（不为普通黑灰） */
+#workspaceRail .rail-studio-btn {
+  color: #2563eb;
+}
+#workspaceRail .rail-studio-btn:hover {
+  background: color-mix(in srgb, #2563eb 11%, transparent);
+}
+#workspaceRail .rail-tree-btn {
+  color: #0d9488;
+}
+#workspaceRail .rail-tree-btn:hover {
+  background: color-mix(in srgb, #0d9488 12%, transparent);
+}
+:root[data-theme="dark"] #workspaceRail .rail-studio-btn { color: #60a5fa; }
+:root[data-theme="dark"] #workspaceRail .rail-tree-btn { color: #2dd4bf; }
+
+/* 分组框图层 */
+.kt-groups {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kt-group {
+  position: absolute;
+  border: 1.5px dashed #3b82f6;
+  border-radius: 14px;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.kt-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: move;
+}
+
+.kt-group-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.kt-group-title-input {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.2));
+  background: var(--surface, #ffffff);
+  color: var(--ink, #0f172a);
+  font-size: 12.5px;
+}
+
+.kt-group-tools {
+  display: inline-flex;
+  gap: 4px;
+  opacity: 0.72;
+}
+
+.kt-group:hover .kt-group-tools {
+  opacity: 1;
+}
+
+.kt-grp-btn {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface, #ffffff) 82%, transparent);
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.kt-group-resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  border-right: 2px solid color-mix(in srgb, var(--muted, #64748b) 55%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--muted, #64748b) 55%, transparent);
+  border-bottom-right-radius: 4px;
+}
+
+/* 节点拖线关联把手与落点反馈 */
+.kt-connect-handle {
+  position: absolute;
+  right: -10px;
+  top: 12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid #2563eb;
+  background: var(--surface, #ffffff);
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  cursor: crosshair;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.kt-node:hover .kt-connect-handle,
+.kt-node.is-selected .kt-connect-handle {
+  opacity: 1;
+}
+
+.kt-connect-handle:hover {
+  transform: scale(1.12);
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.kt-node.is-drop-link {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.24);
+}
+
+.kt-collapse-btn.is-left {
+  right: auto;
+  left: -12px;
+}
+
+/* 画布图片 / 图片夹卡片缩略图 */
+.kt-card-thumbs {
+  margin-top: 4px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.kt-card-thumbs.is-single {
+  grid-template-columns: 1fr;
+}
+
+.kt-card-thumbs img {
+  width: 100%;
+  height: 54px;
+  object-fit: cover;
+  display: block;
+  border-radius: 5px;
+  background: var(--surface-soft, #f1f5f9);
+}
+
+.kt-card-thumbs.is-single img {
+  height: 78px;
+}
+
+/* 右侧快速编辑便签与图集画廊 */
+.kt-quick-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kt-quick-edit-form input,
+.kt-quick-edit-form textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.14));
+  background: var(--surface, #ffffff);
+  color: var(--ink, #0f172a);
+  font-size: 12.5px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.kt-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.kt-gallery-item {
+  padding: 0;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.1));
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface, #ffffff);
+  height: 86px;
+  cursor: pointer;
+}
+
+.kt-gallery-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 右下角迷你导航地图 */
+.kt-minimap {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.12));
+  background: color-mix(in srgb, var(--surface, #ffffff) 90%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.2);
+  cursor: pointer;
+}
+
+.kt-minimap[hidden] {
+  display: none;
+}
+
+/* 自定义快捷键录制弹窗 */
+.kt-shortcuts-pop {
+  position: fixed;
+  top: 58px;
+  right: 18px;
+  z-index: 70;
+  width: 310px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.14));
+  background: color-mix(in srgb, var(--surface, #ffffff) 96%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kt-shortcuts-pop[hidden] {
+  display: none;
+}
+
+.kt-sc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+}
+
+.kt-sc-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  line-height: 1.45;
+}
+
+.kt-sc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.kt-sc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.kt-sc-key {
+  min-width: 64px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.16));
+  background: var(--surface-soft, #f8fafc);
+  color: var(--ink, #0f172a);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kt-sc-key.is-recording {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+.kt-sc-foot {
+  display: flex;
+  justify-content: flex-end;
+}

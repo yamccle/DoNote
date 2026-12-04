@@ -16,7 +16,8 @@
     if (rec.webArticle) return 'web';
     const atts = Array.isArray(rec.attachments) ? rec.attachments : [];
     const hasMedia = atts.some(a => VIDEO_AUDIO_RE.test(a?.name || '') || /^(video|audio)\//i.test(a?.mime || ''));
-    if (hasMedia) return 'media';
+    const hasCanvasImg = (rec.tags || []).includes('画布图集') || (rec.type === 'resource' && atts.length > 0 && atts.every(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || '')));
+    if (hasMedia || hasCanvasImg) return 'media';
     const hasMd = Boolean(rec.importMeta?.fileName) || atts.some(a => MD_RE.test(a?.name || ''));
     if (rec.type === 'resource' && !hasMd) return 'literature';
     return 'doc';
@@ -24,8 +25,14 @@
 
   function recordBadgeLabel(rec, kind) {
     if (kind === 'issue') return '设计问题';
+    if ((rec.tags || []).includes('画布便签')) return '便签 · 文本';
     if (kind === 'media') {
-      const isAudio = (rec.attachments || []).some(a => /\.mp3$/i.test(a?.name || '') || /^audio\//i.test(a?.mime || ''));
+      const atts = rec.attachments || [];
+      const imgs = atts.filter(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || ''));
+      if (imgs.length && ((rec.tags || []).includes('画布图集') || imgs.length === atts.length)) {
+        return imgs.length > 1 ? '图片夹 (' + imgs.length + ')' : '画布图片';
+      }
+      const isAudio = atts.some(a => /\.mp3$/i.test(a?.name || '') || /^audio\//i.test(a?.mime || ''));
       return isAudio ? '音频' : '视频';
     }
     if (kind === 'web') return '网页';
@@ -402,13 +409,17 @@
       expandBfs([rootTreeNode]);
     }
 
-    // 计算无重叠子树坐标
+    // 计算无重叠子树坐标（支持向右展开与左右平衡双侧导图）
     const COL_GAP = 86;
     const ROW_GAP = 22;
-    const PAD_X = 40;
-    const PAD_Y = 36;
+    const PAD_X = 48;
+    const PAD_Y = 40;
+    const direction = options.direction === 'both' ? 'both' : 'right';
 
     function estimateHeight(tn) {
+      const rec = tn.node.record;
+      const isImgCard = rec && ((rec.tags || []).includes('画布图集') || (tn.node.kind === 'media' && (rec.attachments || []).some(a => /^image\//i.test(a?.mime || ''))));
+      if (isImgCard) return 138;
       const titleLen = (tn.node.title || '').length;
       return titleLen > 24 ? 92 : 76;
     }
@@ -428,33 +439,82 @@
       return tn.subtreeHeight;
     }
 
-    function place(tn, x, topY) {
+    function place(tn, x, topY, side = 1) {
+      tn.side = side;
       tn.x = x;
       tn.y = Math.round(topY + (tn.subtreeHeight - tn.height) / 2);
       treeNodes.push(tn);
       let cursorY = topY;
-      const childX = x + tn.width + COL_GAP;
       if (tn.children.length) {
         const childrenTotal = tn.children.reduce((acc, c, idx) => acc + c.subtreeHeight + (idx ? ROW_GAP : 0), 0);
         if (childrenTotal < tn.subtreeHeight) cursorY += (tn.subtreeHeight - childrenTotal) / 2;
       }
       for (const child of tn.children) {
-        place(child, childX, cursorY);
-        treeEdges.push({
-          from: tn,
-          to: child,
-          kind: child.edgeKind,
-          label: child.edgeLabel
-        });
+        const childX = side >= 0 ? x + tn.width + COL_GAP : x - COL_GAP - child.width;
+        place(child, childX, cursorY, side);
+        treeEdges.push({ from: tn, to: child, kind: child.edgeKind, label: child.edgeLabel, side });
         cursorY += child.subtreeHeight + ROW_GAP;
       }
     }
 
     measure(rootTreeNode);
-    place(rootTreeNode, PAD_X, PAD_Y);
+    if (direction === 'both' && rootTreeNode.children.length > 1) {
+      const rightChildren = [], leftChildren = [];
+      let rH = 0, lH = 0;
+      for (const ch of rootTreeNode.children) {
+        if (rH <= lH) { rightChildren.push(ch); rH += ch.subtreeHeight + ROW_GAP; }
+        else { leftChildren.push(ch); lH += ch.subtreeHeight + ROW_GAP; }
+      }
+      const totalH = Math.max(rootTreeNode.height, rH - ROW_GAP, lH - ROW_GAP);
+      rootTreeNode.side = 0;
+      rootTreeNode.x = 0;
+      rootTreeNode.y = Math.round((totalH - rootTreeNode.height) / 2);
+      treeNodes.push(rootTreeNode);
+      let ry = Math.round((totalH - Math.max(0, rH - ROW_GAP)) / 2);
+      for (const ch of rightChildren) {
+        place(ch, rootTreeNode.width + COL_GAP, ry, 1);
+        treeEdges.push({ from: rootTreeNode, to: ch, kind: ch.edgeKind, label: ch.edgeLabel, side: 1 });
+        ry += ch.subtreeHeight + ROW_GAP;
+      }
+      let ly = Math.round((totalH - Math.max(0, lH - ROW_GAP)) / 2);
+      for (const ch of leftChildren) {
+        place(ch, -COL_GAP - ch.width, ly, -1);
+        treeEdges.push({ from: rootTreeNode, to: ch, kind: ch.edgeKind, label: ch.edgeLabel, side: -1 });
+        ly += ch.subtreeHeight + ROW_GAP;
+      }
+    } else {
+      place(rootTreeNode, PAD_X, PAD_Y, 1);
+    }
 
-    let maxX = 900, maxY = 580;
+    // 额外附加当前画布未连线的自由节点（便签/图集）
+    const extraIds = Array.isArray(options.extraNodeIds) ? options.extraNodeIds : [];
+    const presentIds = new Set(treeNodes.map(t => t.id));
+    let extraY = PAD_Y;
+    for (const eid of extraIds) {
+      if (presentIds.has(eid)) continue;
+      const en = graph.nodes.get(eid);
+      if (!en || !allowedKinds.has(en.kind)) continue;
+      const tn = makeTreeNode(en, 1, null, '', '');
+      tn.renderId = eid;
+      tn.height = estimateHeight(tn);
+      tn.x = PAD_X;
+      tn.y = extraY;
+      extraY += tn.height + 24;
+      treeNodes.push(tn);
+      presentIds.add(eid);
+    }
+
+    let minX = Infinity, minY = Infinity;
     for (const tn of treeNodes) {
+      minX = Math.min(minX, tn.x);
+      minY = Math.min(minY, tn.y);
+    }
+    const shiftX = Number.isFinite(minX) && minX < PAD_X ? PAD_X - minX : 0;
+    const shiftY = Number.isFinite(minY) && minY < PAD_Y ? PAD_Y - minY : 0;
+    let maxX = 960, maxY = 620;
+    for (const tn of treeNodes) {
+      tn.x = Math.round(tn.x + shiftX);
+      tn.y = Math.round(tn.y + shiftY);
       maxX = Math.max(maxX, tn.x + tn.width + PAD_X + 40);
       maxY = Math.max(maxY, tn.y + tn.height + PAD_Y + 40);
     }

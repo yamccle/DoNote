@@ -57,7 +57,7 @@
 - `ambient-media.js` 与 `media/manifest.json` 提供 `window.DoNoteAmbientMedia` 渐进增强微动效控制器：按清单为成就殿宇卡牌（悬停/预览播放、离开暂停）与总览/研究工坊/资料库空状态挂载轻量静音循环 `.webm` 动效，未放素材或系统开启 `prefers-reduced-motion` 时静默回退静态图且零 404。
 - `task-center.js` 在工作台标题动作栏和阅读器左下角（视频全屏时自动移至左上角，避开右侧 AI 发送按钮与底部播控栏）汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
 - `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持过滤 `.venv`/`node_modules` 等噪声目录、自动折叠 Markdown 伴随配图、按本地子目录自动建文件夹、两阶段 Markdown 去重互链入库、一键清洗标题与套用研究标签。
-- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-ui.js` 和 `knowledge-tree.css` 提供「知识脉络 · 思维树工作台」双视图（思维树与关系图），自动聚合 MD 互链、文献/视频/设计问题关联、待导入占位节点与同域名外部网站，支持环路消解、分支折叠、节点拖拽摆放记忆、右键菜单、右侧点击即时正文/进度预览与在线关联/解绑。
+- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-extras.js`、`knowledge-tree-ui.js`、`knowledge-tree.css` 和 `knowledge-tree-extras.css` 提供默认全屏的「知识脉络 · 思维树工作台」双视图（向右/左右平衡思维树与关系图），自动聚合 6 类节点并支持空白取消选中全亮、节点拖拽记忆、拖线直接关联、右键新建可索引文本框/图片夹/联动分组框、自定义快捷键录制、右下角迷你地图、高清 SVG/PNG 导出与右侧点击即时预览。
 - `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并（含同页幻灯片离线并发批注无损归并）及底层加解密协议原语（桌面 UI 当前暂未挂载口令面板）。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。
