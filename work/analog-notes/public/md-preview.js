@@ -268,6 +268,30 @@
     }
   }
 
+  function wireCodeDocRefs(article, ctx) {
+    // 表格与正文常用行内代码书写文档路径（如 `../prng_teaching/xxx.md`）；指向已导入文档时变为可点击链接。
+    for (const code of article.querySelectorAll('code')) {
+      if (code.closest('pre') || code.closest('a')) continue;
+      const text = (code.textContent || '').trim();
+      if (!text || /\s/.test(text)) continue;
+      const { path, anchor } = splitLocalHref(text);
+      if (!/\.(md|markdown)$/i.test(path)) continue;
+      const target = findNoteForPath(path, ctx);
+      if (!target) continue;
+      const link = document.createElement('a');
+      link.className = 'md-local-link md-code-link';
+      link.href = '#';
+      link.title = '打开《' + (target.record?.title || target.file?.name || path) + '》';
+      code.replaceWith(link);
+      link.append(code);
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        ctx.onNavigate?.(target.record, target.file, anchor);
+      });
+    }
+  }
+
   function scrollToAnchor(container, anchor) {
     let fragment = String(anchor || '').trim();
     try { fragment = decodeURIComponent(fragment); } catch {}
@@ -401,6 +425,7 @@
     );
     resolvePreviewImages(article, ownerRecord, ownerSourcePath);
     wireLocalLinks(article, { file, ownerRecord, ownerSourcePath, onNavigate });
+    wireCodeDocRefs(article, { file, ownerRecord, ownerSourcePath, onNavigate });
     container.append(layout);
     if (typeof renderMathInElement === 'function') {
       try {

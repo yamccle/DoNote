@@ -194,6 +194,9 @@
   font-size: 12px;
 }
 .md-body a.md-local-link { cursor: pointer; }
+.md-body a.md-code-link { text-decoration: none; }
+.md-body a.md-code-link code { color: var(--accent); }
+.md-body a.md-code-link:hover code { text-decoration: underline; }
 
 /* highlight.js token colors，按莫兰迪色板收敛 */
 .hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }

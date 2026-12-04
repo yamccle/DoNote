@@ -187,6 +187,8 @@ try {
     '# 主文档', '',
     '[进入子文档](sub.md#第二节)', '',
     'Obsidian 链接：[[sub]]', '',
+    '| 文档 | 说明 |', '| --- | --- |',
+    '| `sub.md` | 行内代码书写的文档路径 |', '',
     '![图一](assets/fig1.png)', '',
     '![反斜杠图](assets\\fig2.png)', '',
     '![未导入图](C:\\Users\\Nobody\\Pictures\\missing.png)', ''
@@ -221,6 +223,18 @@ try {
   assert.equal(mdLocal.missing.length, 1, 'Unimported image must show a diagnostic placeholder');
   assert.match(mdLocal.missing[0], /missing\.png/, 'Placeholder must name the missing image');
   assert.equal(mdLocal.obsidianLink, true, 'Obsidian [[sub]] link must render as a link');
+  const codeRef = await page.evaluate(() => {
+    const link = document.querySelector('.md-preview-body .md-body a.md-code-link code');
+    return { exists: !!link, text: link?.textContent || '' };
+  });
+  assert.equal(codeRef.exists, true, 'Inline-code document path must become a clickable link');
+  assert.equal(codeRef.text, 'sub.md', 'Inline-code link must keep the original path text');
+  await page.evaluate(() => document.querySelector('.md-preview-body .md-body a.md-code-link').click());
+  await page.waitForFunction(() => document.querySelector('.md-preview-body .md-body h1')?.textContent === '子文档', null, { timeout: 8000 });
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.md-preview-actions button')].find(b => /上一文档/.test(b.textContent))?.click();
+  });
+  await page.waitForFunction(() => document.querySelector('.md-preview-body .md-body h1')?.textContent === '主文档', null, { timeout: 8000 });
   await page.evaluate(() => {
     const link = [...document.querySelectorAll('.md-preview-body .md-body a[href]')].find(a => /sub\.md/.test(a.getAttribute('href')));
     link.click();
