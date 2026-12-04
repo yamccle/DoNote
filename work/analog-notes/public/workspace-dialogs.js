@@ -11,6 +11,14 @@ const minimizationCloseEvents=new WeakSet();
 const workspaceMinimizeAnimations=new WeakMap();
 const workspaceModalOrder=[];
 
+// 全局禁用 Esc 退回关闭任何 <dialog> 弹窗（冒泡阶段兜底：保留内层右键菜单/斜杠菜单优先收起，彻底阻断浏览器 CloseWatcher 关窗）
+document.addEventListener('cancel',event=>{
+ if(event.target instanceof HTMLDialogElement)event.preventDefault();
+},true);
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!event.defaultPrevented&&document.querySelector('dialog[open]'))event.preventDefault();
+});
+
 document.addEventListener('beforetoggle',event=>{
  const dialog=event.target;
  if(!(dialog instanceof HTMLDialogElement))return;

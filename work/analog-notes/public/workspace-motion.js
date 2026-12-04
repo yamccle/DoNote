@@ -330,13 +330,14 @@
     cmdDialog.innerHTML = '<div class="cmdk-head">'
       + KANBAN_ICONS.spark
       + '<input id="commandPaletteInput" type="search" autocomplete="off" spellcheck="false" placeholder="输入关键词跳转栏目、搜索文献/PPT/笔记，或执行快捷操作…" aria-label="输入指令或搜索词">'
-      + '<kbd class="cmdk-esc">ESC</kbd>'
+      + '<button type="button" class="icon-button" id="commandPaletteClose" aria-label="关闭指令面板" title="关闭">✕</button>'
       + '</div>'
       + '<div id="commandPaletteList" class="cmdk-list" role="listbox"></div>'
       + '<footer class="cmdk-foot"><span><kbd>↑↓</kbd> 选择</span><span><kbd>Enter</kbd> 执行</span><span><kbd>Ctrl+K</kbd> 随时呼出</span></footer>';
     document.body.append(cmdDialog);
     cmdInput = cmdDialog.querySelector('#commandPaletteInput');
     cmdList = cmdDialog.querySelector('#commandPaletteList');
+    cmdDialog.querySelector('#commandPaletteClose').onclick = () => cmdDialog.close();
     cmdDialog.addEventListener('click', event => {
       if (event.target === cmdDialog) cmdDialog.close();
     });

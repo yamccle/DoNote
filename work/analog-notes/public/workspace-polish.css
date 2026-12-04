@@ -536,3 +536,20 @@
   background: color-mix(in srgb, var(--accent, #2e5984) 18%, transparent);
   transition: background 1.4s ease;
 }
+
+/* 全站弹窗顶栏毛玻璃与焦点细节统一打磨 */
+dialog .modalhead {
+  background: color-mix(in srgb, var(--surface, #ffffff) 92%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+#workspaceRail button[data-rail-view][aria-current="page"] {
+  font-weight: 650;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+
+#records .card .tag {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 550;
+}

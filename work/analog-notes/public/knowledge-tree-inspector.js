@@ -180,13 +180,20 @@
 
     const actionsHtml = [];
     if (node.record) {
-      actionsHtml.push('<button type="button" class="primary kt-btn" id="ktOpenPrimary">打开完整阅读</button>');
+      actionsHtml.push('<button type="button" class="primary kt-btn" id="ktOpenPrimary">沉浸分栏预览</button>');
       if (node.id !== rootId) actionsHtml.push('<button type="button" class="secondary kt-btn" id="ktSetRoot">设为中心树</button>');
+      else actionsHtml.push('<button type="button" class="secondary kt-btn" id="ktSendStudio">✦ 送入工坊</button>');
     } else if (node.kind === 'ghost') {
       actionsHtml.push('<button type="button" class="primary kt-btn" id="ktImportGhost">导入补齐此文档</button>');
     } else if (node.isExternalWeb && node.urls?.[0]) {
-      actionsHtml.push('<button type="button" class="primary kt-btn" id="ktOpenPrimary">访问主网站 ↗</button>');
+      actionsHtml.push('<button type="button" class="primary kt-btn" id="ktOpenPrimary">预览外链列表</button>');
     }
+
+    const isCanvasArtifact = Boolean(node.record && ((node.record.tags || []).includes('画布便签') || (node.record.tags || []).includes('画布图集')));
+    const isCustomMap = Boolean(currentLayout?.isCustomMap);
+    const extraManageHtml = [];
+    if (isCustomMap && node.record) extraManageHtml.push('<button type="button" class="secondary kt-btn" id="ktRemoveFromMap" style="width:100%">从当前导图移出（不删原文档）</button>');
+    if (isCanvasArtifact) extraManageHtml.push('<button type="button" class="secondary kt-btn kt-btn-danger" id="ktDeleteCanvasRec" style="width:100%">删除此画布便签 / 图片夹</button>');
 
     panel.innerHTML =
       '<div class="kt-ins-sticky">' +
@@ -210,6 +217,10 @@
         (downstream.length
           ? '<section class="kt-ins-sec"><h4>下游关联 (' + downstream.length + ')</h4><div class="kt-rel-list">' + downstream.map(renderRelRow).join('') + '</div></section>'
           : '') +
+        (node.record && node.id !== rootId
+          ? '<button type="button" class="secondary kt-btn" id="ktSendStudioSub" style="width:100%">✦ 将本分支送入研究工坊分析</button>'
+          : '') +
+        extraManageHtml.join('') +
         (node.record
           ? '<section class="kt-ins-sec kt-ins-link-box">' +
               '<button type="button" class="secondary kt-btn" id="ktToggleLinkPicker">' + (linkPickerOpen ? '收起关联选择器' : '+ 在树上直接关联文档 / 文献') + '</button>' +
@@ -262,6 +273,10 @@
     panel.querySelector('#ktOpenPrimary')?.addEventListener('click', () => callbacks.onOpenNode(node));
     panel.querySelector('#ktImportGhost')?.addEventListener('click', () => callbacks.onOpenNode(node));
     panel.querySelector('#ktSetRoot')?.addEventListener('click', () => callbacks.onSetRoot(node.id));
+    panel.querySelector('#ktSendStudio')?.addEventListener('click', () => callbacks.onSendStudio?.());
+    panel.querySelector('#ktSendStudioSub')?.addEventListener('click', () => callbacks.onSendStudio?.());
+    panel.querySelector('#ktRemoveFromMap')?.addEventListener('click', () => callbacks.onRemoveFromMap?.(node.id));
+    panel.querySelector('#ktDeleteCanvasRec')?.addEventListener('click', () => callbacks.onDeleteCanvasRecord?.(node.id));
     panel.querySelector('#ktTogglePreviewExpand')?.addEventListener('click', () => callbacks.onTogglePreviewExpand());
     panel.querySelectorAll('[data-focus-node]').forEach(btn => {
       btn.onclick = () => callbacks.onFocusNode(btn.dataset.focusNode);

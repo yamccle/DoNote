@@ -410,7 +410,7 @@ async function collectBackup(includeData,{large=false,onProgress}={}){
  if(!large&&attachmentBytes>MAX_BACKUP)throw new Error('当前附件总量（约 '+sizeLabel(attachmentBytes)+'）超过 500 MB 单文件上限，请直接使用上方推荐的「流式备份到文件夹」或「云端版本化备份」。');
  for(const note of p.records){for(const a of note.attachments||[]){const blob=await readBlob(a.id,p.id,{fromSync:true});if(blob.size!==a.size)throw new Error('附件大小异常：'+a.name);a.annotations=await fileAnnotations(p.id,a);if(fileIsPdf(a)&&typeof readPdfOcrPages==='function'){const ocr=await readPdfOcrPages(a.id,p.id);if(ocr?.pages&&Object.keys(ocr.pages).length)a.ocrPages=ocr.pages;else delete a.ocrPages}if(fileIsVideo(a)){const frames=await fileVideoFrameNotes(p.id,a);if(frames.length)a.videoFrameNotes=frames;else delete a.videoFrameNotes}a.sha256=await fileDigest(blob,(done,total)=>onProgress?.(a.name,done,total));a.path=attachmentPath(p,note,a);if(includeData)a.data=await blobToBase64(blob);files.push({path:a.path,blob})}}
  const usageExport=window.DoNoteUsage?.exportForBackup?.(p)||{};
- return {backup:{format:'analog-notes',version:2,exportedAt:new Date().toISOString(),profile:{name:p.name,role:p.role,topics:p.topics,categories:p.categories,journalLayoutVersion:p.journalLayoutVersion,planLayoutVersion:p.planLayoutVersion,navLabels:p.navLabels,navDescriptions:p.navDescriptions||{},reading:p.reading,reminders:p.reminders||[],readingLists:p.readingLists||[],folders:p.folders||[],dashboardWidgets:dashboardWidgetsFor(p),dashboardWidgetLayoutVersion:1,usageDays:usageExport.usageDays,focusMinutes:usageExport.focusMinutes},records:p.records},files};
+ return {backup:{format:'analog-notes',version:2,exportedAt:new Date().toISOString(),profile:{name:p.name,role:p.role,topics:p.topics,categories:p.categories,journalLayoutVersion:p.journalLayoutVersion,planLayoutVersion:p.planLayoutVersion,navLabels:p.navLabels,navDescriptions:p.navDescriptions||{},reading:p.reading,reminders:p.reminders||[],readingLists:p.readingLists||[],folders:p.folders||[],knowledgeBoards:p.knowledgeBoards||{},dashboardWidgets:dashboardWidgetsFor(p),dashboardWidgetLayoutVersion:1,usageDays:usageExport.usageDays,focusMinutes:usageExport.focusMinutes},records:p.records},files};
 }
 function markdown(note){return '# '+note.title+'\n\n'+note.date+' · '+names[note.type]+' · '+note.status+'\n\n标签：'+note.tags.join(' / ')+'\n\n'+(note.reference?note.reference+'\n\n':'')+(note.url?note.url+'\n\n':'')+(note.bodyHtml?noteBodyHtml(note):note.body)+'\n\n'+(note.attachments?.length?'附件：\n'+note.attachments.map(a=>'- '+a.name+' ('+sizeLabel(a.size)+')').join('\n'):'')}
 function offlineIndex(backup){
@@ -480,6 +480,7 @@ function validateBackup(backup){
   ||(profile.dashboardWidgetLayoutVersion!==undefined&&profile.dashboardWidgetLayoutVersion!==1))throw new Error('总览组件配置无效。');
  if(profile.navDescriptions!==undefined&&!validNavDescriptions(profile.navDescriptions))throw new Error('栏目说明格式无效。');
  if(profile.folders!==undefined&&!validRecordFolders(profile.folders))throw new Error('文件夹格式无效。');
+ if(profile.knowledgeBoards!==undefined&&(!profile.knowledgeBoards||typeof profile.knowledgeBoards!=='object'||Array.isArray(profile.knowledgeBoards)))throw new Error('知识脉络画布配置格式无效。');
 }
 
 async function readBackupAttachment(attachment,zip,onProgress){
@@ -562,6 +563,17 @@ function mergeBackupProfile(profile,source,incoming){
  mergeImportedRecordFolders(profile,source.folders,incoming);
  profile.records.push(...incoming);
  mergeImportedReadingLists(profile,source.readingLists);
+ if(source.knowledgeBoards&&typeof source.knowledgeBoards==='object'){
+  profile.knowledgeBoards??={positions:{},groups:{},extras:{}};
+  for(const k of ['positions','groups','extras']){
+   if(source.knowledgeBoards[k]&&typeof source.knowledgeBoards[k]==='object'){
+    profile.knowledgeBoards[k]={...(profile.knowledgeBoards[k]||{}),...source.knowledgeBoards[k]};
+   }
+  }
+  if(source.knowledgeBoards.shortcuts&&typeof source.knowledgeBoards.shortcuts==='object'){
+   profile.knowledgeBoards.shortcuts={...(profile.knowledgeBoards.shortcuts||{}),...source.knowledgeBoards.shortcuts};
+  }
+ }
  window.DoNoteUsage?.mergeFromBackup?.(profile,source);
  if(wasEmpty&&source.categories)profile.categories=source.categories;
  if(wasEmpty&&source.navLabels)profile.navLabels=source.navLabels;

@@ -29,7 +29,7 @@
 - `folder-management.css` 布置目录卡片、路径、搜索和操作窗口。
 - `library-organization.js` 将多选资料交给同一移动窗口，并保留批量标签和阅读清单。
 - `trash.js` 为文件夹和单条记录暂存回收站变化。
-- `workspace-dialogs.js` 按浮窗实例恢复当前草稿，并保留滚动位置。
+- `workspace-dialogs.js` 按浮窗实例恢复当前草稿并保留滚动位置，同时全局拦截 `<dialog>` 的 `Esc` 误触退回关闭行为。
 - `design-system.css` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、`6/8/12/16` 圆角规范、零闪烁日夜/色板切换以及「舒适 / 紧凑」两档界面信息密度。
 - `theme.css` 提供页面布局、浮窗遮罩、智能排版宋/黑体切换与学术行宽控制。
 - `pdf-tools.js` 定位精简阅读器工具栏（低频操作收进 `⋯`、扫描页按需提示框选识字），提供选中文字即现轻量浮动操作条与右侧辅助栏一键收起。
@@ -57,7 +57,7 @@
 - `ambient-media.js` 与 `media/manifest.json` 提供 `window.DoNoteAmbientMedia` 渐进增强微动效控制器：按清单为成就殿宇卡牌（悬停/预览播放、离开暂停）与总览/研究工坊/资料库空状态挂载轻量静音循环 `.webm` 动效，未放素材或系统开启 `prefers-reduced-motion` 时静默回退静态图且零 404。
 - `task-center.js` 在工作台标题动作栏和阅读器左下角（视频全屏时自动移至左上角，避开右侧 AI 发送按钮与底部播控栏）汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
 - `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持过滤 `.venv`/`node_modules` 等噪声目录、自动折叠 Markdown 伴随配图、按本地子目录自动建文件夹、两阶段 Markdown 去重互链入库、一键清洗标题与套用研究标签。
-- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-extras.js`、`knowledge-tree-ui.js`、`knowledge-tree.css` 和 `knowledge-tree-extras.css` 提供默认全屏的「知识脉络 · 思维树工作台」双视图（向右/左右平衡思维树与关系图），自动聚合 6 类节点并支持空白取消选中全亮、节点拖拽记忆、拖线直接关联、右键新建可索引文本框/图片夹/联动分组框、自定义快捷键录制、右下角迷你地图、高清 SVG/PNG 导出与右侧点击即时预览。
+- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-boards.js`、`knowledge-tree-extras.js`、`knowledge-tree-preview.js`、`knowledge-tree-ui.js`、`knowledge-tree.css`、`knowledge-tree-extras.css` 和 `knowledge-tree-preview.css` 提供默认全屏的「知识脉络 · 思维树工作台」：含自定义思维导图 CRUD 与自由拉入无关联文档、净化推荐枢纽文档、当前视图范围动态分类胶囊、向右/左右平衡思维树与关系图双视图、`revision` 图谱缓存、空白取消选中全亮、节点拖拽与 30 步可见撤销/重做、防重绘竞态的 `appState` 画布持久化、拖线关联、右键新建/删除可索引文本框/图片夹与错位联动分组框、自定义快捷键录制、迷你地图、高清导出、一键送入研究工坊，以及可拖拽分栏的多格式无缝内置预览窗。
 - `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并（含同页幻灯片离线并发批注无损归并）及底层加解密协议原语（桌面 UI 当前暂未挂载口令面板）。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。

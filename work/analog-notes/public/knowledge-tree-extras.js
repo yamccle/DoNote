@@ -31,11 +31,18 @@
     { id: 'slate', label: '雾灰', stroke: '#64748b', fill: 'rgba(100, 116, 139, 0.06)' }
   ];
 
+  function schedulePersistBoards(mutator) {
+    if (window.DoNoteKnowledgeBoards?.schedulePersistBoards) {
+      window.DoNoteKnowledgeBoards.schedulePersistBoards(mutator);
+    }
+  }
+
   function loadShortcuts() {
     const map = {};
     for (const [k, v] of Object.entries(DEFAULT_SHORTCUTS)) map[k] = v.key;
     try {
-      const saved = JSON.parse(localStorage.getItem(SHORTCUT_KEY) || '{}');
+      const fromProfile = activeProfile?.()?.knowledgeBoards?.shortcuts;
+      const saved = fromProfile && Object.keys(fromProfile).length ? fromProfile : JSON.parse(localStorage.getItem(SHORTCUT_KEY) || '{}');
       if (saved && typeof saved === 'object') {
         for (const k of Object.keys(DEFAULT_SHORTCUTS)) {
           if (typeof saved[k] === 'string' && saved[k].trim()) map[k] = saved[k].trim();
@@ -47,6 +54,7 @@
 
   function saveShortcuts(map) {
     try { localStorage.setItem(SHORTCUT_KEY, JSON.stringify(map)); } catch {}
+    schedulePersistBoards(kb => { kb.shortcuts = { ...map }; });
   }
 
   function eventToCombo(ev) {
@@ -140,11 +148,38 @@
     renderList();
   }
 
-  // --- 画布自由对象（便签/图集）归属记录 ---
+  // --- 画布坐标、自由对象与分组框（双写 appState.knowledgeBoards 与 localStorage 兼容迁移） ---
+  function loadPositions(scopeKey) {
+    const map = new Map();
+    try {
+      const fromProfile = activeProfile?.()?.knowledgeBoards?.positions?.[scopeKey];
+      const raw = fromProfile || JSON.parse(localStorage.getItem('donote-kt-pos:' + scopeKey) || '{}');
+      if (raw && typeof raw === 'object') {
+        for (const [k, v] of Object.entries(raw)) {
+          if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) map.set(k, { x: v.x, y: v.y });
+        }
+      }
+    } catch {}
+    return map;
+  }
+
+  function savePositions(scopeKey, posMap) {
+    const obj = Object.fromEntries(posMap);
+    try {
+      if (!posMap.size) localStorage.removeItem('donote-kt-pos:' + scopeKey);
+      else localStorage.setItem('donote-kt-pos:' + scopeKey, JSON.stringify(obj));
+    } catch {}
+    schedulePersistBoards(kb => {
+      if (!posMap.size) delete kb.positions[scopeKey];
+      else kb.positions[scopeKey] = obj;
+    });
+  }
+
   function boardExtraKey(scopeKey) { return 'donote-kt-extras:' + scopeKey; }
   function loadBoardExtras(scopeKey) {
     try {
-      const arr = JSON.parse(localStorage.getItem(boardExtraKey(scopeKey)) || '[]');
+      const fromProfile = activeProfile?.()?.knowledgeBoards?.extras?.[scopeKey];
+      const arr = Array.isArray(fromProfile) ? fromProfile : JSON.parse(localStorage.getItem(boardExtraKey(scopeKey)) || '[]');
       return Array.isArray(arr) ? arr.filter(id => typeof id === 'string') : [];
     } catch { return []; }
   }
@@ -153,6 +188,7 @@
     if (!list.includes(recordId)) {
       list.push(recordId);
       try { localStorage.setItem(boardExtraKey(scopeKey), JSON.stringify(list)); } catch {}
+      schedulePersistBoards(kb => { kb.extras[scopeKey] = [...list]; });
     }
   }
 
@@ -269,8 +305,9 @@
   function groupStorageKey(scopeKey) { return 'donote-kt-groups:' + scopeKey; }
   function loadGroups(scopeKey) {
     try {
-      const arr = JSON.parse(localStorage.getItem(groupStorageKey(scopeKey)) || '[]');
-      return Array.isArray(arr) ? arr : [];
+      const fromProfile = activeProfile?.()?.knowledgeBoards?.groups?.[scopeKey];
+      const arr = Array.isArray(fromProfile) ? fromProfile : JSON.parse(localStorage.getItem(groupStorageKey(scopeKey)) || '[]');
+      return Array.isArray(arr) ? structuredClone(arr) : [];
     } catch { return []; }
   }
   function saveGroups(scopeKey, groups) {
@@ -278,6 +315,45 @@
       if (!groups.length) localStorage.removeItem(groupStorageKey(scopeKey));
       else localStorage.setItem(groupStorageKey(scopeKey), JSON.stringify(groups));
     } catch {}
+    const copy = structuredClone(groups);
+    schedulePersistBoards(kb => {
+      if (!copy.length) delete kb.groups[scopeKey];
+      else kb.groups[scopeKey] = copy;
+    });
+  }
+
+  function collectSubtreeRecordIds(layout, startNodeId) {
+    if (!layout?.nodes?.length) return [];
+    if (!startNodeId) return [...new Set(layout.nodes.map(t => t.node?.record?.id).filter(Boolean))];
+    const byId = new Map();
+    for (const tn of layout.nodes) if (!byId.has(tn.id)) byId.set(tn.id, tn);
+    const start = byId.get(startNodeId);
+    if (!start) return [];
+    const ids = new Set();
+    const walk = item => {
+      if (item.node?.record?.id) ids.add(item.node.record.id);
+      for (const ch of (item.children || [])) walk(ch);
+    };
+    walk(start);
+    if (ids.size <= 1) {
+      // 在关系图模式或叶节点下，一并收集直接相邻的记录
+      for (const e of (layout.edges || [])) {
+        if (e.from.id === startNodeId && e.to.node?.record?.id) ids.add(e.to.node.record.id);
+        if (e.to.id === startNodeId && e.from.node?.record?.id) ids.add(e.from.node.record.id);
+      }
+    }
+    return [...ids];
+  }
+
+  function sendBranchToStudio(layout, selectedId) {
+    const recIds = collectSubtreeRecordIds(layout, selectedId);
+    if (!recIds.length) {
+      toast('当前选区没有可送入研究工坊的文档或文献');
+      return;
+    }
+    if (typeof window.DoNoteStudio?.open !== 'function') return;
+    void window.DoNoteStudio.open({ preselectKeys: recIds });
+    toast('已将当前分支 ' + recIds.length + ' 份资料送入研究工坊（关闭工坊可直接回到原思维树）');
   }
 
   function renderGroups(layerEl, groups, ctx) {
@@ -297,6 +373,7 @@
         '<div class="kt-group-head">' +
           '<span class="kt-group-title" title="双击重命名分组">' + esc(grp.title || '新建分组') + '</span>' +
           '<div class="kt-group-tools">' +
+            '<button type="button" class="kt-grp-btn" data-grp-rename title="重命名分组">✎</button>' +
             '<button type="button" class="kt-grp-btn" data-grp-color title="切换分组配色">●</button>' +
             '<button type="button" class="kt-grp-btn" data-grp-del title="删除分组框（不删除内部节点）">×</button>' +
           '</div>' +
@@ -308,26 +385,35 @@
       titleEl.style.color = pal.stroke;
       box.querySelector('[data-grp-color]').style.color = pal.stroke;
 
-      titleEl.ondblclick = ev => {
+      const startRename = ev => {
         ev.stopPropagation();
+        if (head.querySelector('.kt-group-title-input')) return;
         const input = document.createElement('input');
         input.type = 'text';
         input.className = 'kt-group-title-input';
         input.value = grp.title || '';
         input.maxLength = 60;
+        let done = false;
         const commit = () => {
-          grp.title = input.value.trim() || '未命名分组';
+          if (done) return;
+          done = true;
+          const nextTitle = input.value.trim() || '未命名分组';
+          if (nextTitle !== grp.title) ctx.onBeforeMutate?.();
+          grp.title = nextTitle;
           ctx.onGroupsChanged();
         };
         input.onblur = commit;
-        input.onkeydown = ke => { if (ke.key === 'Enter') input.blur(); };
+        input.onkeydown = ke => { if (ke.key === 'Enter') { ke.preventDefault(); input.blur(); } };
         titleEl.replaceWith(input);
         input.focus();
         input.select();
       };
+      titleEl.ondblclick = startRename;
+      box.querySelector('[data-grp-rename]').onclick = startRename;
 
       box.querySelector('[data-grp-color]').onclick = ev => {
         ev.stopPropagation();
+        ctx.onBeforeMutate?.();
         const idx = GROUP_COLORS.findIndex(c => c.id === grp.color);
         grp.color = GROUP_COLORS[(idx + 1) % GROUP_COLORS.length].id;
         ctx.onGroupsChanged();
@@ -335,14 +421,15 @@
 
       box.querySelector('[data-grp-del]').onclick = ev => {
         ev.stopPropagation();
+        ctx.onBeforeMutate?.();
         const idx = groups.indexOf(grp);
         if (idx >= 0) groups.splice(idx, 1);
         ctx.onGroupsChanged();
       };
 
-      // 拖动分组标题时，同步移动框内所有节点
-      head.addEventListener('pointerdown', ev => {
-        if (ev.button !== 0 || ev.target.closest('button, input')) return;
+      // 拖动分组标题或框内空白区时，同步移动框内所有节点
+      box.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0 || ev.target.closest('button, input, .kt-group-resize')) return;
         ev.stopPropagation();
         const sx = ev.clientX, sy = ev.clientY, ox = grp.x, oy = grp.y;
         const enclosed = (ctx.getNodes() || []).filter(n => {
@@ -354,6 +441,7 @@
           const dx = Math.round((mv.clientX - sx) / ctx.getZoom());
           const dy = Math.round((mv.clientY - sy) / ctx.getZoom());
           if (!moved && Math.hypot(mv.clientX - sx, mv.clientY - sy) < 3) return;
+          if (!moved) ctx.onBeforeMutate?.();
           moved = true;
           grp.x = Math.max(8, ox + dx);
           grp.y = Math.max(8, oy + dy);
@@ -379,7 +467,11 @@
         if (ev.button !== 0) return;
         ev.stopPropagation();
         const sx = ev.clientX, sy = ev.clientY, ow = grp.width, oh = grp.height;
+        let resized = false;
         const onMove = mv => {
+          if (!resized && Math.hypot(mv.clientX - sx, mv.clientY - sy) < 3) return;
+          if (!resized) ctx.onBeforeMutate?.();
+          resized = true;
           grp.width = Math.max(200, Math.round(ow + (mv.clientX - sx) / ctx.getZoom()));
           grp.height = Math.max(120, Math.round(oh + (mv.clientY - sy) / ctx.getZoom()));
           box.style.width = grp.width + 'px';
@@ -388,7 +480,7 @@
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
-          ctx.onGroupsChanged();
+          if (resized) ctx.onGroupsChanged();
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
@@ -463,7 +555,11 @@
     const ink = dark ? '#f8fafc' : '#0f172a';
     const muted = dark ? '#94a3b8' : '#64748b';
     const kindColor = { doc: '#2563eb', folder: '#2563eb', literature: '#7c3aed', media: '#d96b43', web: '#0d9488', issue: '#dc2626', ghost: '#94a3b8' };
-    const W = layout.width, H = layout.height;
+    let W = layout.width, H = layout.height;
+    for (const g of (groups || [])) {
+      W = Math.max(W, (g.x || 0) + (g.width || 300) + 48);
+      H = Math.max(H, (g.y || 0) + (g.height || 200) + 48);
+    }
 
     const grpSvg = (groups || []).map(g => {
       const pal = GROUP_COLORS.find(c => c.id === g.color) || GROUP_COLORS[0];
@@ -537,6 +633,8 @@
     saveShortcuts,
     matchShortcut,
     openShortcutsPopover,
+    loadPositions,
+    savePositions,
     loadBoardExtras,
     addBoardExtra,
     createCanvasTextBoxRecord,
@@ -545,6 +643,7 @@
     unlinkRecords,
     loadGroups,
     saveGroups,
+    sendBranchToStudio,
     renderGroups,
     renderMinimap,
     exportCanvasImage

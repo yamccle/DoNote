@@ -3,21 +3,42 @@
 /* [POS]: 「知识脉络 · 思维树工作台」扩展视觉层，严格保持字号 >= 12px。 */
 /* [PROTOCOL]: Update this header on change, then check AGENTS.md */
 
-/* 左轨工作台双核专属色彩（不为普通黑灰） */
+/* 左轨工作台双核专属色彩与胶囊微底色（不为普通黑灰） */
 #workspaceRail .rail-studio-btn {
   color: #2563eb;
+  background: color-mix(in srgb, #2563eb 6%, transparent);
+  font-weight: 600;
 }
 #workspaceRail .rail-studio-btn:hover {
-  background: color-mix(in srgb, #2563eb 11%, transparent);
+  background: color-mix(in srgb, #2563eb 13%, transparent);
 }
 #workspaceRail .rail-tree-btn {
   color: #0d9488;
+  background: color-mix(in srgb, #0d9488 6%, transparent);
+  font-weight: 600;
 }
 #workspaceRail .rail-tree-btn:hover {
-  background: color-mix(in srgb, #0d9488 12%, transparent);
+  background: color-mix(in srgb, #0d9488 13%, transparent);
 }
-:root[data-theme="dark"] #workspaceRail .rail-studio-btn { color: #60a5fa; }
-:root[data-theme="dark"] #workspaceRail .rail-tree-btn { color: #2dd4bf; }
+:root[data-theme="dark"] #workspaceRail .rail-studio-btn {
+  color: #60a5fa;
+  background: rgba(96, 165, 250, 0.09);
+}
+:root[data-theme="dark"] #workspaceRail .rail-tree-btn {
+  color: #2dd4bf;
+  background: rgba(45, 212, 191, 0.09);
+}
+
+.kt-pill.kt-pill-studio {
+  color: #2563eb;
+  border-color: color-mix(in srgb, #2563eb 34%, transparent);
+  background: color-mix(in srgb, #2563eb 8%, var(--surface, #ffffff));
+  font-weight: 600;
+}
+.kt-pill.kt-pill-studio:hover {
+  background: color-mix(in srgb, #2563eb 15%, var(--surface, #ffffff));
+}
+:root[data-theme="dark"] .kt-pill.kt-pill-studio { color: #60a5fa; }
 
 /* 分组框图层 */
 .kt-groups {
@@ -294,5 +315,123 @@
 
 .kt-sc-foot {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 分组框交互增强（底框在节点之下，标题栏与缩放角标永远在节点之上不被遮挡） */
+.kt-node {
+  z-index: 2;
+}
+.kt-group-head {
+  position: relative;
+  z-index: 4;
+}
+.kt-group-resize {
+  z-index: 4;
+}
+.kt-group-head:hover {
+  background: color-mix(in srgb, var(--surface, #ffffff) 40%, transparent);
+  border-radius: 12px 12px 0 0;
+}
+.kt-group-title {
+  cursor: text;
+}
+.kt-group-resize:hover {
+  border-right-color: var(--accent, #2563eb);
+  border-bottom-color: var(--accent, #2563eb);
+}
+
+/* 顶栏紧凑排版，确保 1440px 宽屏单行不换行 */
+.kt-topbar { gap: 8px; padding: 8px 14px; }
+.kt-sub { max-width: 240px; }
+.kt-controls { gap: 6px; }
+.kt-root-select { max-width: 184px; }
+.kt-search { width: 118px; }
+.kt-controls .kt-pill { padding: 0 8px; }
+
+/* 撤销/重做与新功能按钮状态 */
+.kt-mini-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.kt-pill.kt-pill-accent {
+  color: #0d9488;
+  border-color: color-mix(in srgb, #0d9488 34%, transparent);
+  background: color-mix(in srgb, #0d9488 8%, var(--surface, #ffffff));
+  font-weight: 600;
+}
+.kt-pill.kt-pill-accent:hover {
+  background: color-mix(in srgb, #0d9488 15%, var(--surface, #ffffff));
+}
+.kt-pill.is-off {
+  opacity: 0.6;
+  border-style: dashed;
+}
+.kt-btn-danger {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 30%, transparent);
+}
+.kt-btn-danger:hover {
+  background: color-mix(in srgb, #dc2626 10%, var(--surface, #ffffff));
+}
+
+/* 新建导图 / 拉入已有文档浮层 */
+.kt-board-pop {
+  position: fixed;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 75;
+  width: min(460px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.14));
+  background: color-mix(in srgb, var(--surface, #ffffff) 97%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 24px 56px -14px rgba(15, 23, 42, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kt-board-pop[hidden] {
+  display: none;
+}
+.kt-board-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line, rgba(15, 23, 42, 0.16));
+  background: var(--surface, #ffffff);
+  color: var(--ink, #0f172a);
+  font-size: 13px;
+}
+.kt-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+.kt-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.kt-pick-row:hover {
+  background: var(--surface-soft, #f1f5f9);
+}
+.kt-pick-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

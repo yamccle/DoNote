@@ -9,6 +9,8 @@
 (function () {
   const VIDEO_AUDIO_RE = /\.(mp4|webm|mov|m4v|ogv|mp3|wav|m4a)$/i;
   const MD_RE = /\.(md|markdown)$/i;
+  let cachedGraphKey = '';
+  let cachedGraphResult = null;
 
   function classifyRecordKind(rec) {
     if (!rec) return 'doc';
@@ -98,6 +100,9 @@
   }
 
   function buildKnowledgeGraph(profile) {
+    const rev = typeof appState !== 'undefined' ? (appState?.revision ?? -1) : -1;
+    const cKey = rev >= 0 && profile?.id ? profile.id + ':' + rev + ':' + (profile.records?.length || 0) : '';
+    if (cKey && cKey === cachedGraphKey && cachedGraphResult) return cachedGraphResult;
     const recs = (profile?.records || []).filter(r => r && !r.flashcardKind);
     const folders = Array.isArray(profile?.folders) ? profile.folders : [];
     const folderMap = new Map(folders.map(f => [f.id, f]));
@@ -238,15 +243,25 @@
       node.citedByCount = (citedBy.get(node.id) || new Set()).size;
     }
 
-    const hubs = [...nodes.values()]
-      .filter(n => n.record)
-      .sort((a, b) => {
-        const aIsReadme = /readme/i.test(a.record.importMeta?.fileName || a.title) ? 1 : 0;
-        const bIsReadme = /readme/i.test(b.record.importMeta?.fileName || b.title) ? 1 : 0;
-        if (b.degree !== a.degree) return b.degree - a.degree;
-        if (bIsReadme !== aIsReadme) return bIsReadme - aIsReadme;
-        return String(b.record.updatedAt || '').localeCompare(String(a.record.updatedAt || ''));
-      });
+    const isCanvasArtifact = n => {
+      const tags = n.record?.tags || [];
+      return tags.includes('画布便签') || tags.includes('画布图集');
+    };
+    const allRecordNodes = [...nodes.values()].filter(n => n.record && !isCanvasArtifact(n));
+    const sortHub = (a, b) => {
+      const aIsReadme = /readme/i.test(a.record.importMeta?.fileName || a.title) ? 1 : 0;
+      const bIsReadme = /readme/i.test(b.record.importMeta?.fileName || b.title) ? 1 : 0;
+      if (b.degree !== a.degree) return b.degree - a.degree;
+      if (bIsReadme !== aIsReadme) return bIsReadme - aIsReadme;
+      return String(b.record.updatedAt || '').localeCompare(String(a.record.updatedAt || ''));
+    };
+    const strongHubs = allRecordNodes.filter(n => n.degree >= 2).sort(sortHub);
+    const linkedDocs = allRecordNodes.filter(n => n.degree === 1 && n.kind === 'doc').sort(sortHub);
+    const recentDocs = allRecordNodes.filter(n => n.degree === 0 && n.kind === 'doc').sort(sortHub);
+    const hubs = strongHubs.length >= 6
+      ? strongHubs
+      : [...strongHubs, ...linkedDocs, ...recentDocs.slice(0, Math.max(0, 10 - strongHubs.length - linkedDocs.length))];
+    if (!hubs.length && allRecordNodes.length) hubs.push(...allRecordNodes.sort(sortHub).slice(0, 10));
 
     const folderRoots = folders
       .map(f => {
@@ -257,7 +272,9 @@
       .filter(item => item.directCount > 0 || item.hasChildren)
       .sort((a, b) => b.directCount - a.directCount || a.folder.name.localeCompare(b.folder.name, 'zh-CN'));
 
-    return { nodes, edges, adj, hubs, folderRoots, folders, folderMap };
+    const result = { nodes, edges, adj, hubs, folderRoots, folders, folderMap };
+    if (cKey) { cachedGraphKey = cKey; cachedGraphResult = result; }
+    return result;
   }
 
   function collectFolderDescendantIds(folders, rootFolderId) {
@@ -624,9 +641,73 @@
     };
   }
 
+  function buildCustomMapLayout(graph, mapObj, options = {}) {
+    const allowedKinds = options.allowedKinds || new Set(['doc', 'literature', 'media', 'web', 'issue', 'ghost']);
+    const mergedIds = [...new Set([...(mapObj?.nodeIds || []), ...(options.extraNodeIds || [])])];
+    const items = [];
+    const cols = 3;
+    const COL_W = 290;
+    const ROW_H = 124;
+    let idx = 0;
+    for (const id of mergedIds) {
+      const n = graph.nodes.get(id);
+      if (!n || !allowedKinds.has(n.kind)) continue;
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const rec = n.record;
+      const isImg = rec && ((rec.tags || []).includes('画布图集') || (n.kind === 'media' && (rec.attachments || []).some(a => /^image\//i.test(a?.mime || ''))));
+      const height = isImg ? 138 : ((n.title || '').length > 24 ? 92 : 78);
+      items.push({
+        id: n.id, renderId: n.id, node: n, depth: idx === 0 ? 0 : 1, parentId: null,
+        children: [], backLinkCount: 0, hiddenChildrenCount: 0,
+        x: 64 + col * COL_W, y: 56 + row * ROW_H, width: 248, height
+      });
+      idx++;
+    }
+    const posMap = new Map(items.map(it => [it.id, it]));
+    const UNDIRECTED_PRI = { inline: 5, evidence: 4, resource: 3, research: 2, web: 1, ghost: 1 };
+    const edgeMap = new Map();
+    for (const e of graph.edges) {
+      if (!posMap.has(e.from) || !posMap.has(e.to)) continue;
+      const uKey = e.from < e.to ? e.from + '<->' + e.to : e.to + '<->' + e.from;
+      const prev = edgeMap.get(uKey);
+      if (!prev || (UNDIRECTED_PRI[e.kind] || 0) > (UNDIRECTED_PRI[prev.kind] || 0)) edgeMap.set(uKey, e);
+    }
+    const edges = [...edgeMap.values()].map(e => ({ from: posMap.get(e.from), to: posMap.get(e.to), kind: e.kind, label: e.label }));
+    let maxX = 960, maxY = 620;
+    for (const it of items) {
+      maxX = Math.max(maxX, it.x + it.width + 80);
+      maxY = Math.max(maxY, it.y + it.height + 80);
+    }
+    return { root: items[0] || null, nodes: items, edges, width: maxX, height: maxY, isCustomMap: true };
+  }
+
+  function computeScopeKindCounts(graph, mode, rootId, options = {}) {
+    const ALL_KINDS = new Set(['doc', 'literature', 'media', 'web', 'issue', 'ghost']);
+    let fullLayout = null;
+    if (options.customMap) {
+      fullLayout = buildCustomMapLayout(graph, options.customMap, { allowedKinds: ALL_KINDS, extraNodeIds: options.extraNodeIds });
+    } else if (mode === 'tree') {
+      fullLayout = buildMindTree(graph, rootId, { allowedKinds: ALL_KINDS, collapsedIds: new Set(), direction: options.direction, extraNodeIds: options.extraNodeIds });
+    } else {
+      fullLayout = buildClusterGraphLayout(graph, { allowedKinds: ALL_KINDS, hideOrphans: options.hideOrphans, rootId });
+    }
+    const counts = new Map();
+    const seen = new Set();
+    for (const item of (fullLayout?.nodes || [])) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const k = item.node?.kind;
+      if (k && k !== 'folder') counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    return counts;
+  }
+
   window.DoNoteKnowledgeData = {
     buildKnowledgeGraph,
     buildMindTree,
-    buildClusterGraphLayout
+    buildCustomMapLayout,
+    buildClusterGraphLayout,
+    computeScopeKindCounts
   };
 })();

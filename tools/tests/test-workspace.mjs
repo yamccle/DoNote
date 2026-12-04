@@ -321,6 +321,8 @@ async function testRecordEditor(page) {
     assert.equal(await picker.isVisible(), false, '总览新建应跳过类型选择弹窗直接开写');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'richBody', '新建记录应直接聚焦正文区');
     await page.keyboard.press('Escape');
+    assert.equal(await editor.isVisible(), true, '全局禁用 Esc 退回：按 Esc 不应关闭编辑器弹窗');
+    await editor.getByRole('button', { name: '取消' }).click();
     await editor.waitFor({ state: 'hidden' });
 
     await page.keyboard.press('Control+n');
@@ -383,7 +385,7 @@ async function testRecordEditor(page) {
     await editor.waitFor();
     await page.locator('#richBody').fill('免标题自动保存验证首行\n第二行正文内容');
     await page.waitForFunction(() => document.querySelector('#saveHint')?.textContent.includes('已自动保存'), null, { timeout: 6000 });
-    await page.keyboard.press('Escape');
+    await editor.getByRole('button', { name: '取消' }).click();
     await editor.waitFor({ state: 'hidden' });
     const autoSaved = await page.evaluate(() => records.find(r => r.title === '免标题自动保存验证首行'));
     assert.ok(autoSaved, '无标题输入正文后应自动推导标题并自动保存落库');

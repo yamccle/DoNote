@@ -36,47 +36,69 @@
   let groups = [];
   let shortcuts = {};
   let contextMenu = null;
+  let previewCtrl = null;
   let pendingInsertPos = null;
+  let pendingExternalRefresh = false;
   const thumbUrls = [];
 
-  function scopeKey() {
-    const pid = activeProfile()?.id || 'default';
-    return pid + ':' + mode + ':' + (mode === 'tree' ? (rootId || 'root') : 'global');
+  function isCustomMapRoot() { return String(rootId || '').startsWith('map:'); }
+  function activeCustomMap() { return isCustomMapRoot() ? window.DoNoteKnowledgeBoards?.getCustomMap(rootId) : null; }
+  function scopeKey() { return (activeProfile()?.id || 'default') + ':' + (isCustomMapRoot() ? rootId : (mode + ':' + (mode === 'tree' ? (rootId || 'root') : 'global'))); }
+  function captureSnapshot() {
+    const cm = activeCustomMap();
+    return { positions: Object.fromEntries(customPositions), groups: structuredClone(groups), mapNodeIds: cm ? [...(cm.nodeIds || [])] : null };
   }
-  function posStorageKey() { return 'donote-kt-pos:' + scopeKey(); }
-
-  function loadCustomPositions() {
-    customPositions = new Map();
-    try {
-      const raw = JSON.parse(localStorage.getItem(posStorageKey()) || '{}');
-      if (raw && typeof raw === 'object') {
-        for (const [k, v] of Object.entries(raw)) {
-          if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) customPositions.set(k, { x: v.x, y: v.y });
-        }
-      }
-    } catch {}
+  function syncHistoryButtons() {
+    if (!dialog) return;
+    const c = window.DoNoteKnowledgeBoards?.historyCounts(scopeKey()) || { undo: 0, redo: 0 };
+    const u = dialog.querySelector('#ktUndoBtn'), r = dialog.querySelector('#ktRedoBtn');
+    if (u) { u.disabled = c.undo === 0; u.title = c.undo ? '撤销上一步 (Ctrl+Z，可撤销 ' + c.undo + ' 步)' : '暂无可撤销操作'; }
+    if (r) { r.disabled = c.redo === 0; r.title = c.redo ? '重做 (Ctrl+Y，可重做 ' + c.redo + ' 步)' : '暂无可重做操作'; }
   }
-
+  function recordUndo() { window.DoNoteKnowledgeBoards?.pushUndo(scopeKey(), captureSnapshot()); syncHistoryButtons(); }
+  function applyHistorySnapshot(snap, msg) {
+    customPositions = new Map(Object.entries(snap.positions || {}));
+    groups = structuredClone(snap.groups || []);
+    if (Array.isArray(snap.mapNodeIds) && isCustomMapRoot()) {
+      window.DoNoteKnowledgeBoards?.updateCustomMap(rootId, { nodeIds: snap.mapNodeIds });
+    }
+    saveCustomPositions();
+    window.DoNoteKnowledgeExtras?.saveGroups(scopeKey(), groups);
+    renderAll(false);
+    syncHistoryButtons();
+    toast(msg);
+  }
+  function performUndo() {
+    const snap = window.DoNoteKnowledgeBoards?.undo(scopeKey(), captureSnapshot());
+    if (!snap) { toast('当前没有可撤销的画布操作'); return; }
+    applyHistorySnapshot(snap, '已撤销上一步操作');
+  }
+  function performRedo() {
+    const snap = window.DoNoteKnowledgeBoards?.redo(scopeKey(), captureSnapshot());
+    if (!snap) { toast('当前没有可重做的画布操作'); return; }
+    applyHistorySnapshot(snap, '已重做上一步操作');
+  }
+  function syncStageBounds() {
+    if (!dialog || !currentLayout) return;
+    let w = currentLayout.width || 960, h = currentLayout.height || 620;
+    for (const n of currentLayout.nodes) { w = Math.max(w, n.x + n.width + 60); h = Math.max(h, n.y + n.height + 60); }
+    for (const g of groups) { w = Math.max(w, (g.x || 0) + (g.width || 300) + 60); h = Math.max(h, (g.y || 0) + (g.height || 200) + 60); }
+    currentLayout.width = w; currentLayout.height = h;
+    const stage = dialog.querySelector('#ktStage'), svgEl = dialog.querySelector('#ktEdges');
+    if (stage) { stage.style.width = w + 'px'; stage.style.height = h + 'px'; }
+    if (svgEl) { svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`); svgEl.setAttribute('width', String(w)); svgEl.setAttribute('height', String(h)); }
+  }
+  function loadCustomPositions() { customPositions = window.DoNoteKnowledgeExtras ? window.DoNoteKnowledgeExtras.loadPositions(scopeKey()) : new Map(); }
   function saveCustomPositions() {
-    try {
-      if (!customPositions.size) localStorage.removeItem(posStorageKey());
-      else localStorage.setItem(posStorageKey(), JSON.stringify(Object.fromEntries(customPositions)));
-    } catch {}
-    const btn = dialog?.querySelector('#ktResetLayout');
-    if (btn) btn.hidden = customPositions.size === 0;
+    window.DoNoteKnowledgeExtras?.savePositions(scopeKey(), customPositions);
+    const btn = dialog?.querySelector('#ktResetLayout'); if (btn) btn.hidden = customPositions.size === 0;
   }
-
   function closeContextMenu() { if (contextMenu) contextMenu.hidden = true; }
   function clearThumbUrls() { while (thumbUrls.length) URL.revokeObjectURL(thumbUrls.pop()); }
-
   function screenToCanvas(clientX, clientY) {
-    const vp = dialog?.querySelector('#ktViewport');
-    if (!vp) return { x: 120, y: 120 };
+    const vp = dialog?.querySelector('#ktViewport'); if (!vp) return { x: 120, y: 120 };
     const rect = vp.getBoundingClientRect();
-    return {
-      x: Math.max(16, Math.round((clientX - rect.left - panX) / zoom)),
-      y: Math.max(16, Math.round((clientY - rect.top - panY) / zoom))
-    };
+    return { x: Math.max(16, Math.round((clientX - rect.left - panX) / zoom)), y: Math.max(16, Math.round((clientY - rect.top - panY) / zoom)) };
   }
 
   function ensureDialog() {
@@ -85,23 +107,7 @@
     dialog.id = 'knowledgeTreeDialog';
     dialog.className = 'kt-dialog is-fullscreen';
     dialog.setAttribute('aria-labelledby', 'ktTitle');
-    dialog.innerHTML =
-      '<div class="kt-shell"><header class="kt-topbar"><div class="kt-brand"><span class="kt-brand-badge" aria-hidden="true">脉</span><div class="kt-brand-copy"><h2 id="ktTitle">知识脉络 · 思维树</h2><span id="ktSubtitle" class="kt-sub">正在解析关联结构…</span></div></div>' +
-      '<div class="kt-controls"><div class="kt-segmented" role="tablist" aria-label="视图模式"><button type="button" id="ktModeTree" class="is-active" aria-selected="true">思维树</button><button type="button" id="ktModeGraph" aria-selected="false">关系图</button></div>' +
-      '<button type="button" id="ktDirectionBtn" class="kt-pill" title="切换向右展开 / 左右平衡导图">向右导图</button>' +
-      '<select id="ktRootSelect" class="kt-root-select" aria-label="选择中心根节点或文件夹"></select><input type="search" id="ktSearch" class="kt-search" placeholder="定位节点…" aria-label="定位知识节点">' +
-      '<button type="button" id="ktToggleOrphans" class="kt-pill" hidden>隐藏孤立节点</button><button type="button" id="ktFitView" class="kt-pill" title="重置缩放并居中">居中</button>' +
-      '<button type="button" id="ktExportBtn" class="kt-pill" title="导出高清 PNG 图片">导出</button><button type="button" id="ktShortcutsBtn" class="kt-pill" title="自定义快捷键">⌨ 快捷键</button>' +
-      '<button type="button" id="ktToggleFullscreen" class="kt-pill" title="切换全屏 / 窗口模式">窗口化</button><button type="button" id="ktCloseBtn" class="icon-button" aria-label="关闭知识脉络">✕</button></div></header>' +
-      '<div class="kt-filterbar"><div id="ktKindPills" class="kt-kind-pills" role="group" aria-label="节点类型筛选"></div><div class="kt-zoom-tools">' +
-      '<button type="button" id="ktAddTextBtn" class="kt-mini-btn" title="在画布添加可检索文本框">+ 文本框</button><button type="button" id="ktAddImgBtn" class="kt-mini-btn" title="插入单张图片或图片夹">+ 图片/夹</button><button type="button" id="ktAddGroupBtn" class="kt-mini-btn" title="新建可联动分组框">+ 分组框</button>' +
-      '<button type="button" id="ktResetLayout" class="kt-mini-btn" hidden title="清除自定义拖拽坐标，恢复自动排版">重置布局</button><button type="button" id="ktExpandAll" class="kt-mini-btn">展开全部</button>' +
-      '<button type="button" id="ktZoomOut" class="kt-mini-btn" aria-label="缩小">−</button><span id="ktZoomLabel" class="kt-zoom-label">100%</span><button type="button" id="ktZoomIn" class="kt-mini-btn" aria-label="放大">+</button></div></div>' +
-      '<div class="kt-main"><div id="ktViewport" class="kt-viewport"><div id="ktStage" class="kt-stage"><div id="ktGroups" class="kt-groups"></div><svg id="ktEdges" class="kt-edges" aria-hidden="true"></svg><div id="ktNodes" class="kt-nodes"></div></div>' +
-      '<div id="ktEmpty" class="kt-empty" hidden></div><div id="ktMinimap" class="kt-minimap" hidden aria-label="画布迷你地图"></div>' +
-      '<div class="kt-legend" aria-hidden="true"><span><i class="kt-leg-inline"></i>正文互链</span><span><i class="kt-leg-res"></i>关联文献 / 视频</span><span><i class="kt-leg-web"></i>自动聚合外链</span><span><i class="kt-leg-ghost"></i>待导入子文档</span></div></div>' +
-      '<aside id="ktInspector" class="kt-inspector" aria-label="节点详情检查器"></aside></div>' +
-      '<input type="file" id="ktImagePicker" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple hidden></div>';
+    dialog.innerHTML = window.DoNoteKnowledgeBoards.buildDialogMarkup();
     contextMenu = document.createElement('div');
     contextMenu.id = 'ktContextMenu';
     contextMenu.className = 'kt-context-menu';
@@ -109,29 +115,35 @@
     contextMenu.hidden = true;
     dialog.append(contextMenu);
     document.body.append(dialog);
+    previewCtrl = window.DoNoteKnowledgePreview?.createController(dialog, {
+      getGraph: () => graph,
+      onResizeCanvas: () => refreshMinimap(),
+      onSyncCanvasNode: id => {
+        selectedId = id;
+        renderCanvasOnly();
+        centerOnNode(id);
+      },
+      onImportGhost: () => {
+        if (typeof window.openDropTriageWithFiles === 'function') window.openDropTriageWithFiles([]);
+        else $('existingFileInput')?.click();
+      }
+    }) || null;
     bindDialogEvents();
     return dialog;
   }
 
   function refreshMinimap() {
-    const vp = dialog?.querySelector('#ktViewport');
-    const mm = dialog?.querySelector('#ktMinimap');
+    const vp = dialog?.querySelector('#ktViewport'), mm = dialog?.querySelector('#ktMinimap');
     if (!vp || !mm || !window.DoNoteKnowledgeExtras) return;
-    window.DoNoteKnowledgeExtras.renderMinimap(
-      mm,
-      currentLayout,
-      { panX, panY, zoom, vpW: vp.clientWidth || 900, vpH: vp.clientHeight || 600 },
-      (cx, cy) => {
-        panX = (vp.clientWidth || 900) / 2 - cx * zoom;
-        panY = (vp.clientHeight || 600) / 2 - cy * zoom;
-        applyTransform();
-      }
-    );
+    window.DoNoteKnowledgeExtras.renderMinimap(mm, currentLayout, { panX, panY, zoom, vpW: vp.clientWidth || 900, vpH: vp.clientHeight || 600 }, (cx, cy) => {
+      panX = (vp.clientWidth || 900) / 2 - cx * zoom;
+      panY = (vp.clientHeight || 600) / 2 - cy * zoom;
+      applyTransform();
+    });
   }
 
   function applyTransform() {
-    const stage = dialog?.querySelector('#ktStage');
-    const label = dialog?.querySelector('#ktZoomLabel');
+    const stage = dialog?.querySelector('#ktStage'), label = dialog?.querySelector('#ktZoomLabel');
     if (stage) stage.style.transform = `translate(${Math.round(panX)}px, ${Math.round(panY)}px) scale(${zoom.toFixed(3)})`;
     if (label) label.textContent = Math.round(zoom * 100) + '%';
     refreshMinimap();
@@ -140,21 +152,16 @@
   function fitCanvas() {
     const vp = dialog?.querySelector('#ktViewport');
     if (!vp || !currentLayout) return;
-    const vw = vp.clientWidth || 900;
-    const vh = (vp.clientHeight || 600) - 52;
-    const scaleX = (vw - 48) / Math.max(1, currentLayout.width);
-    const scaleY = (vh - 36) / Math.max(1, currentLayout.height);
-    zoom = Math.max(0.5, Math.min(1, Math.min(scaleX, scaleY)));
+    const vw = vp.clientWidth || 900, vh = (vp.clientHeight || 600) - 52;
+    zoom = Math.max(0.5, Math.min(1, Math.min((vw - 48) / Math.max(1, currentLayout.width), (vh - 36) / Math.max(1, currentLayout.height))));
     panX = Math.max(16, (vw - currentLayout.width * zoom) / 2);
     panY = Math.max(16, (vh - currentLayout.height * zoom) / 2);
     applyTransform();
   }
 
   function centerOnNode(nodeId) {
-    const vp = dialog?.querySelector('#ktViewport');
-    if (!vp || !currentLayout) return;
-    const item = currentLayout.nodes.find(n => n.id === nodeId || n.renderId === nodeId);
-    if (!item) return;
+    const vp = dialog?.querySelector('#ktViewport'), item = currentLayout?.nodes.find(n => n.id === nodeId || n.renderId === nodeId);
+    if (!vp || !item) return;
     panX = (vp.clientWidth || 900) / 2 - (item.x + item.width / 2) * zoom;
     panY = (vp.clientHeight || 600) / 2 - (item.y + item.height / 2) * zoom;
     applyTransform();
@@ -163,10 +170,31 @@
   function defaultInsertCoords() {
     const vp = dialog?.querySelector('#ktViewport');
     if (!vp) return { x: 160, y: 140 };
-    return {
-      x: Math.max(24, Math.round(((vp.clientWidth || 900) / 2 - panX) / zoom - 110)),
-      y: Math.max(24, Math.round(((vp.clientHeight || 600) / 2 - panY) / zoom - 50))
-    };
+    return { x: Math.max(24, Math.round(((vp.clientWidth || 900) / 2 - panX) / zoom - 110)), y: Math.max(24, Math.round(((vp.clientHeight || 600) / 2 - panY) / zoom - 50)) };
+  }
+
+  function createCanvasGroup(pos) {
+    const pt = pos || defaultInsertCoords();
+    let gx = Math.max(16, pt.x - 40), gy = Math.max(16, pt.y - 30), guard = 0;
+    while (groups.some(g => Math.abs(g.x - gx) < 20 && Math.abs(g.y - gy) < 20) && guard++ < 12) { gx += 32; gy += 32; }
+    recordUndo();
+    groups.push({ id: 'grp-' + crypto.randomUUID().slice(0, 8), title: '新建分组 ' + (groups.length + 1), x: gx, y: gy, width: 340, height: 220, color: ['blue', 'teal', 'violet', 'amber'][groups.length % 4] });
+    window.DoNoteKnowledgeExtras?.saveGroups(scopeKey(), groups); syncStageBounds(); renderGroupsLayer(); refreshMinimap();
+    toast('已新建分组框，拖动标题栏或框内空白区可移动，双击标题可重命名');
+  }
+
+  function openAddDocsDialog() {
+    const existing = (currentLayout?.nodes || []).map(n => n.id);
+    window.DoNoteKnowledgeBoards?.openAddDocsPopover(dialog, graph, existing, ids => {
+      recordUndo();
+      if (isCustomMapRoot()) {
+        window.DoNoteKnowledgeBoards.addNodesToCustomMap(rootId, ids);
+      } else {
+        for (const id of ids) window.DoNoteKnowledgeExtras?.addBoardExtra(scopeKey(), id);
+      }
+      renderAll(false);
+      toast('已拉入 ' + ids.length + ' 篇文档，可拖动节点右侧「+」把手自由连线');
+    });
   }
 
   async function createCanvasTextBox(pos, initialTitle = '', initialBody = '') {
@@ -174,9 +202,7 @@
     const note = await window.DoNoteKnowledgeExtras?.createCanvasTextBoxRecord(scopeKey(), anchorTarget, initialTitle, initialBody);
     if (!note) return;
     if (pos) { customPositions.set(note.id, { x: Math.max(16, pos.x), y: Math.max(16, pos.y) }); saveCustomPositions(); }
-    selectedId = note.id;
-    toast('已添加可索引文本框：' + note.title);
-    refresh(false);
+    selectedId = note.id; toast('已添加可索引文本框：' + note.title); refresh(false);
   }
 
   async function createCanvasImages(files, pos) {
@@ -184,25 +210,7 @@
     const note = await window.DoNoteKnowledgeExtras?.createCanvasImagesRecord(scopeKey(), anchorTarget, files);
     if (!note) return;
     if (pos) { customPositions.set(note.id, { x: Math.max(16, pos.x), y: Math.max(16, pos.y) }); saveCustomPositions(); }
-    selectedId = note.id;
-    toast(note.attachments.length > 1 ? '已插入图片夹（' + note.attachments.length + ' 张，支持全文检索）' : '已插入图片：' + note.title);
-    refresh(false);
-  }
-
-  function createCanvasGroup(pos) {
-    const pt = pos || defaultInsertCoords();
-    groups.push({
-      id: 'grp-' + crypto.randomUUID().slice(0, 8),
-      title: '新建分组 ' + (groups.length + 1),
-      x: Math.max(16, pt.x - 40),
-      y: Math.max(16, pt.y - 30),
-      width: 340,
-      height: 220,
-      color: ['blue', 'teal', 'violet', 'amber'][groups.length % 4]
-    });
-    window.DoNoteKnowledgeExtras?.saveGroups(scopeKey(), groups);
-    renderGroupsLayer();
-    toast('已新建分组框，拖动标题栏可整体移动框内节点');
+    selectedId = note.id; toast(note.attachments.length > 1 ? '已插入图片夹（' + note.attachments.length + ' 张，支持全文检索）' : '已插入图片：' + note.title); refresh(false);
   }
 
   function triggerAction(act) {
@@ -216,7 +224,7 @@
     else if (act === 'addGroup') createCanvasGroup(defaultInsertCoords());
     else if (act === 'zoomIn') { zoom = Math.min(1.6, zoom + 0.12); applyTransform(); }
     else if (act === 'zoomOut') { zoom = Math.max(0.45, zoom - 0.12); applyTransform(); }
-    else if (act === 'resetLayout') { customPositions.clear(); saveCustomPositions(); renderAll(true); toast('已恢复自动排版布局'); }
+    else if (act === 'resetLayout') { recordUndo(); customPositions.clear(); saveCustomPositions(); renderAll(true); toast('已恢复自动排版布局'); }
     else if (act === 'exportPng') window.DoNoteKnowledgeExtras?.exportCanvasImage('png', currentLayout, groups, mode);
   }
 
@@ -224,6 +232,7 @@
     if (!contextMenu) return;
     const canvasPt = screenToCanvas(ev.clientX, ev.clientY);
     const actions = [
+      { label: '+ 拉入已有文档到画布', run: openAddDocsDialog },
       { label: '+ 新建可索引文本框', run: () => void createCanvasTextBox(canvasPt) },
       { label: '+ 插入图片 / 图片夹', run: () => { pendingInsertPos = canvasPt; dialog.querySelector('#ktImagePicker')?.click(); } },
       { label: '+ 新建分组框 (Group)', run: () => createCanvasGroup(canvasPt) },
@@ -259,12 +268,35 @@
       requestAnimationFrame(fitCanvas);
     };
     dialog.querySelector('#ktExportBtn').onclick = () => triggerAction('exportPng');
+    dialog.querySelector('#ktSendStudioTop').onclick = () => window.DoNoteKnowledgeExtras?.sendBranchToStudio(currentLayout, selectedId);
     dialog.querySelector('#ktShortcutsBtn').onclick = () => {
       window.DoNoteKnowledgeExtras?.openShortcutsPopover(dialog, shortcuts, nextMap => { shortcuts = { ...nextMap }; });
     };
     dialog.querySelector('#ktAddTextBtn').onclick = () => triggerAction('addText');
     dialog.querySelector('#ktAddImgBtn').onclick = () => triggerAction('addImage');
     dialog.querySelector('#ktAddGroupBtn').onclick = () => triggerAction('addGroup');
+    dialog.querySelector('#ktUndoBtn').onclick = performUndo;
+    dialog.querySelector('#ktRedoBtn').onclick = performRedo;
+    dialog.querySelector('#ktAddDocsBtn').onclick = openAddDocsDialog;
+    dialog.querySelector('#ktNewMapBtn').onclick = () => {
+      window.DoNoteKnowledgeBoards?.openNewMapPopover(dialog, graph, created => {
+        mode = 'tree';
+        rootId = 'map:' + created.id;
+        selectedId = '';
+        collapsedIds.clear();
+        renderAll(true);
+        toast('已新建思维导图：' + created.title);
+      });
+    };
+    dialog.querySelector('#ktDeleteMapBtn').onclick = () => {
+      const cm = activeCustomMap();
+      if (!cm) return;
+      window.DoNoteKnowledgeBoards?.deleteCustomMap(cm.id);
+      rootId = graph.hubs[0]?.id || '';
+      selectedId = '';
+      renderAll(true);
+      toast('已删除思维导图：' + cm.title + '（库内原文档未受影响）');
+    };
     dialog.querySelector('#ktImagePicker').onchange = e => {
       const list = [...(e.target.files || [])];
       e.target.value = '';
@@ -295,15 +327,30 @@
     dialog.querySelector('#ktZoomOut').onclick = () => triggerAction('zoomOut');
 
     dialog.addEventListener('click', ev => { if (!ev.target.closest('#ktContextMenu')) closeContextMenu(); });
-    dialog.addEventListener('keydown', ev => {
+    dialog.addEventListener('focusout', () => {
+      if (!pendingExternalRefresh) return;
+      setTimeout(() => {
+        if (pendingExternalRefresh && (!dialog?.contains(document.activeElement) || !document.activeElement?.matches?.('input, textarea, [contenteditable="true"]'))) {
+          pendingExternalRefresh = false;
+          refresh(false);
+        }
+      }, 40);
+    });
+    document.addEventListener('keydown', ev => {
+      if (!dialog?.open) return;
       const scModal = dialog.querySelector('#ktShortcutsModal');
       if (scModal && !scModal.hidden) return;
       if (ev.key === 'Escape') {
+        const openPop = dialog.querySelector('.kt-board-pop:not([hidden])');
+        if (openPop) { ev.preventDefault(); openPop.hidden = true; return; }
         if (contextMenu && !contextMenu.hidden) { ev.preventDefault(); closeContextMenu(); return; }
         if (selectedId) { ev.preventDefault(); selectedId = ''; previewExpanded = false; renderCanvasOnly(); renderInspector(); return; }
         return;
       }
-      if (ev.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (ev.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const k = ev.key.toLowerCase();
+      if ((ev.ctrlKey || ev.metaKey) && k === 'z') { ev.preventDefault(); if (ev.shiftKey) performRedo(); else performUndo(); return; }
+      if ((ev.ctrlKey || ev.metaKey) && k === 'y') { ev.preventDefault(); performRedo(); return; }
       const act = window.DoNoteKnowledgeExtras?.matchShortcut(ev, shortcuts);
       if (act) { ev.preventDefault(); triggerAction(act); }
     });
@@ -343,6 +390,7 @@
       ev.preventDefault();
       showBlankContextMenu(ev);
     });
+    dialog.addEventListener('close', () => { previewCtrl?.cleanup?.(); clearThumbUrls(); });
     vp.addEventListener('wheel', ev => {
       ev.preventDefault();
       const nextZoom = Math.max(0.45, Math.min(1.6, zoom + (ev.deltaY < 0 ? 0.08 : -0.08)));
@@ -357,61 +405,15 @@
   }
 
   function populateRootSelect() {
-    const sel = dialog.querySelector('#ktRootSelect');
-    const prev = rootId;
-    sel.replaceChildren();
-    if (graph.hubs.length) {
-      const grp = document.createElement('optgroup'); grp.label = '推荐枢纽文档（按关联度排序）';
-      for (const h of graph.hubs.slice(0, 40)) {
-        const opt = document.createElement('option'); opt.value = h.id;
-        opt.textContent = (h.degree > 0 ? '[' + h.degree + '关联] ' : '') + h.title.slice(0, 36);
-        grp.append(opt);
-      }
-      sel.append(grp);
-    }
-    if (graph.folderRoots.length) {
-      const grp = document.createElement('optgroup'); grp.label = '按文件夹展开课题树';
-      for (const item of graph.folderRoots.slice(0, 30)) {
-        const opt = document.createElement('option'); opt.value = 'folder:' + item.folder.id;
-        opt.textContent = '📁 ' + item.folder.name + ' (' + item.directCount + ')';
-        grp.append(opt);
-      }
-      sel.append(grp);
-    }
-    if (!rootId || ![...sel.options].some(o => o.value === rootId)) {
-      rootId = graph.hubs[0]?.id || (graph.folderRoots[0] ? 'folder:' + graph.folderRoots[0].folder.id : '');
-    }
-    if (prev && [...sel.options].some(o => o.value === prev)) rootId = prev;
-    sel.value = rootId;
+    rootId = window.DoNoteKnowledgeBoards.populateRootSelect(dialog.querySelector('#ktRootSelect'), graph, rootId);
   }
 
-  function renderKindPills() {
-    const wrap = dialog.querySelector('#ktKindPills');
-    wrap.replaceChildren();
-    const counts = new Map();
-    for (const n of graph.nodes.values()) counts.set(n.kind, (counts.get(n.kind) || 0) + 1);
-    for (const meta of KIND_META) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'kt-pill' + (allowedKinds.has(meta.id) ? ' is-on' : '');
-      btn.dataset.kind = meta.id;
-      btn.setAttribute('aria-pressed', String(allowedKinds.has(meta.id)));
-      btn.innerHTML = '<span class="kt-dot" style="background:' + meta.color + '"></span>' + esc(meta.label) + ' (' + (counts.get(meta.id) || 0) + ')';
-      btn.onclick = () => {
-        if (allowedKinds.has(meta.id) && allowedKinds.size > 1) allowedKinds.delete(meta.id);
-        else allowedKinds.add(meta.id);
-        renderAll(false);
-      };
-      wrap.append(btn);
-    }
-  }
-
-  function edgeStrokeStyle(kind) {
-    if (kind === 'inline' || kind === 'folder') return { color: '#2563eb', dash: '', width: '2' };
-    if (kind === 'evidence' || kind === 'resource') return { color: '#7c3aed', dash: '5 4', width: '1.8' };
-    if (kind === 'web') return { color: '#0d9488', dash: '2 4', width: '1.8' };
-    if (kind === 'ghost') return { color: '#94a3b8', dash: '4 4', width: '1.6' };
-    return { color: '#64748b', dash: '5 4', width: '1.7' };
+  function renderKindPills(scopeCounts) {
+    window.DoNoteKnowledgeBoards.renderKindPills(
+      dialog.querySelector('#ktKindPills'), KIND_META, scopeCounts, allowedKinds,
+      kindId => { if (allowedKinds.has(kindId) && allowedKinds.size > 1) allowedKinds.delete(kindId); else allowedKinds.add(kindId); renderAll(false); },
+      () => { allowedKinds = new Set(KIND_META.map(k => k.id)); renderAll(false); }
+    );
   }
 
   function computeHighlightSet() {
@@ -429,56 +431,28 @@
     return set;
   }
 
-  function openNodeTarget(nodeData) {
+  function openNodeTarget(nodeData, anchor = '') {
     if (!nodeData) return;
     if (nodeData.kind === 'ghost') {
-      dialog.close();
       if (typeof window.openDropTriageWithFiles === 'function') window.openDropTriageWithFiles([]);
       else $('existingFileInput')?.click();
       return;
     }
-    if (nodeData.isExternalWeb && nodeData.urls?.[0]?.href) {
-      window.open(nodeData.urls[0].href, '_blank', 'noopener,noreferrer');
+    if (previewCtrl) {
+      selectedId = nodeData.id;
+      renderCanvasOnly();
+      previewCtrl.openNode(nodeData.id, anchor);
       return;
     }
-    if (nodeData.record) {
-      dialog.close();
-      if (nodeData.record.type === 'resource' && (nodeData.kind === 'literature' || nodeData.kind === 'media' || nodeData.kind === 'web') && !(nodeData.record.tags || []).includes('画布图集')) {
-        void openResource(nodeData.record.id);
-      } else {
-        showDetail(nodeData.record.id);
-      }
+    if (nodeData.isExternalWeb && nodeData.urls?.[0]?.href) {
+      window.open(nodeData.urls[0].href, '_blank', 'noopener,noreferrer');
     }
   }
 
   function updateEdgesSvg(tempLine = null) {
     const svgEl = dialog?.querySelector('#ktEdges');
     if (!svgEl || !currentLayout) return;
-    const hl = computeHighlightSet();
-    const edgeMarkup = [];
-    for (const e of currentLayout.edges) {
-      const style = edgeStrokeStyle(e.kind);
-      const isHot = !hl || (hl.has(e.from.id) && hl.has(e.to.id));
-      const opacity = isHot ? '0.92' : '0.22';
-      const sw = isHot && hl ? String(Number(style.width) + 0.5) : style.width;
-      const dash = style.dash ? ` stroke-dasharray="${style.dash}"` : '';
-      if (mode === 'tree') {
-        const leftSide = e.side === -1 || (e.to.x + e.to.width < e.from.x);
-        const x1 = leftSide ? e.from.x : e.from.x + e.from.width;
-        const y1 = e.from.y + e.from.height / 2;
-        const x2 = leftSide ? e.to.x + e.to.width : e.to.x;
-        const y2 = e.to.y + e.to.height / 2;
-        const mx = Math.round((x1 + x2) / 2);
-        edgeMarkup.push(`<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="${style.color}" stroke-width="${sw}" opacity="${opacity}"${dash}/>`);
-      } else {
-        edgeMarkup.push(`<line x1="${Math.round(e.from.x + e.from.width / 2)}" y1="${Math.round(e.from.y + e.from.height / 2)}" x2="${Math.round(e.to.x + e.to.width / 2)}" y2="${Math.round(e.to.y + e.to.height / 2)}" stroke="${style.color}" stroke-width="${sw}" opacity="${opacity}"${dash}/>`);
-      }
-    }
-    if (tempLine) {
-      const mx = Math.round((tempLine.x1 + tempLine.x2) / 2);
-      edgeMarkup.push(`<path d="M ${tempLine.x1} ${tempLine.y1} C ${mx} ${tempLine.y1}, ${mx} ${tempLine.y2}, ${tempLine.x2} ${tempLine.y2}" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-dasharray="6 4"/>`);
-    }
-    svgEl.innerHTML = edgeMarkup.join('');
+    svgEl.innerHTML = window.DoNoteKnowledgeBoards.buildEdgesMarkup(currentLayout, mode, computeHighlightSet(), tempLine);
   }
 
   function showNodeContextMenu(ev, item) {
@@ -486,9 +460,10 @@
     const posKey = item.renderId || item.id;
     const actions = [];
     if (n.record) {
-      actions.push({ label: '打开完整阅读', run: () => openNodeTarget(n) });
+      actions.push({ label: '沉浸分栏预览', run: () => openNodeTarget(n) });
       if (n.id !== rootId) actions.push({ label: '设为中心根节点', run: () => { rootId = n.id; mode = 'tree'; collapsedIds.clear(); renderAll(true); } });
-      actions.push({ label: '+ 关联文档 / 文献', run: () => { selectedId = item.id; linkPickerOpen = true; renderCanvasOnly(); renderInspector(); } });
+      actions.push({ label: '✦ 将此分支送入工坊', run: () => window.DoNoteKnowledgeExtras?.sendBranchToStudio(currentLayout, item.id) });
+      actions.push({ label: '+ 关联文档 / 文献', run: () => { previewCtrl?.close(); selectedId = item.id; linkPickerOpen = true; renderCanvasOnly(); renderInspector(); } });
     } else if (n.kind === 'ghost') actions.push({ label: '导入补齐此文档', run: () => openNodeTarget(n) });
     else if (n.isExternalWeb && n.urls?.[0]) actions.push({ label: '访问主网站 ↗', run: () => openNodeTarget(n) });
     if (mode === 'tree' && (item.children?.length > 0 || item.hiddenChildrenCount > 0)) {
@@ -496,28 +471,16 @@
       actions.push({ label: collapsed ? '展开分支' : '收起分支', run: () => { if (collapsed) collapsedIds.delete(item.id); else collapsedIds.add(item.id); renderAll(false); } });
     }
     actions.push({ label: n.isExternalWeb && n.urls?.[0] ? '复制网址' : '复制标题', run: () => { const text = n.isExternalWeb && n.urls?.[0] ? n.urls[0].href : n.title; navigator.clipboard?.writeText?.(text).catch(() => {}); toast('已复制：' + text.slice(0, 40)); } });
-    if (customPositions.has(posKey)) actions.push({ label: '重置此节点位置', run: () => { customPositions.delete(posKey); saveCustomPositions(); renderAll(false); } });
+    if (customPositions.has(posKey)) actions.push({ label: '重置此节点位置', run: () => { recordUndo(); customPositions.delete(posKey); saveCustomPositions(); renderAll(false); } });
+    if (isCustomMapRoot() && n.record) actions.push({ label: '从当前导图移出', run: () => { recordUndo(); window.DoNoteKnowledgeBoards?.removeNodeFromCustomMap(rootId, n.id); if (selectedId === n.id) selectedId = ''; renderAll(false); toast('已从当前导图移出'); } });
+    if (n.record && ((n.record.tags || []).includes('画布便签') || (n.record.tags || []).includes('画布图集'))) {
+      actions.push({ label: '删除此便签 / 图片夹', run: async () => { if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(n.id)) { if (selectedId === n.id) selectedId = ''; toast('已删除画布便签'); refresh(false); } } });
+    }
     openContextMenuAt(ev, actions);
   }
 
   function hydrateCardThumbnails(card, rec) {
-    if (!rec || typeof readBlob !== 'function') return;
-    const imgs = (rec.attachments || []).filter(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || '')).slice(0, 4);
-    if (!imgs.length || !((rec.tags || []).includes('画布图集') || imgs.length === (rec.attachments || []).length)) return;
-    const strip = document.createElement('div');
-    strip.className = 'kt-card-thumbs' + (imgs.length === 1 ? ' is-single' : '');
-    card.append(strip);
-    const pid = appState.activeId;
-    imgs.forEach(att => {
-      void readBlob(att.id, pid).then(blob => {
-        if (!blob || !strip.isConnected) return;
-        const url = URL.createObjectURL(blob);
-        thumbUrls.push(url);
-        const im = document.createElement('img');
-        im.src = url; im.alt = att.name;
-        strip.append(im);
-      }).catch(() => {});
-    });
+    window.DoNoteKnowledgeBoards.hydrateCardThumbnails(card, rec, thumbUrls);
   }
 
   function renderGroupsLayer() {
@@ -526,7 +489,8 @@
     window.DoNoteKnowledgeExtras.renderGroups(layer, groups, {
       getZoom: () => zoom,
       getNodes: () => currentLayout?.nodes || [],
-      onGroupsChanged: () => { window.DoNoteKnowledgeExtras.saveGroups(scopeKey(), groups); renderGroupsLayer(); },
+      onBeforeMutate: () => recordUndo(),
+      onGroupsChanged: () => { window.DoNoteKnowledgeExtras.saveGroups(scopeKey(), groups); syncStageBounds(); renderGroupsLayer(); refreshMinimap(); },
       onLiveMoveNodes: moved => {
         for (const item of moved) {
           const el = dialog.querySelector(`.kt-node[data-render-id="${CSS.escape(item.renderId || item.id)}"]`);
@@ -538,6 +502,7 @@
         window.DoNoteKnowledgeExtras.saveGroups(scopeKey(), groups);
         for (const item of moved) customPositions.set(item.renderId || item.id, { x: item.x, y: item.y });
         if (moved.length) saveCustomPositions();
+        syncStageBounds();
         refreshMinimap();
       }
     });
@@ -601,6 +566,7 @@
         const onMove = mv => {
           const dx = (mv.clientX - sx) / zoom, dy = (mv.clientY - sy) / zoom;
           if (!dragMoved && Math.hypot(mv.clientX - sx, mv.clientY - sy) < 4) return;
+          if (!dragMoved) recordUndo();
           dragMoved = true; card.classList.add('is-dragging');
           item.x = Math.max(8, Math.round(ox + dx)); item.y = Math.max(8, Math.round(oy + dy));
           card.style.left = item.x + 'px'; card.style.top = item.y + 'px';
@@ -618,7 +584,12 @@
         if (dragMoved || ev.target.closest('.kt-collapse-btn, .kt-connect-handle')) { dragMoved = false; return; }
         if (selectedId !== item.id) previewExpanded = false;
         selectedId = item.id; linkPickerOpen = false;
-        renderCanvasOnly(); renderInspector();
+        renderCanvasOnly();
+        if (previewCtrl?.isOpen() && n.kind !== 'ghost' && n.kind !== 'folder') {
+          previewCtrl.openNode(item.id);
+        } else {
+          renderInspector();
+        }
       };
       card.ondblclick = () => openNodeTarget(n);
       card.oncontextmenu = ev => {
@@ -705,6 +676,22 @@
         onUnlink: (srcId, dstId) => void unlinkRecordFromTarget(srcId, dstId),
         onToggleLinkPicker: () => { linkPickerOpen = !linkPickerOpen; renderInspector(); },
         onTogglePreviewExpand: () => { previewExpanded = !previewExpanded; renderInspector(); },
+        onSendStudio: () => window.DoNoteKnowledgeExtras?.sendBranchToStudio(currentLayout, selectedId),
+        onRemoveFromMap: id => {
+          if (!isCustomMapRoot()) return;
+          recordUndo();
+          window.DoNoteKnowledgeBoards?.removeNodeFromCustomMap(rootId, id);
+          if (selectedId === id) selectedId = '';
+          renderAll(false);
+          toast('已从当前导图移出（原文档已保留）');
+        },
+        onDeleteCanvasRecord: async id => {
+          if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(id)) {
+            if (selectedId === id) selectedId = '';
+            toast('已删除画布便签 / 图片夹');
+            refresh(false);
+          }
+        },
         onQuickEditCanvasNote: async (recId, nextTitle, nextBody) => {
           const rec = records.find(r => r.id === recId);
           if (!rec) return;
@@ -722,22 +709,29 @@
     dialog.querySelector('#ktModeTree').setAttribute('aria-selected', String(mode === 'tree'));
     dialog.querySelector('#ktModeGraph').classList.toggle('is-active', mode === 'graph');
     dialog.querySelector('#ktModeGraph').setAttribute('aria-selected', String(mode === 'graph'));
+    populateRootSelect();
+    const isCMap = isCustomMapRoot();
+    const cmObj = activeCustomMap();
     const dirBtn = dialog.querySelector('#ktDirectionBtn');
-    dirBtn.hidden = mode !== 'tree';
+    dirBtn.hidden = mode !== 'tree' || isCMap;
     dirBtn.textContent = treeDirection === 'both' ? '左右平衡' : '向右导图';
     dirBtn.classList.toggle('is-on', treeDirection === 'both');
     const orphanBtn = dialog.querySelector('#ktToggleOrphans');
-    orphanBtn.hidden = mode !== 'graph';
+    orphanBtn.hidden = mode !== 'graph' || isCMap;
     orphanBtn.classList.toggle('is-on', hideOrphans);
-    dialog.querySelector('#ktExpandAll').hidden = mode !== 'tree';
+    dialog.querySelector('#ktExpandAll').hidden = mode !== 'tree' || isCMap;
+    dialog.querySelector('#ktDeleteMapBtn').hidden = !isCMap;
 
-    populateRootSelect();
-    renderKindPills();
     const sKey = scopeKey();
     groups = window.DoNoteKnowledgeExtras ? window.DoNoteKnowledgeExtras.loadGroups(sKey) : [];
     const extraNodeIds = window.DoNoteKnowledgeExtras ? window.DoNoteKnowledgeExtras.loadBoardExtras(sKey) : [];
+    const scopeCounts = window.DoNoteKnowledgeData.computeScopeKindCounts(graph, mode, rootId, { customMap: cmObj, direction: treeDirection, hideOrphans, extraNodeIds });
+    renderKindPills(scopeCounts);
 
-    if (mode === 'tree') {
+    if (cmObj) {
+      currentLayout = window.DoNoteKnowledgeData.buildCustomMapLayout(graph, cmObj, { allowedKinds, extraNodeIds });
+      dialog.querySelector('#ktSubtitle').textContent = '自定义思维导图：' + cmObj.title + ' · ' + currentLayout.nodes.length + ' 个节点，' + currentLayout.edges.length + ' 条连线';
+    } else if (mode === 'tree') {
       currentLayout = window.DoNoteKnowledgeData.buildMindTree(graph, rootId, { allowedKinds, collapsedIds, direction: treeDirection, extraNodeIds });
       const rootTitle = currentLayout.root?.node?.title || '未选择';
       dialog.querySelector('#ktSubtitle').textContent = '根节点：' + rootTitle + ' · 当前视图 ' + currentLayout.nodes.length + ' 个节点';
@@ -749,14 +743,12 @@
     loadCustomPositions();
     for (const item of currentLayout.nodes) {
       const saved = customPositions.get(item.renderId || item.id);
-      if (saved) {
-        item.x = saved.x; item.y = saved.y;
-        currentLayout.width = Math.max(currentLayout.width, item.x + item.width + 60);
-        currentLayout.height = Math.max(currentLayout.height, item.y + item.height + 60);
-      }
+      if (saved) { item.x = saved.x; item.y = saved.y; }
     }
+    syncStageBounds();
     const resetBtn = dialog.querySelector('#ktResetLayout');
     if (resetBtn) resetBtn.hidden = customPositions.size === 0;
+    syncHistoryButtons();
 
     renderCanvasOnly();
     renderInspector();
@@ -767,12 +759,14 @@
     if (!dialog?.open || !window.DoNoteKnowledgeData) return;
     graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile());
     renderAll(shouldFit);
+    previewCtrl?.refreshIfOpen?.();
   }
 
   function open(options = {}) {
     if (typeof ensureReady === 'function' && !ensureReady()) return;
     if (!window.DoNoteKnowledgeData) return;
     ensureDialog();
+    previewCtrl?.close?.();
     shortcuts = window.DoNoteKnowledgeExtras ? window.DoNoteKnowledgeExtras.loadShortcuts() : {};
     graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile());
     mode = options.mode === 'graph' ? 'graph' : 'tree';
@@ -787,6 +781,15 @@
     renderAll(true);
   }
 
-  document.addEventListener('workspace-records-changed', () => { if (dialog?.open) refresh(false); });
+  document.addEventListener('workspace-records-changed', () => {
+    if (!dialog?.open) return;
+    if (window.DoNoteKnowledgeBoards?.isInternalCommit?.()) return;
+    const active = document.activeElement;
+    if (active && dialog.contains(active) && active.matches?.('input, textarea, [contenteditable="true"]')) {
+      pendingExternalRefresh = true;
+      return;
+    }
+    refresh(false);
+  });
   window.DoNoteKnowledgeTree = { open, close: () => dialog?.close(), refresh };
 })();
