@@ -83,6 +83,18 @@
     setTimeout(syncAchievementToggle, 120);
   }
 
+  const langSel = document.getElementById('desktopLanguage');
+  if (langSel && window.DoNoteI18n) {
+    langSel.value = window.DoNoteI18n.getLang();
+    langSel.addEventListener('change', () => {
+      const next = window.DoNoteI18n.setLang(langSel.value);
+      if (typeof toast === 'function') toast(next === 'en' ? 'Language switched to English' : '已切换为简体中文');
+    });
+    window.addEventListener('donote-lang-changed', () => {
+      langSel.value = window.DoNoteI18n.getLang();
+    });
+  }
+
   const splashStyleSel = document.getElementById('desktopSplashStyle');
   const splashPreviewBtn = document.getElementById('desktopSplashPreviewBtn');
   if (splashStyleSel && window.DoNoteStartupSplash) {

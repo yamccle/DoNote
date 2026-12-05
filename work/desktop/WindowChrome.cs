@@ -29,6 +29,7 @@ internal sealed partial class WorkspaceWindow
     private Button chromeSettingsButton;
     private ToolTip chromeToolTip;
     private bool updateAvailableIndicator;
+    private bool chromeEnglish;
     private Action adaptChromeLayout;
     private Button maximizeButton;
     private const int StandardDpi = 96;
@@ -230,10 +231,11 @@ internal sealed partial class WorkspaceWindow
                 int available = titleBar.ClientSize.Width;
                 bool compact = available < ScaleChrome(760);
                 brand.Width = ScaleChrome(compact ? 88 : 100);
+                settings.Text = chromeEnglish ? "Settings" : "设置";
                 settings.Width = Math.Max(ScaleChrome(56), TextRenderer.MeasureText(settings.Text, commandFont).Width + ScaleChrome(16));
-                chromeNew.Text = compact ? "+" : "+ 新建记录";
+                chromeNew.Text = compact ? "+" : (chromeEnglish ? "+ New Note" : "+ 新建记录");
                 chromeNew.Width = compact ? ScaleChrome(38) : TextRenderer.MeasureText(chromeNew.Text, commandFont).Width + ScaleChrome(26);
-                chromeStudio.Text = compact ? "✦ 工坊" : "✦ 研究工坊";
+                chromeStudio.Text = compact ? (chromeEnglish ? "✦ Studio" : "✦ 工坊") : (chromeEnglish ? "✦ Research Studio" : "✦ 研究工坊");
                 chromeStudio.Width = TextRenderer.MeasureText(chromeStudio.Text, commandFont).Width + ScaleChrome(compact ? 16 : 22);
                 foreach (var button in new[] { minimize, maximizeButton, close }) button.Width = ScaleChrome(compact ? 34 : 46);
                 int leftWidth = brand.Width + settings.Width + chromeNew.Width + chromeStudio.Width + (chromeAiBadge.Visible ? chromeAiBadge.Width : 0);
@@ -418,6 +420,23 @@ internal sealed partial class WorkspaceWindow
 
     private bool TryApplyChromeMessage(string command)
     {
+        if (command == "ui-lang:en" || command == "ui-lang:zh-CN")
+        {
+            chromeEnglish = command == "ui-lang:en";
+            if (chromeToolTip != null)
+            {
+                if (chromeSettingsButton != null)
+                    chromeToolTip.SetToolTip(chromeSettingsButton, updateAvailableIndicator
+                        ? (chromeEnglish ? "Preferences · Update available" : "偏好设置 · 发现新版本可更新")
+                        : (chromeEnglish ? "Preferences" : "偏好设置"));
+                if (chromeNew != null)
+                    chromeToolTip.SetToolTip(chromeNew, chromeEnglish ? "New Note (Ctrl+N)" : "新建记录 (Ctrl+N)");
+                if (chromeStudio != null)
+                    chromeToolTip.SetToolTip(chromeStudio, chromeEnglish ? "Research Studio (Ctrl+Shift+S)" : "课题研究工坊 · 多资料 AI 实证问答与对比 (Ctrl+Shift+S)");
+            }
+            if (adaptChromeLayout != null) adaptChromeLayout();
+            return true;
+        }
         if (command == "ai-indicator:on" || command == "ai-indicator:off")
         {
             SetAiConnectionIndicator(command == "ai-indicator:on");
