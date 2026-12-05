@@ -608,7 +608,7 @@
     if (!reader.open) reader.showModal();
     reader.classList.add('md-preview-full', 'md-preview-mode');
     lockBodyScroll(true);
-    fullButton.textContent = '还原';
+    fullButton.textContent = '退出全屏';
     fullButton.setAttribute('aria-pressed', 'true');
 
     const state = { file, blob, text: '', dirty: false, editing: false };
@@ -714,7 +714,7 @@
 
     fullButton.onclick = () => {
       const on = reader.classList.toggle('md-preview-full');
-      fullButton.textContent = on ? '还原' : '全屏';
+      fullButton.textContent = on ? '退出全屏' : '全屏';
       fullButton.setAttribute('aria-pressed', String(on));
     };
     downloadButton.onclick = () => {

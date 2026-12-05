@@ -101,6 +101,7 @@ function homeReadingMarkup(items, profile) {
         + '</div></div>';
     }
     return '<div class="bento-empty-hero">'
+      + '<span class="bento-empty-icon" aria-hidden="true">' + svg('book') + '</span>'
       + '<div class="bento-empty-copy"><p class="home-empty">暂无未读完的资料，导入论文 PDF、讲义 PPT 或公开网页即可自动记录精读位置。</p>'
       + '<div class="bento-empty-actions">'
       + '<button type="button" class="home-link bento-cta-pill" data-home-library>打开资料库 <span aria-hidden="true">→</span></button>'
@@ -168,7 +169,7 @@ function renderWorkspaceHome() {
   $('homeResume').innerHTML = '<div class="home-section-head"><h2>' + svg('book') + '继续阅读</h2>'
     + (readings.length ? '<button type="button" class="home-link" data-home-library>全部资料 <span aria-hidden="true">→</span></button>' : '')
     + '</div>' + homeReadingMarkup(readings, profile);
-  const emptyHero = $('homeResume').querySelector('.bento-onboarding-card, .bento-empty-hero');
+  const emptyHero = $('homeResume').querySelector('.bento-onboarding-card');
   if (emptyHero) window.DoNoteAmbientMedia?.mountEmptyBanner?.(emptyHero, 'home-onboarding');
   const upcoming = $('homePlans');
   upcoming.hidden = !activeCategory('plan');

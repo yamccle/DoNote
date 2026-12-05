@@ -75,7 +75,7 @@
 .library-pager-nav button.pager-num.is-current {
   background: var(--accent, #2e5984);
   border-color: var(--accent, #2e5984);
-  color: #ffffff;
+  color: var(--on-strong, #ffffff);
   font-weight: 650;
   box-shadow: 0 2px 6px color-mix(in srgb, var(--accent, #2e5984) 26%, transparent);
 }

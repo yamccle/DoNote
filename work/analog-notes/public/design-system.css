@@ -62,6 +62,10 @@
   --space-4: 16px; --space-5: 20px; --space-6: 24px;
   --pdf-paper: #fff;
   --orange: var(--accent);
+  --bg: var(--paper);
+  --surface-muted: var(--surface-soft);
+  --mono: var(--font-mono);
+  --shadow-xs: var(--shadow-card);
 }
 html {scrollbar-gutter: stable}
 :root[data-theme=dark] {

@@ -65,7 +65,7 @@
 }
 .kt-md-att-bar .kt-toc-pill.is-active {
   background: var(--accent, #2e5984);
-  color: #ffffff;
+  color: var(--on-strong, #ffffff);
   border-color: transparent;
 }
 .kt-md-att-host {

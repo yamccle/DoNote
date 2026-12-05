@@ -173,10 +173,10 @@ function renderDashboardWidgets(){
    body=renderCompact(recentDocs.length,'近 7 天新增'+(inReading?' · '+inReading+' 份在读':' · 点击进入'));
   }else if(kind==='issue'){
    const unresolved=activeRecords.filter(record=>record.type==='issue'&&record.status!=='已解决');
-   body=renderCompact(unresolved.length,unresolved.length?'项剩余未解决 · 点击进入':'全部问题已解决');
+   body=renderCompact(unresolved.length,unresolved.length?'待解决 · 点击进入':'全部问题已解决');
   }else if(kind==='plan'){
    const running=activeRecords.filter(record=>record.type==='plan'&&record.status==='进行中');
-   body=renderCompact(running.length,running.length?'项正在进行 · 点击进入':'暂无进行中计划');
+   body=renderCompact(running.length,running.length?'进行中 · 点击进入':'暂无进行中计划');
   }else{
    const recentEntries=recent7Records.filter(record=>record.type===kind);
    body=renderCompact(recentEntries.length,'近 7 天记录 · 点击进入');

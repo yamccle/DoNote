@@ -456,6 +456,11 @@ button, .about-donote-head, .about-donote-body, #journalPlans > h2, .aside .box 
 .achievement-hall { padding: 24px 26px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
 .achievement-hall-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
 .achievement-hall-heading span { display: block; font-size: 12px; font-weight: 700; letter-spacing: .14em; color: #8c7350; }
+:root[data-theme="dark"] .achievement-hall-heading span,
+:root[data-theme="dark"] .achievement-tile-meta > span { color: #d8be92; }
+:root[data-theme="dark"] .achievement-art-wrap { background: var(--surface-soft); }
+:root[data-theme="dark"] .achievement-tile { border-color: color-mix(in srgb, #d8be92 32%, var(--line)); }
+:root[data-theme="dark"] .achievement-badge-pill { background: rgba(22, 27, 36, 0.86); border-color: rgba(216, 190, 146, 0.35); color: #e6d1ab; }
 .achievement-hall-heading h3 { font-size: 22px; margin: 6px 0 4px; letter-spacing: -.02em; }
 .achievement-hall-heading p { margin: 0; color: var(--muted); font-size: 12.5px; max-width: 58ch; }
 .achievement-hall-stats { text-align: end; display: grid; gap: 3px; flex: none; }

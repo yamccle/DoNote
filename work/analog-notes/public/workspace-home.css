@@ -240,9 +240,6 @@ main[data-view="all"] .workspace-aside-pill:hover {
 .bento-study-card .bento-ring b {
   color: color-mix(in srgb, var(--resume-tint) 75%, var(--ink));
 }
-  border-color: color-mix(in srgb, #267359 18%, var(--line));
-  color: var(--ok);
-}
 .bento-study-card[data-bento-tone="web"] .bento-kind-badge {
   background: color-mix(in srgb, #5258a6 10%, var(--surface));
   border-color: color-mix(in srgb, #5258a6 18%, var(--line));
@@ -316,18 +313,31 @@ main[data-view="all"] .workspace-aside-pill:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* 空阅读引导卡 */
+/* 空阅读引导卡：轻量紧凑、无嵌套虚线框，与右侧近期计划高度自然齐平 */
 .bento-empty-hero {
   flex: 1;
   display: flex;
   align-items: center;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--surface-soft);
-  border: 1px dashed var(--field-border);
+  gap: 14px;
+  padding: 6px 4px 2px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  border: 0;
 }
-.bento-empty-copy { max-width: 48ch; }
-.bento-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.bento-empty-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-soft));
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+  color: var(--accent);
+}
+.bento-empty-icon svg { width: 20px; height: 20px; }
+.bento-empty-copy { max-width: 52ch; min-width: 0; }
+.bento-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .bento-cta-pill {
   padding: 5px 12px !important;
   border-radius: var(--radius-control) !important;

@@ -20,11 +20,11 @@
       const parsed = JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}');
       return {
         fullscreen: parsed.fullscreen !== false,
-        leftW: Math.min(640, Math.max(230, Number(parsed.leftW) || 360)),
-        rightW: Math.min(680, Math.max(300, Number(parsed.rightW) || 410))
+        leftW: Math.min(640, Math.max(230, Number(parsed.leftW) || 288)),
+        rightW: Math.min(680, Math.max(300, Number(parsed.rightW) || 356))
       };
     } catch {
-      return { fullscreen: true, leftW: 360, rightW: 410 };
+      return { fullscreen: true, leftW: 288, rightW: 356 };
     }
   }
 
@@ -165,8 +165,8 @@
       });
 
       splitter.addEventListener('dblclick', () => {
-        if (side === 'left') pref.leftW = 360;
-        else pref.rightW = 410;
+        if (side === 'left') pref.leftW = 288;
+        else pref.rightW = 356;
         applyVars();
         saveLayoutPref(pref);
       });

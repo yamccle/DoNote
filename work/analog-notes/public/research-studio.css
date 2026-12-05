@@ -40,6 +40,7 @@
   max-width: calc(100vw - 24px);
   height: min(900px, calc(100dvh - 24px));
   max-height: calc(100dvh - 24px);
+  margin: auto;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -149,14 +150,14 @@
   min-height: 0;
   display: grid;
   position: relative;
-  grid-template-columns: var(--studio-left-w, 360px) 6px minmax(360px, 1fr) 6px var(--studio-right-w, 410px);
+  grid-template-columns: var(--studio-left-w, 288px) 6px minmax(420px, 1fr) 6px var(--studio-right-w, 356px);
   background: var(--paper);
 }
 .studio-grid.hide-left {
-  grid-template-columns: minmax(360px, 1fr) 6px var(--studio-right-w, 410px);
+  grid-template-columns: minmax(420px, 1fr) 6px var(--studio-right-w, 356px);
 }
 .studio-grid.hide-right {
-  grid-template-columns: var(--studio-left-w, 360px) 6px minmax(360px, 1fr);
+  grid-template-columns: var(--studio-left-w, 288px) 6px minmax(420px, 1fr);
 }
 .studio-grid.hide-left.hide-right {
   grid-template-columns: minmax(0, 1fr);

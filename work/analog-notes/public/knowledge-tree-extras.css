@@ -132,6 +132,7 @@
   cursor: crosshair;
   transition: opacity 140ms ease, transform 140ms ease;
 }
+.kt-connect-handle:focus-visible { opacity: 1; }
 .kt-collapse-btn {
   top: auto;
   bottom: 6px;
@@ -366,7 +367,21 @@
 .kt-kind-pills { flex-wrap: wrap; }
 .kt-kind-pill, .kt-controls button, .kt-zoom-tools button, .kt-type-badge { white-space: nowrap; flex-shrink: 0; }
 .kt-zoom-tools { flex-wrap: wrap; }
-.kt-root-select { max-width: 184px; }
+.kt-root-select { max-width: 184px; height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme="dark"] .kt-node {
+  background: var(--surface);
+  border-color: var(--field-border);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .kt-node.is-root,
+:root[data-theme="dark"] .kt-node.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+:root[data-theme="dark"] .kt-mini-tag.is-shared { color: #c4b5fd; }
+:root[data-theme="dark"] .kt-btn-danger,
+:root[data-theme="dark"] .kt-unlink-btn:hover { color: #f87171; border-color: rgba(248, 113, 113, 0.4); }
+:root[data-theme="dark"] .kt-pill.kt-pill-accent { color: #5eead4; border-color: rgba(94, 234, 212, 0.35); }
 .kt-legend { max-width: calc(100% - 210px); flex-wrap: wrap; }
 .kt-main.has-preview-pane .kt-legend { display: none; }
 @media (max-width: 1180px) {
