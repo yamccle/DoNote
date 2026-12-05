@@ -112,11 +112,11 @@
   border-bottom-right-radius: 4px;
 }
 
-/* 节点拖线关联把手与落点反馈 */
+/* 节点拖线关联把手与落点反馈（位于右上角，与右下角折叠按钮彻底错开不重叠） */
 .kt-connect-handle {
   position: absolute;
   right: -10px;
-  top: 12px;
+  top: 6px;
   width: 20px;
   height: 20px;
   border-radius: 50%;
@@ -131,6 +131,20 @@
   opacity: 0;
   cursor: crosshair;
   transition: opacity 140ms ease, transform 140ms ease;
+}
+.kt-collapse-btn {
+  top: auto;
+  bottom: 6px;
+  transform: none;
+}
+.kt-sr-file {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .kt-node:hover .kt-connect-handle,
@@ -320,16 +334,16 @@
   gap: 8px;
 }
 
-/* 分组框交互增强（底框在节点之下，标题栏与缩放角标永远在节点之上不被遮挡） */
+/* 分组框交互增强（底框与标题栏位于节点之下，避免拖到标题下方时节点被遮挡） */
 .kt-node {
   z-index: 2;
 }
 .kt-group-head {
   position: relative;
-  z-index: 4;
+  z-index: 1;
 }
 .kt-group-resize {
-  z-index: 4;
+  z-index: 3;
 }
 .kt-group-head:hover {
   background: color-mix(in srgb, var(--surface, #ffffff) 40%, transparent);
@@ -343,11 +357,27 @@
   border-bottom-color: var(--accent, #2563eb);
 }
 
-/* 顶栏紧凑排版，确保 1440px 宽屏单行不换行 */
+/* 顶栏紧凑排版与响应式防裁切/防重叠 */
+.kt-dialog:not(.is-fullscreen) { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
 .kt-topbar { gap: 8px; padding: 8px 14px; }
 .kt-sub { max-width: 240px; }
-.kt-controls { gap: 6px; }
+.kt-controls { gap: 6px; flex-wrap: wrap; }
+.kt-filterbar { flex-wrap: wrap; gap: 6px 10px; }
+.kt-kind-pills { flex-wrap: wrap; }
+.kt-kind-pill, .kt-controls button, .kt-zoom-tools button, .kt-type-badge { white-space: nowrap; flex-shrink: 0; }
+.kt-zoom-tools { flex-wrap: wrap; }
 .kt-root-select { max-width: 184px; }
+.kt-legend { max-width: calc(100% - 210px); flex-wrap: wrap; }
+.kt-main.has-preview-pane .kt-legend { display: none; }
+@media (max-width: 1180px) {
+  .kt-main { grid-template-columns: 1fr 300px; }
+  .kt-legend { display: none; }
+}
+@media (max-width: 820px) {
+  .kt-main { grid-template-columns: 1fr; grid-template-rows: minmax(280px, 1fr) minmax(220px, 42%); }
+  .kt-inspector { border-left: 0; border-top: 1px solid var(--line, rgba(15, 23, 42, 0.1)); }
+  .kt-minimap { display: none !important; }
+}
 .kt-search { width: 118px; }
 .kt-controls .kt-pill { padding: 0 8px; }
 

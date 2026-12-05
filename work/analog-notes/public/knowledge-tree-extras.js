@@ -122,7 +122,11 @@
     }
 
     const onKeyDown = ev => {
-      if (!recordingAction || pop.hidden) return;
+      if (pop.hidden) return;
+      if (!recordingAction) {
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); pop.hidden = true; }
+        return;
+      }
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.key === 'Escape') { recordingAction = null; renderList(); return; }
@@ -137,13 +141,14 @@
     };
     pop.onkeydown = onKeyDown;
     window.addEventListener('keydown', onKeyDown, true);
-    const cleanupObs = new MutationObserver(() => {
-      if (pop.hidden) {
-        window.removeEventListener('keydown', onKeyDown, true);
-        cleanupObs.disconnect();
-      }
-    });
+    const cleanup = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      dialog.removeEventListener('close', cleanup);
+      cleanupObs.disconnect();
+    };
+    const cleanupObs = new MutationObserver(() => { if (pop.hidden) cleanup(); });
     cleanupObs.observe(pop, { attributes: true, attributeFilter: ['hidden'] });
+    dialog.addEventListener('close', cleanup, { once: true });
     pop.hidden = false;
     renderList();
   }
@@ -183,13 +188,37 @@
       return Array.isArray(arr) ? arr.filter(id => typeof id === 'string') : [];
     } catch { return []; }
   }
+  function saveBoardExtras(scopeKey, list) {
+    const clean = [...new Set((Array.isArray(list) ? list : []).filter(Boolean))];
+    try { localStorage.setItem(boardExtraKey(scopeKey), JSON.stringify(clean)); } catch {}
+    schedulePersistBoards(kb => { kb.extras[scopeKey] = [...clean]; });
+  }
   function addBoardExtra(scopeKey, recordId) {
     const list = loadBoardExtras(scopeKey);
-    if (!list.includes(recordId)) {
-      list.push(recordId);
-      try { localStorage.setItem(boardExtraKey(scopeKey), JSON.stringify(list)); } catch {}
-      schedulePersistBoards(kb => { kb.extras[scopeKey] = [...list]; });
+    if (!list.includes(recordId)) { list.push(recordId); saveBoardExtras(scopeKey, list); }
+  }
+  function findNonOverlappingPos(pos, nodes) {
+    const baseX = Math.max(16, pos?.x ?? 160), baseY = Math.max(16, pos?.y ?? 140);
+    const list = Array.isArray(nodes) ? nodes : [];
+    const W = 224, H = 92, GAP = 16;
+    const hits = (tx, ty) => list.some(n => {
+      const nx = n.x || 0, ny = n.y || 0, nw = n.width || 210, nh = n.height || 80;
+      return tx < nx + nw + GAP && tx + W > nx - GAP && ty < ny + nh + GAP && ty + H > ny - GAP;
+    });
+    if (!hits(baseX, baseY)) return { x: baseX, y: baseY };
+    for (let ring = 1; ring <= 8; ring++) {
+      const candidates = [
+        [baseX, baseY + ring * (H + GAP)],
+        [baseX + ring * (W + GAP), baseY],
+        [baseX + ring * 64, baseY + ring * (H + GAP)],
+        [Math.max(16, baseX - ring * (W + GAP)), baseY],
+        [baseX, Math.max(16, baseY - ring * (H + GAP))]
+      ];
+      for (const [cx, cy] of candidates) {
+        if (!hits(cx, cy)) return { x: cx, y: cy };
+      }
     }
+    return { x: baseX + 260, y: baseY + 120 };
   }
 
   async function createCanvasTextBoxRecord(scopeKey, anchorTarget, initialTitle = '', initialBody = '') {
@@ -403,7 +432,10 @@
           ctx.onGroupsChanged();
         };
         input.onblur = commit;
-        input.onkeydown = ke => { if (ke.key === 'Enter') { ke.preventDefault(); input.blur(); } };
+        input.onkeydown = ke => {
+          if (ke.key === 'Enter') { ke.preventDefault(); input.blur(); }
+          else if (ke.key === 'Escape') { ke.preventDefault(); ke.stopPropagation(); done = true; ctx.onGroupsChanged(); }
+        };
         titleEl.replaceWith(input);
         input.focus();
         input.select();
@@ -443,23 +475,31 @@
           if (!moved && Math.hypot(mv.clientX - sx, mv.clientY - sy) < 3) return;
           if (!moved) ctx.onBeforeMutate?.();
           moved = true;
-          grp.x = Math.max(8, ox + dx);
-          grp.y = Math.max(8, oy + dy);
+          let minDx = 8 - ox, minDy = 8 - oy;
+          for (const enc of enclosed) {
+            minDx = Math.max(minDx, 8 - enc.ox);
+            minDy = Math.max(minDy, 8 - enc.oy);
+          }
+          const adx = Math.max(minDx, dx), ady = Math.max(minDy, dy);
+          grp.x = ox + adx;
+          grp.y = oy + ady;
           box.style.left = grp.x + 'px';
           box.style.top = grp.y + 'px';
           for (const enc of enclosed) {
-            enc.item.x = Math.max(8, enc.ox + dx);
-            enc.item.y = Math.max(8, enc.oy + dy);
+            enc.item.x = enc.ox + adx;
+            enc.item.y = enc.oy + ady;
           }
           ctx.onLiveMoveNodes(enclosed.map(e => e.item));
         };
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
           if (moved) ctx.onGroupMoveEnd(enclosed.map(e => e.item));
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
       });
 
       // 右下角缩放把手
@@ -480,10 +520,12 @@
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
           if (resized) ctx.onGroupsChanged();
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
       });
 
       layerEl.append(box);
@@ -547,8 +589,9 @@
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function exportCanvasImage(format, layout, groups, mode) {
+  function exportCanvasImage(format, layout, groups, mode, mapTitle = '') {
     if (!layout || !layout.nodes.length) { toast('当前画布没有可导出的节点'); return; }
+    const safeTitle = String(mapTitle || '知识脉络').replace(/[\\/:*?"<>|]+/g, '-').trim() || '知识脉络';
     const dark = document.documentElement.dataset.theme === 'dark';
     const bg = dark ? '#0f172a' : '#f5f7fa';
     const cardBg = dark ? '#1e293b' : '#ffffff';
@@ -570,7 +613,7 @@
     const edgeSvg = layout.edges.map(e => {
       const c = e.kind === 'inline' || e.kind === 'folder' ? '#2563eb' : (e.kind === 'web' ? '#0d9488' : '#7c3aed');
       const dash = e.kind === 'inline' || e.kind === 'folder' ? '' : (e.kind === 'web' ? ' stroke-dasharray="2 4"' : ' stroke-dasharray="5 4"');
-      if (mode === 'tree') {
+      if (mode === 'tree' && !layout.isCustomMap) {
         const leftSide = e.side === -1 || (e.to.x + e.to.width < e.from.x);
         const x1 = leftSide ? e.from.x : e.from.x + e.from.width;
         const y1 = e.from.y + e.from.height / 2;
@@ -600,13 +643,14 @@
     const stamp = new Date().toISOString().slice(0, 10);
     if (format === 'svg') {
       const url = URL.createObjectURL(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }));
-      const a = document.createElement('a'); a.href = url; a.download = 'DoNote-知识脉络-' + stamp + '.svg'; a.click();
+      const a = document.createElement('a'); a.href = url; a.download = 'DoNote-' + safeTitle + '-' + stamp + '.svg'; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
       toast('已导出高清 SVG 矢量图');
       return;
     }
     const img = new Image();
     const url = URL.createObjectURL(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }));
+    img.onerror = () => { URL.revokeObjectURL(url); toast('导出 PNG 失败，请改用右键导出 SVG'); };
     img.onload = () => {
       const scale = 2;
       const canvas = document.createElement('canvas');
@@ -619,7 +663,7 @@
       canvas.toBlob(blob => {
         if (!blob) return;
         const pUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = pUrl; a.download = 'DoNote-知识脉络-' + stamp + '.png'; a.click();
+        const a = document.createElement('a'); a.href = pUrl; a.download = 'DoNote-' + safeTitle + '-' + stamp + '.png'; a.click();
         setTimeout(() => URL.revokeObjectURL(pUrl), 1500);
         toast('已导出 2x 高清 PNG 图片');
       }, 'image/png');
@@ -636,7 +680,9 @@
     loadPositions,
     savePositions,
     loadBoardExtras,
+    saveBoardExtras,
     addBoardExtra,
+    findNonOverlappingPos,
     createCanvasTextBoxRecord,
     createCanvasImagesRecord,
     linkRecords,

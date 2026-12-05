@@ -138,6 +138,7 @@
     const upstream = [];
     const downstream = [];
     const seenUp = new Set(), seenDown = new Set();
+    const outTargets = new Set(neighbors.filter(e => e.direction === 'out').map(e => e.neighbor));
     if (node.kind === 'folder' && currentLayout?.root?.children?.length) {
       for (const ch of currentLayout.root.children) {
         if (!seenDown.has(ch.node.id)) {
@@ -149,8 +150,10 @@
       for (const entry of neighbors) {
         const target = graph.nodes.get(entry.neighbor);
         if (!target) continue;
-        const removable = Boolean(node.record && target.record && (entry.edge.kind === 'resource' || entry.edge.kind === 'research'));
+        const symmetric = entry.edge.kind === 'resource' || entry.edge.kind === 'research';
+        const removable = Boolean(node.record && target.record && symmetric);
         if (entry.direction === 'in') {
+          if (symmetric && outTargets.has(target.id)) continue;
           if (!seenUp.has(target.id)) {
             seenUp.add(target.id);
             upstream.push({ node: target, label: entry.edge.label, meta: entry.edge.meta, removable });
@@ -195,6 +198,16 @@
     if (isCustomMap && node.record) extraManageHtml.push('<button type="button" class="secondary kt-btn" id="ktRemoveFromMap" style="width:100%">从当前导图移出（不删原文档）</button>');
     if (isCanvasArtifact) extraManageHtml.push('<button type="button" class="secondary kt-btn kt-btn-danger" id="ktDeleteCanvasRec" style="width:100%">删除此画布便签 / 图片夹</button>');
 
+    const docAttachments = (node.record?.attachments || []).filter(a => !a.inlineImage);
+    const attSectionHtml = docAttachments.length
+      ? '<section class="kt-ins-sec"><h4>原件与附件 (' + docAttachments.length + ')</h4><div class="kt-rel-list">' +
+          docAttachments.map(a => {
+            const isMd = /\.(md|markdown)$/i.test(a.name || '') || a.mime === 'text/markdown';
+            return '<button type="button" class="kt-rel-item" data-open-att="' + esc(a.id) + '" data-att-md="' + (isMd ? '1' : '0') + '"><span>' + esc(a.name || '附件') + '</span><small>' + (isMd ? 'MD 预览' : '打开') + '</small></button>';
+          }).join('') +
+        '</div></section>'
+      : '';
+
     panel.innerHTML =
       '<div class="kt-ins-sticky">' +
         '<div class="kt-ins-head">' +
@@ -206,6 +219,7 @@
       '</div>' +
       '<div class="kt-ins-scroll">' +
         renderPreviewBlock(node, previewExpanded) +
+        attSectionHtml +
         (node.isExternalWeb && node.urls?.length
           ? '<section class="kt-ins-sec"><h4>聚合外链 (' + node.urls.length + ')</h4><div class="kt-rel-list">' +
               node.urls.map(u => '<a class="kt-rel-item" href="' + esc(u.href) + '" target="_blank" rel="noopener noreferrer"><span>' + esc(u.label) + '</span><small>↗</small></a>').join('') +
@@ -249,7 +263,19 @@
         callbacks.onQuickEditCanvasNote?.(node.record.id, t, b);
       };
     }
+    panel.querySelectorAll('[data-open-att]').forEach(btn => {
+      btn.onclick = () => {
+        const att = (node.record?.attachments || []).find(a => a.id === btn.dataset.openAtt);
+        if (!att) return;
+        if (btn.dataset.attMd === '1' && callbacks.onOpenMdAttachment) callbacks.onOpenMdAttachment(att, node.record);
+        else if (typeof openAttachment === 'function') void openAttachment(att);
+      };
+    });
     const galleryEl = panel.querySelector('#ktGalleryGrid');
+    if (Array.isArray(panel.__ktGalleryUrls)) {
+      while (panel.__ktGalleryUrls.length) URL.revokeObjectURL(panel.__ktGalleryUrls.pop());
+    }
+    panel.__ktGalleryUrls = [];
     if (galleryEl && node.record && typeof readBlob === 'function') {
       const imgs = (node.record.attachments || []).filter(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || ''));
       const pid = appState.activeId;
@@ -263,7 +289,9 @@
         void readBlob(att.id, pid).then(blob => {
           if (!blob || !itemBtn.isConnected) return;
           const img = document.createElement('img');
-          img.src = URL.createObjectURL(blob);
+          const url = URL.createObjectURL(blob);
+          panel.__ktGalleryUrls.push(url);
+          img.src = url;
           img.alt = att.name;
           itemBtn.append(img);
         }).catch(() => {});

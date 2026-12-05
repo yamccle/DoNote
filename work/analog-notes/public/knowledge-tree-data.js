@@ -542,13 +542,17 @@
     const allowedKinds = options.allowedKinds || new Set(['doc', 'literature', 'media', 'web', 'issue', 'ghost']);
     const hideOrphans = options.hideOrphans ?? true;
     const focusRootId = options.rootId || '';
+    const extraSet = new Set(Array.isArray(options.extraNodeIds) ? options.extraNodeIds : []);
 
     let visibleNodes = [...graph.nodes.values()].filter(n => allowedKinds.has(n.kind));
     if (hideOrphans) {
-      const connected = visibleNodes.filter(n => n.degree > 0 || n.id === focusRootId);
+      const connected = visibleNodes.filter(n => n.degree > 0 || n.id === focusRootId || extraSet.has(n.id));
       if (connected.length > 0) visibleNodes = connected;
     }
-    visibleNodes = visibleNodes.slice(0, 72);
+    visibleNodes = visibleNodes
+      .slice()
+      .sort((a, b) => (Number(extraSet.has(b.id)) - Number(extraSet.has(a.id))) || (b.degree - a.degree))
+      .slice(0, 72);
     const idSet = new Set(visibleNodes.map(n => n.id));
     // 关系图模式下对无向节点对去重，每对节点只绘一条最高优先级连线，画面更清爽
     const UNDIRECTED_PRI = { inline: 5, evidence: 4, resource: 3, research: 2, web: 1, ghost: 1 };

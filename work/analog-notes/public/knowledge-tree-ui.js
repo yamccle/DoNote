@@ -46,7 +46,7 @@
   function scopeKey() { return (activeProfile()?.id || 'default') + ':' + (isCustomMapRoot() ? rootId : (mode + ':' + (mode === 'tree' ? (rootId || 'root') : 'global'))); }
   function captureSnapshot() {
     const cm = activeCustomMap();
-    return { positions: Object.fromEntries(customPositions), groups: structuredClone(groups), mapNodeIds: cm ? [...(cm.nodeIds || [])] : null };
+    return { positions: Object.fromEntries(customPositions), groups: structuredClone(groups), mapNodeIds: cm ? [...(cm.nodeIds || [])] : null, extraNodeIds: window.DoNoteKnowledgeExtras?.loadBoardExtras(scopeKey()) || [] };
   }
   function syncHistoryButtons() {
     if (!dialog) return;
@@ -59,14 +59,13 @@
   function applyHistorySnapshot(snap, msg) {
     customPositions = new Map(Object.entries(snap.positions || {}));
     groups = structuredClone(snap.groups || []);
-    if (Array.isArray(snap.mapNodeIds) && isCustomMapRoot()) {
-      window.DoNoteKnowledgeBoards?.updateCustomMap(rootId, { nodeIds: snap.mapNodeIds });
-    }
+    if (Array.isArray(snap.mapNodeIds) && isCustomMapRoot()) window.DoNoteKnowledgeBoards?.updateCustomMap(rootId, { nodeIds: snap.mapNodeIds });
+    if (Array.isArray(snap.extraNodeIds)) window.DoNoteKnowledgeExtras?.saveBoardExtras(scopeKey(), snap.extraNodeIds);
     saveCustomPositions();
     window.DoNoteKnowledgeExtras?.saveGroups(scopeKey(), groups);
     renderAll(false);
-    syncHistoryButtons();
-    toast(msg);
+    if (selectedId && !currentLayout?.nodes?.some(n => n.id === selectedId)) { selectedId = ''; renderCanvasOnly(); renderInspector(); }
+    syncHistoryButtons(); toast(msg);
   }
   function performUndo() {
     const snap = window.DoNoteKnowledgeBoards?.undo(scopeKey(), captureSnapshot());
@@ -153,7 +152,7 @@
     const vp = dialog?.querySelector('#ktViewport');
     if (!vp || !currentLayout) return;
     const vw = vp.clientWidth || 900, vh = (vp.clientHeight || 600) - 52;
-    zoom = Math.max(0.5, Math.min(1, Math.min((vw - 48) / Math.max(1, currentLayout.width), (vh - 36) / Math.max(1, currentLayout.height))));
+    zoom = Math.max(0.45, Math.min(1, Math.min((vw - 48) / Math.max(1, currentLayout.width), (vh - 36) / Math.max(1, currentLayout.height))));
     panX = Math.max(16, (vw - currentLayout.width * zoom) / 2);
     panY = Math.max(16, (vh - currentLayout.height * zoom) / 2);
     applyTransform();
@@ -198,18 +197,24 @@
   }
 
   async function createCanvasTextBox(pos, initialTitle = '', initialBody = '') {
+    recordUndo();
     const anchorTarget = graph?.nodes.get(selectedId)?.record ? selectedId : (graph?.nodes.get(rootId)?.record ? rootId : '');
     const note = await window.DoNoteKnowledgeExtras?.createCanvasTextBoxRecord(scopeKey(), anchorTarget, initialTitle, initialBody);
     if (!note) return;
-    if (pos) { customPositions.set(note.id, { x: Math.max(16, pos.x), y: Math.max(16, pos.y) }); saveCustomPositions(); }
+    if (isCustomMapRoot()) window.DoNoteKnowledgeBoards?.addNodesToCustomMap(rootId, [note.id]);
+    const safePos = window.DoNoteKnowledgeExtras?.findNonOverlappingPos(pos || defaultInsertCoords(), currentLayout?.nodes) || pos;
+    if (safePos) { customPositions.set(note.id, { x: Math.max(16, safePos.x), y: Math.max(16, safePos.y) }); saveCustomPositions(); }
     selectedId = note.id; toast('已添加可索引文本框：' + note.title); refresh(false);
   }
 
   async function createCanvasImages(files, pos) {
+    recordUndo();
     const anchorTarget = graph?.nodes.get(selectedId)?.record ? selectedId : (graph?.nodes.get(rootId)?.record ? rootId : '');
     const note = await window.DoNoteKnowledgeExtras?.createCanvasImagesRecord(scopeKey(), anchorTarget, files);
     if (!note) return;
-    if (pos) { customPositions.set(note.id, { x: Math.max(16, pos.x), y: Math.max(16, pos.y) }); saveCustomPositions(); }
+    if (isCustomMapRoot()) window.DoNoteKnowledgeBoards?.addNodesToCustomMap(rootId, [note.id]);
+    const safePos = window.DoNoteKnowledgeExtras?.findNonOverlappingPos(pos || defaultInsertCoords(), currentLayout?.nodes) || pos;
+    if (safePos) { customPositions.set(note.id, { x: Math.max(16, safePos.x), y: Math.max(16, safePos.y) }); saveCustomPositions(); }
     selectedId = note.id; toast(note.attachments.length > 1 ? '已插入图片夹（' + note.attachments.length + ' 张，支持全文检索）' : '已插入图片：' + note.title); refresh(false);
   }
 
@@ -225,7 +230,7 @@
     else if (act === 'zoomIn') { zoom = Math.min(1.6, zoom + 0.12); applyTransform(); }
     else if (act === 'zoomOut') { zoom = Math.max(0.45, zoom - 0.12); applyTransform(); }
     else if (act === 'resetLayout') { recordUndo(); customPositions.clear(); saveCustomPositions(); renderAll(true); toast('已恢复自动排版布局'); }
-    else if (act === 'exportPng') window.DoNoteKnowledgeExtras?.exportCanvasImage('png', currentLayout, groups, mode);
+    else if (act === 'exportPng') window.DoNoteKnowledgeExtras?.exportCanvasImage('png', currentLayout, groups, mode, activeCustomMap()?.title || '');
   }
 
   function showBlankContextMenu(ev) {
@@ -280,36 +285,24 @@
     dialog.querySelector('#ktAddDocsBtn').onclick = openAddDocsDialog;
     dialog.querySelector('#ktNewMapBtn').onclick = () => {
       window.DoNoteKnowledgeBoards?.openNewMapPopover(dialog, graph, created => {
-        mode = 'tree';
-        rootId = 'map:' + created.id;
-        selectedId = '';
-        collapsedIds.clear();
-        renderAll(true);
-        toast('已新建思维导图：' + created.title);
+        mode = 'tree'; rootId = 'map:' + created.id; selectedId = ''; collapsedIds.clear();
+        renderAll(true); toast('已新建思维导图：' + created.title);
       });
     };
     dialog.querySelector('#ktDeleteMapBtn').onclick = () => {
       const cm = activeCustomMap();
-      if (!cm) return;
+      if (!cm || !confirm('确定删除思维导图「' + cm.title + '」？（库内原文档不会被删除）')) return;
       window.DoNoteKnowledgeBoards?.deleteCustomMap(cm.id);
-      rootId = graph.hubs[0]?.id || '';
-      selectedId = '';
-      renderAll(true);
+      rootId = graph.hubs[0]?.id || ''; selectedId = ''; renderAll(true);
       toast('已删除思维导图：' + cm.title + '（库内原文档未受影响）');
     };
     dialog.querySelector('#ktImagePicker').onchange = e => {
-      const list = [...(e.target.files || [])];
-      e.target.value = '';
+      const list = [...(e.target.files || [])]; e.target.value = '';
       if (list.length) void createCanvasImages(list, pendingInsertPos || defaultInsertCoords());
       pendingInsertPos = null;
     };
     dialog.querySelector('#ktRootSelect').onchange = e => {
-      rootId = e.target.value || '';
-      selectedId = rootId;
-      collapsedIds.clear();
-      linkPickerOpen = false;
-      previewExpanded = false;
-      renderAll(true);
+      rootId = e.target.value || ''; selectedId = rootId; collapsedIds.clear(); linkPickerOpen = false; previewExpanded = false; renderAll(true);
     };
     dialog.querySelector('#ktSearch').oninput = e => {
       searchQuery = e.target.value.trim().toLowerCase();
@@ -372,16 +365,12 @@
       applyTransform();
     });
     const endPan = () => {
-      if (dragging && !panMoved && selectedId) {
-        // 点击空白画布：放弃选中，全部节点恢复 100% 全亮
-        selectedId = '';
-        linkPickerOpen = false;
-        previewExpanded = false;
-        renderCanvasOnly();
-        renderInspector();
+      if (dragging && !panMoved && (selectedId || previewCtrl?.isOpen())) {
+        selectedId = ''; linkPickerOpen = false; previewExpanded = false;
+        if (previewCtrl?.isOpen()) previewCtrl.close();
+        renderCanvasOnly(); renderInspector();
       }
-      dragging = false;
-      vp.classList.remove('is-panning');
+      dragging = false; vp.classList.remove('is-panning');
     };
     vp.addEventListener('pointerup', endPan);
     vp.addEventListener('pointercancel', endPan);
@@ -474,7 +463,7 @@
     if (customPositions.has(posKey)) actions.push({ label: '重置此节点位置', run: () => { recordUndo(); customPositions.delete(posKey); saveCustomPositions(); renderAll(false); } });
     if (isCustomMapRoot() && n.record) actions.push({ label: '从当前导图移出', run: () => { recordUndo(); window.DoNoteKnowledgeBoards?.removeNodeFromCustomMap(rootId, n.id); if (selectedId === n.id) selectedId = ''; renderAll(false); toast('已从当前导图移出'); } });
     if (n.record && ((n.record.tags || []).includes('画布便签') || (n.record.tags || []).includes('画布图集'))) {
-      actions.push({ label: '删除此便签 / 图片夹', run: async () => { if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(n.id)) { if (selectedId === n.id) selectedId = ''; toast('已删除画布便签'); refresh(false); } } });
+      actions.push({ label: '删除此便签 / 图片夹', run: async () => { if (!confirm('确定永久删除此画布便签 / 图片夹？')) return; if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(n.id)) { if (selectedId === n.id) selectedId = ''; toast('已删除画布便签'); refresh(false); } } });
     }
     openContextMenuAt(ev, actions);
   }
@@ -545,6 +534,7 @@
       card.style.width = item.width + 'px';
       card.dataset.nodeId = item.id;
       card.dataset.renderId = item.renderId || item.id;
+      card.dataset.hasRecord = n.record ? '1' : '0';
       card.tabIndex = 0;
 
       const rightChips = [];
@@ -573,11 +563,11 @@
           updateEdgesSvg();
         };
         const onUp = () => {
-          window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('blur', onUp);
           card.classList.remove('is-dragging');
-          if (dragMoved) { customPositions.set(item.renderId || item.id, { x: item.x, y: item.y }); saveCustomPositions(); refreshMinimap(); }
+          if (dragMoved) { customPositions.set(item.renderId || item.id, { x: item.x, y: item.y }); saveCustomPositions(); syncStageBounds(); refreshMinimap(); }
         };
-        window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp); window.addEventListener('blur', onUp);
       });
 
       card.onclick = ev => {
@@ -611,21 +601,21 @@
           const onMove = mv => {
             const pt = screenToCanvas(mv.clientX, mv.clientY);
             updateEdgesSvg({ x1, y1, x2: pt.x, y2: pt.y });
-            const under = document.elementFromPoint(mv.clientX, mv.clientY)?.closest('.kt-node[data-node-id]');
+            const under = document.elementFromPoint(mv.clientX, mv.clientY)?.closest('.kt-node[data-has-record="1"]');
             if (hoverNodeEl && hoverNodeEl !== under) hoverNodeEl.classList.remove('is-drop-link');
             hoverNodeEl = under && under.dataset.nodeId !== item.id ? under : null;
             if (hoverNodeEl) hoverNodeEl.classList.add('is-drop-link');
           };
           const onUp = mv => {
-            window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('blur', onUp);
             if (hoverNodeEl) hoverNodeEl.classList.remove('is-drop-link');
             updateEdgesSvg();
-            const targetEl = document.elementFromPoint(mv.clientX, mv.clientY)?.closest('.kt-node[data-node-id]');
+            const targetEl = mv?.clientX != null ? document.elementFromPoint(mv.clientX, mv.clientY)?.closest('.kt-node[data-has-record="1"]') : null;
             if (targetEl && targetEl.dataset.nodeId && targetEl.dataset.nodeId !== item.id) {
               void linkRecordToTarget(item.id, targetEl.dataset.nodeId);
             }
           };
-          window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp); window.addEventListener('blur', onUp);
         });
         card.append(handle);
       }
@@ -670,6 +660,7 @@
       graph, currentLayout, selectedId, rootId, linkPickerOpen, previewExpanded,
       callbacks: {
         onOpenNode: openNodeTarget,
+        onOpenMdAttachment: (att, rec) => { if (previewCtrl && rec) { selectedId = rec.id; renderCanvasOnly(); previewCtrl.openNode(rec.id, '', att.id); } },
         onSetRoot: id => { rootId = id; mode = 'tree'; previewExpanded = false; collapsedIds.clear(); renderAll(true); },
         onFocusNode: id => { if (selectedId !== id) previewExpanded = false; selectedId = id; renderCanvasOnly(); renderInspector(); centerOnNode(id); },
         onLink: (srcId, dstId) => void linkRecordToTarget(srcId, dstId),
@@ -686,6 +677,7 @@
           toast('已从当前导图移出（原文档已保留）');
         },
         onDeleteCanvasRecord: async id => {
+          if (!confirm('确定永久删除此画布便签 / 图片夹？')) return;
           if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(id)) {
             if (selectedId === id) selectedId = '';
             toast('已删除画布便签 / 图片夹');
@@ -695,7 +687,7 @@
         onQuickEditCanvasNote: async (recId, nextTitle, nextBody) => {
           const rec = records.find(r => r.id === recId);
           if (!rec) return;
-          await put({ ...rec, title: nextTitle.slice(0, 240) || rec.title, body: nextBody, bodyHtml: '<p>' + esc(nextBody).replace(/\n/g, '<br>') + '</p>' });
+          await put({ ...rec, title: nextTitle.slice(0, 240) || rec.title, body: nextBody, bodyHtml: '<p>' + esc(nextBody).replace(/\n/g, '<br>') + '</p>', updatedAt: new Date().toISOString() });
           toast('文本框内容已保存并更新索引');
           refresh(false);
         }
@@ -728,6 +720,8 @@
     const scopeCounts = window.DoNoteKnowledgeData.computeScopeKindCounts(graph, mode, rootId, { customMap: cmObj, direction: treeDirection, hideOrphans, extraNodeIds });
     renderKindPills(scopeCounts);
 
+    const titleEl = dialog.querySelector('#ktTitle');
+    if (titleEl) titleEl.textContent = cmObj ? '知识脉络 · 自定义导图' : (mode === 'tree' ? '知识脉络 · 思维树' : '知识脉络 · 关系图');
     if (cmObj) {
       currentLayout = window.DoNoteKnowledgeData.buildCustomMapLayout(graph, cmObj, { allowedKinds, extraNodeIds });
       dialog.querySelector('#ktSubtitle').textContent = '自定义思维导图：' + cmObj.title + ' · ' + currentLayout.nodes.length + ' 个节点，' + currentLayout.edges.length + ' 条连线';
@@ -736,7 +730,7 @@
       const rootTitle = currentLayout.root?.node?.title || '未选择';
       dialog.querySelector('#ktSubtitle').textContent = '根节点：' + rootTitle + ' · 当前视图 ' + currentLayout.nodes.length + ' 个节点';
     } else {
-      currentLayout = window.DoNoteKnowledgeData.buildClusterGraphLayout(graph, { allowedKinds, hideOrphans, rootId });
+      currentLayout = window.DoNoteKnowledgeData.buildClusterGraphLayout(graph, { allowedKinds, hideOrphans, rootId, extraNodeIds });
       dialog.querySelector('#ktSubtitle').textContent = '全局关系网络 · 共 ' + currentLayout.nodes.length + ' 个节点，' + currentLayout.edges.length + ' 条连线';
     }
 

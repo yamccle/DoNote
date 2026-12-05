@@ -27,18 +27,23 @@
 
   function isInternalCommit() { return internalCommitDepth > 0; }
 
+  const pendingMutators = [];
   function schedulePersistBoards(mutator) {
     const live = activeProfile?.();
     if (!live) return;
     mutator(ensureProfileBoards(live));
+    pendingMutators.push(mutator);
     clearTimeout(boardSaveTimer);
     boardSaveTimer = setTimeout(async () => {
       if (typeof appState === 'undefined' || !ready) return;
+      const batch = pendingMutators.splice(0, pendingMutators.length);
+      if (!batch.length) return;
       internalCommitDepth++;
       try {
         const next = structuredClone(appState);
         const p = next.profiles.find(x => x.id === next.activeId);
-        mutator(ensureProfileBoards(p));
+        const kb = ensureProfileBoards(p);
+        for (const fn of batch) fn(kb);
         await commitState(next);
       } catch {} finally {
         setTimeout(() => { internalCommitDepth = Math.max(0, internalCommitDepth - 1); }, 30);
@@ -295,7 +300,7 @@
       '<div id="ktEmpty" class="kt-empty" hidden></div><div id="ktMinimap" class="kt-minimap" hidden aria-label="画布迷你地图"></div>' +
       '<div class="kt-legend" aria-hidden="true"><span><i class="kt-leg-inline"></i>正文互链</span><span><i class="kt-leg-res"></i>关联文献 / 视频</span><span><i class="kt-leg-web"></i>自动聚合外链</span><span><i class="kt-leg-ghost"></i>待导入子文档</span></div></div>' +
       '<aside id="ktInspector" class="kt-inspector" aria-label="节点详情检查器"></aside></div>' +
-      '<input type="file" id="ktImagePicker" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple hidden></div>'
+      '<input type="file" id="ktImagePicker" class="kt-sr-file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple tabindex="-1"></div>'
     );
   }
 

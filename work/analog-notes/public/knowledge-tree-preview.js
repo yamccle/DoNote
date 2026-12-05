@@ -85,7 +85,7 @@
         if (historyIdx > 0) {
           historyIdx--;
           const item = history[historyIdx];
-          void renderEntry(item.nodeId, item.anchor, false);
+          void renderEntry(item.nodeId, item.anchor, false, item.mdFileId || '');
           callbacks.onSyncCanvasNode?.(item.nodeId);
         }
       };
@@ -93,7 +93,7 @@
         if (historyIdx < history.length - 1) {
           historyIdx++;
           const item = history[historyIdx];
-          void renderEntry(item.nodeId, item.anchor, false);
+          void renderEntry(item.nodeId, item.anchor, false, item.mdFileId || '');
           callbacks.onSyncCanvasNode?.(item.nodeId);
         }
       };
@@ -112,10 +112,12 @@
         const onUp = () => {
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
           callbacks.onResizeCanvas?.();
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
       });
     }
 
@@ -312,7 +314,54 @@
       }
     }
 
-    async function renderEntry(nodeId, anchor = '', pushHistory = true) {
+    async function renderMdAttachmentInline(bodyEl, rec, mdAtts, activeMdId, anchor, token) {
+      const targetFile = mdAtts.find(a => a.id === activeMdId) || mdAtts[0];
+      if (!targetFile || typeof readBlob !== 'function' || !window.DoNoteMdPreview?.mount) {
+        renderRichDocInline(bodyEl, pane.querySelector('#ktPvToc'), rec, anchor);
+        return;
+      }
+      const bar = document.createElement('div');
+      bar.className = 'kt-md-att-bar';
+      const bodyBtn = document.createElement('button');
+      bodyBtn.type = 'button';
+      bodyBtn.className = 'kt-toc-pill';
+      bodyBtn.textContent = '记录正文';
+      bodyBtn.onclick = () => renderRichDocInline(bodyEl, pane.querySelector('#ktPvToc'), rec, '');
+      bar.append(bodyBtn);
+      for (const att of mdAtts) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'kt-toc-pill' + (att.id === targetFile.id ? ' is-active' : '');
+        b.textContent = att.name || 'Markdown';
+        b.onclick = () => void renderEntry(rec.id, '', true, att.id);
+        bar.append(b);
+      }
+      const host = document.createElement('div');
+      host.className = 'kt-md-att-host';
+      bodyEl.replaceChildren(bar, host);
+      const blob = await readBlob(targetFile.id, appState.activeId, { fromSync: true });
+      if (token !== renderToken) return;
+      if (!blob) { host.innerHTML = '<div class="kt-pv-empty">未找到 Markdown 附件内容</div>'; return; }
+      const text = await blob.text();
+      if (token !== renderToken) return;
+      window.DoNoteMdPreview.mount(host, text, {
+        toc: false,
+        file: targetFile,
+        onNavigate: (targetRec, nextFile, nextAnchor) => {
+          if (targetRec && nextFile) {
+            void renderEntry(targetRec.id, nextAnchor || '', true, nextFile.id);
+            callbacks.onSyncCanvasNode?.(targetRec.id);
+          }
+        }
+      });
+      if (anchor) {
+        const wanted = slugHeading(anchor);
+        const hit = [...host.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h => h.id === anchor || slugHeading(h.textContent) === wanted);
+        if (hit) requestAnimationFrame(() => hit.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      }
+    }
+
+    async function renderEntry(nodeId, anchor = '', pushHistory = true, mdFileId = '') {
       const graph = callbacks.getGraph?.();
       const node = graph?.nodes.get(nodeId);
       if (!node) return;
@@ -329,9 +378,9 @@
 
       if (pushHistory) {
         const cur = history[historyIdx];
-        if (!cur || cur.nodeId !== nodeId || cur.anchor !== anchor) {
+        if (!cur || cur.nodeId !== nodeId || cur.anchor !== anchor || (cur.mdFileId || '') !== (mdFileId || '')) {
           history = history.slice(0, historyIdx + 1);
-          history.push({ nodeId, anchor });
+          history.push({ nodeId, anchor, mdFileId: mdFileId || '' });
           historyIdx = history.length - 1;
         }
       }
@@ -363,6 +412,7 @@
 
       // 叠层打开深度阅读器或编辑器（不关闭知识脉络，退出后直接留在当前画布视野）
       const atts = rec.attachments || [];
+      const mdAtts = atts.filter(a => /\.(md|markdown)$/i.test(a?.name || '') || a?.mime === 'text/markdown');
       const pdfAtt = atts.find(a => /\.pdf$/i.test(a?.name || '') || a?.mime === 'application/pdf');
       const mediaAtt = atts.find(a => /\.(mp4|webm|mov|m4v|ogv|mp3|wav|m4a)$/i.test(a?.name || '') || /^(video|audio)\//i.test(a?.mime || ''));
       const imgAtts = atts.filter(a => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(a?.name || ''));
@@ -378,7 +428,9 @@
         deepBtn.onclick = () => openEditor(rec.type, rec);
       }
 
-      if (isGallery && imgAtts.length) {
+      if (mdFileId && mdAtts.length) {
+        await renderMdAttachmentInline(bodyEl, rec, mdAtts, mdFileId, anchor, token);
+      } else if (isGallery && imgAtts.length) {
         await renderGalleryInline(bodyEl, imgAtts, token);
       } else if (pdfAtt && rec.type === 'resource') {
         await renderPdfInline(bodyEl, rec, pdfAtt, token);
@@ -389,13 +441,28 @@
           '<article class="kt-doc-article"><header class="kt-doc-head"><h1>' + esc(rec.title) + '</h1>' +
           (rec.url ? '<p class="kt-doc-meta"><a href="' + esc(rec.url) + '" target="_blank" rel="noopener noreferrer">访问原网页 ↗</a></p>' : '') +
           '</header><div class="kt-doc-content rich-content">' + safeRichHtml(rec.webArticle.contentHtml) + '</div></article>';
+      } else if (mdAtts.length && !(rec.body || '').trim()) {
+        await renderMdAttachmentInline(bodyEl, rec, mdAtts, mdAtts[0].id, anchor, token);
       } else {
         renderRichDocInline(bodyEl, tocEl, rec, anchor);
+        if (mdAtts.length) {
+          const bar = document.createElement('div');
+          bar.className = 'kt-md-att-bar';
+          for (const att of mdAtts) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'kt-toc-pill';
+            b.textContent = '📄 ' + (att.name || 'Markdown');
+            b.onclick = () => void renderEntry(rec.id, '', true, att.id);
+            bar.append(b);
+          }
+          bodyEl.prepend(bar);
+        }
       }
     }
 
-    function openNode(nodeId, anchor = '') {
-      void renderEntry(nodeId, anchor, true);
+    function openNode(nodeId, anchor = '', mdFileId = '') {
+      void renderEntry(nodeId, anchor, true, mdFileId);
     }
 
     function close() {
@@ -408,8 +475,11 @@
 
     function refreshIfOpen() {
       if (!isOpen || historyIdx < 0 || !history[historyIdx]) return;
+      const playing = pane.querySelector('video, audio');
+      if (playing && !playing.paused) return;
+      if (pane.querySelector('.kt-pdf-stage')) return;
       const cur = history[historyIdx];
-      void renderEntry(cur.nodeId, cur.anchor, false);
+      void renderEntry(cur.nodeId, cur.anchor, false, cur.mdFileId || '');
     }
 
     dialog.querySelector('.kt-main')?.append(pane);

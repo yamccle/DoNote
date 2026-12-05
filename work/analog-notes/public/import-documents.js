@@ -78,8 +78,11 @@ function findExistingMdRecord(existingRecords,relPath,fileName,contentHash){
   });
   if(bySuffix)return {record:bySuffix,matchKind:'relSuffix'};
  }
- if(normName){
-  const byName=list.find(n=>noteMdFileName(n).toLowerCase()===normName);
+ if(normName&&(!normRel||!normRel.includes('/'))){
+  const byName=list.find(n=>{
+   const prevRel=normalizeRelPath(n?.importMeta?.relPath||'');
+   return !prevRel.includes('/')&&noteMdFileName(n).toLowerCase()===normName;
+  });
   if(byName)return {record:byName,matchKind:'fileName'};
  }
  return null;
@@ -164,7 +167,9 @@ function backfillPendingMdLinks(allRecords,resolver){
   for(const span of pendingNodes){
    const ref=span.dataset.noteRef||'';
    const anchor=span.dataset.noteAnchor||'';
-   const hit=resolver.resolve(rec.importMeta?.relPath||'',ref+(anchor?'#'+anchor:''));
+   const suffix=anchor?'#'+anchor:'';
+   let hit=resolver.resolve('',ref+suffix);
+   if(!hit.noteId&&rec.importMeta?.relPath)hit=resolver.resolve(rec.importMeta.relPath,ref+suffix);
    if(!hit.noteId||hit.noteId===rec.id)continue;
    const a=document.createElement('a');
    a.className='internal-note-link';
@@ -202,27 +207,40 @@ function decodeDataImageUrl(dataUrl,index){
  return {blob,name:'内嵌图片-'+(index+1)+'.'+ext,mime,size:blob.size};
 }
 function preprocessMarkdownImages(text){
- // 1. 将 Obsidian 风格 ![[img.png|500]] 转为图片语法，将 [[doc#sec|别名]] 转为标准 .md 链接
- // 2. 将标准 Markdown 图片/文档链接中的 Windows 反斜杠转为正斜杠，避免被 marked 当成转义符吃掉
- return String(text||'')
+ // 1. 屏蔽围栏代码块与行内代码，避免代码里的 [[0]] 等语法被误改写
+ // 2. 将 Obsidian 风格 ![[img.png|500]] 转为图片语法，将 [[doc#sec|别名]] / [[#节]] 转为标准链接
+ // 3. 将标准 Markdown 图片/文档链接中的 Windows 反斜杠转为正斜杠
+ const codeSlots=[];
+ const stashCode=m=>{const k='@@DNPRECODE'+codeSlots.length+'@@';codeSlots.push(m);return k};
+ const encodePath=p=>encodeURI(String(p||'').replace(/\\/g,'/')).replace(/\(/g,'%28').replace(/\)/g,'%29');
+ const masked=String(text||'')
+  .replace(/(^|\r?\n)(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?\r?\n\2[ \t]*(?=\r?\n|$)/g,stashCode)
+  .replace(/`[^`\r\n]+`/g,stashCode);
+ return masked
   .replace(/(!?)\[\[([^\]|]+?)(?:\|([^\]]+))?\]\]/g,(full,bang,target,alias)=>{
    const clean=String(target||'').trim();
    if(bang==='!'){
-    if(!/\.(png|jpe?g|webp|gif|bmp)$/i.test(clean))return full;
-    const alt=(alias&&!/^\d+(?:x\d+)?$/i.test(alias.trim())?alias.trim():clean.split(/[\\/]/).at(-1));
-    return `![${alt}](${encodeURI(clean.replace(/\\/g,'/'))})`;
+    const imgPath=clean.split('#')[0].trim();
+    if(!/\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(imgPath))return full;
+    const alt=(alias&&!/^\d+(?:x\d+)?$/i.test(alias.trim())?alias.trim():imgPath.split(/[\\/]/).at(-1));
+    return `![${alt}](${encodePath(imgPath)})`;
    }
    if(!clean)return full;
    const [pathPart,anchorPart]=clean.split('#');
+   if(!pathPart&&anchorPart){
+    const label=(alias||anchorPart).trim();
+    return `[${label}](#${encodePath(anchorPart)})`;
+   }
    const mdTarget=/\.(md|markdown)$/i.test(pathPart)?pathPart:pathPart+'.md';
    const label=(alias||pathPart.split(/[\\/]/).at(-1)||clean).trim();
-   const href=encodeURI(mdTarget.replace(/\\/g,'/'))+(anchorPart?'#'+encodeURI(anchorPart):'');
+   const href=encodePath(mdTarget)+(anchorPart?'#'+encodePath(anchorPart):'');
    return `[${label}](${href})`;
   })
   .replace(/(!?)\[([^\]]*)\]\(([^)\n]+)\)/g,(full,bang,alt,dest)=>{
    if(!dest.includes('\\')||/^data:|^https?:/i.test(dest.trim()))return full;
    return `${bang}[${alt}](${dest.replace(/\\/g,'/')})`;
-  });
+  })
+  .replace(/@@DNPRECODE(\d+)@@/g,(_,idx)=>codeSlots[Number(idx)]??'');
 }
 function matchCompanionImage(companions,normPath,mdRelPath=''){
  const imageFiles=(companions||[]).filter(f=>fileIsImage({mime:f.type||inferredMime(f)}));
@@ -253,7 +271,7 @@ function matchCompanionImage(companions,normPath,mdRelPath=''){
 }
 async function parseMarkdown(file,companions,attachments,writes,profileId,stats=null,linkContext=null){
  const rawText=typeof linkContext?.rawText==='string'?linkContext.rawText:await file.text();
- if(rawText.length>150000)throw new Error('Markdown 内容过长，请拆分后导入。');
+ if(rawText.length>600000)throw new Error('Markdown 内容过长，请拆分后导入。');
  const mdRelPath=linkContext?.relPath||getFileRelPath(file);
  const selfNoteId=linkContext?.selfNoteId||'';
  const resolver=linkContext?.resolver||null;
