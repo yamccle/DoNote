@@ -44,9 +44,21 @@
       <span class="desktop-switch" aria-hidden="true"></span>
      </button>
      <button type="button" class="settings-row settings-switch-row" id="desktopSplashToggle" data-command="toggle-startup" role="switch" aria-checked="false" disabled>
-      <span class="settings-row-text"><strong>启动时播放开场动画</strong><small>约 2.5 秒手写签名光迹，按 Esc 可跳过</small></span>
+      <span class="settings-row-text"><strong>启动时播放开场动画</strong><small>约 2.5–2.8 秒手写体 DoNote 签名光迹，按 Esc 可跳过</small></span>
       <span class="desktop-switch" aria-hidden="true"></span>
      </button>
+     <div class="settings-row">
+      <span class="settings-row-text"><strong>开场动画风格</strong><small>保留原版经典签名，新增三款圣诞节手写体 DoNote 氛围主题，可随时预览切换</small></span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+       <select id="desktopSplashStyle" aria-label="开场动画风格">
+        <option value="classic">经典运笔签名（原版）</option>
+        <option value="christmas-study">圣诞冬夜 · 雪落书窗（松绿暖金）</option>
+        <option value="christmas-warm">圣诞安暖 · 初雪如约（酒红暖金）</option>
+        <option value="christmas-editorial">圣诞极简 · Winter Edition（冰蓝银雪）</option>
+       </select>
+       <button type="button" class="secondary settings-mini-btn" id="desktopSplashPreviewBtn">▶ 预览</button>
+      </div>
+     </div>
      <button type="button" class="settings-row settings-switch-row" id="desktopAchievementToggle" role="switch" aria-checked="true">
       <span class="settings-row-text"><strong>显示成就殿宇与里程碑提示</strong><small>关闭后隐藏「置顶收藏 → 成就殿宇」入口与解锁提示，已获卡牌安全保留</small></span>
       <span class="desktop-switch" aria-hidden="true"></span>

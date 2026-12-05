@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取桌面工作台的纸面色和面板色。
- * [OUTPUT]: 提供全窗口开场布局和随容器缩放的画布。
+ * [INPUT]: 读取桌面工作台的纸面色、面板色与 data-splash-style 开场主题。
+ * [OUTPUT]: 提供全窗口开场布局、经典与圣诞冬夜主题光晕背景及随容器缩放的画布。
  * [POS]: 桌面开场样式，仅作用于启动弹层。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,21 @@
  background:
   radial-gradient(640px circle at 50% 42%, color-mix(in srgb, var(--strong, #365cc6) 7%, var(--surface)), var(--paper) 74%);
 }
+.startup-splash[data-splash-style="christmas-study"] {
+ background:
+  radial-gradient(680px circle at 50% 38%, rgba(212, 166, 86, 0.14), transparent 56%),
+  radial-gradient(840px circle at 50% 52%, color-mix(in srgb, #1f5c4b 10%, var(--surface)), var(--paper) 78%);
+}
+.startup-splash[data-splash-style="christmas-warm"] {
+ background:
+  radial-gradient(660px circle at 50% 38%, rgba(224, 152, 78, 0.16), transparent 56%),
+  radial-gradient(860px circle at 50% 54%, color-mix(in srgb, #9e3440 9%, var(--surface)), var(--paper) 78%);
+}
+.startup-splash[data-splash-style="christmas-editorial"] {
+ background:
+  radial-gradient(680px circle at 50% 36%, rgba(109, 146, 244, 0.14), transparent 58%),
+  radial-gradient(860px circle at 50% 54%, color-mix(in srgb, #2e5984 10%, var(--surface)), var(--paper) 78%);
+}
 .startup-splash[open] {
  display:grid;
  place-items:center;
@@ -31,9 +46,22 @@
  background:transparent;
 }
 .startup-splash canvas {
- width:min(88vw,960px,185vh);
- aspect-ratio:1140 / 460;
+ width:min(88vw,960px,180vh);
+ aspect-ratio:1140 / 480;
  height:auto;
  display:block;
+ pointer-events:none;
+}
+.startup-splash-hint {
+ position:fixed;
+ left:50%;
+ bottom:26px;
+ transform:translateX(-50%);
+ padding:5px 14px;
+ border-radius:999px;
+ border:1px solid var(--line);
+ background:color-mix(in srgb, var(--surface) 84%, transparent);
+ color:var(--muted);
+ font-size:12px;
  pointer-events:none;
 }

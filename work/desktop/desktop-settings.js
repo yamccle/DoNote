@@ -82,6 +82,24 @@
     window.addEventListener('donote-achievements-visibility', syncAchievementToggle);
     setTimeout(syncAchievementToggle, 120);
   }
+
+  const splashStyleSel = document.getElementById('desktopSplashStyle');
+  const splashPreviewBtn = document.getElementById('desktopSplashPreviewBtn');
+  if (splashStyleSel && window.DoNoteStartupSplash) {
+    splashStyleSel.value = window.DoNoteStartupSplash.getStyle();
+    splashStyleSel.addEventListener('change', () => {
+      const next = window.DoNoteStartupSplash.setStyle(splashStyleSel.value);
+      const item = window.DoNoteStartupSplash.options.find(o => o.id === next);
+      if (typeof toast === 'function') toast('开场动画已切换为：' + (item?.label || next));
+    });
+  }
+  if (splashPreviewBtn) {
+    splashPreviewBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      const chosen = splashStyleSel?.value || window.DoNoteStartupSplash?.getStyle?.() || 'classic';
+      window.DoNoteStartupSplash?.preview?.(chosen);
+    });
+  }
 }
 
 {
