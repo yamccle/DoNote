@@ -1,15 +1,23 @@
 /**
- * [INPUT]: 读取 localStorage 主题模式、纸面色板、界面密度偏好与系统 prefers-color-scheme 媒体查询。
- * [OUTPUT]: 挂载 window.DoNoteAppearance（palettes / applyPalette / applyDensity / applyTheme）并派发主题与密度变更事件。
- * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、五套学术色板、舒适/紧凑两档密度与宿主标题栏同步。
+ * [INPUT]: 读取 localStorage 主题模式、界面风格、纸面色板、界面密度偏好与系统 prefers-color-scheme 媒体查询。
+ * [OUTPUT]: 挂载 window.DoNoteAppearance（styles / palettes / applyUiStyle / applyPalette / applyDensity / applyTheme）并派发外观变更事件。
+ * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、经典/温润玻璃书房界面风格、五套学术色板、舒适/紧凑密度与宿主标题栏同步。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function(){
  'use strict';
- const key='analog-ui-theme',paletteKey='donote-ui-palette',densityKey='donote-ui-density',system=matchMedia('(prefers-color-scheme: dark)');
+ const key='analog-ui-theme',styleKey='donote-ui-style',paletteKey='donote-ui-palette',densityKey='donote-ui-density',system=matchMedia('(prefers-color-scheme: dark)');
+ const styles={classic:'经典学术（默认）','atelier-glass':'温润玻璃书房（经典布局 · 换肤）',spatial:'新一代空间工作台（多标签 · 分屏 · Bento · 液态玻璃）'};
  const palettes={default:'默认',warm:'暖灰',mist:'雾蓝',sage:'鼠尾草绿',sand:'柔沙棕'};
  let preference='system';
  try{const stored=localStorage.getItem(key);if(['light','dark','system'].includes(stored))preference=stored}catch{}
+ function applyUiStyle(value,remember=false){
+  const name=Object.hasOwn(styles,value)?value:'classic';
+  document.documentElement.dataset.uiStyle=name;
+  if(remember)try{localStorage.setItem(styleKey,name)}catch{}
+  const select=document.getElementById('desktopUiStyle');if(select)select.value=name;
+  window.dispatchEvent(new Event('donote-ui-style-change'));
+ }
  function applyPalette(value,remember=false){
   const name=Object.hasOwn(palettes,value)?value:'default';document.documentElement.dataset.palette=name;
   if(remember)try{localStorage.setItem(paletteKey,name)}catch{}
@@ -32,12 +40,13 @@
   const select=document.getElementById('desktopThemeMode');if(select)select.value=preference;
   window.dispatchEvent(new Event('donote-theme-change'));
  }
+ let uiStyle='classic';try{uiStyle=localStorage.getItem(styleKey)||uiStyle}catch{}applyUiStyle(uiStyle);
  let palette='default';try{palette=localStorage.getItem(paletteKey)||palette}catch{}applyPalette(palette);
  let density='comfortable';try{density=localStorage.getItem(densityKey)||density}catch{}applyDensity(density);
- window.DoNoteAppearance={palettes,applyPalette,applyDensity,applyTheme};
+ window.DoNoteAppearance={styles,palettes,applyUiStyle,applyPalette,applyDensity,applyTheme};
  applyTheme(preference);
- document.addEventListener('DOMContentLoaded',()=>{applyTheme(preference);applyDensity(document.documentElement.dataset.density)},{once:true});
+ document.addEventListener('DOMContentLoaded',()=>{applyTheme(preference);applyUiStyle(document.documentElement.dataset.uiStyle);applyDensity(document.documentElement.dataset.density)},{once:true});
  document.addEventListener('click',e=>{if(e.target.closest('[data-theme-toggle]'))applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark',true)});
  system.addEventListener('change',()=>{if(preference==='system')applyTheme('system')});
- window.addEventListener('storage',e=>{if(e.key===key)applyTheme(e.newValue);if(e.key===paletteKey)applyPalette(e.newValue);if(e.key===densityKey)applyDensity(e.newValue)});
+ window.addEventListener('storage',e=>{if(e.key===key)applyTheme(e.newValue);if(e.key===styleKey)applyUiStyle(e.newValue);if(e.key===paletteKey)applyPalette(e.newValue);if(e.key===densityKey)applyDensity(e.newValue)});
 })();

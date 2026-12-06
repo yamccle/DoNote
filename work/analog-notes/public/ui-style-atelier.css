@@ -1,0 +1,257 @@
+/*
+ * [INPUT]: 依赖 html[data-ui-style="atelier-glass"] 与 data-theme 亮/暗属性。
+ * [OUTPUT]: 提供「温润玻璃书房（50% Neo-Bento + 30% Warm Editorial + 20% Liquid Glass）」融合风格视觉层，零副作用保留默认经典风格。
+ * [POS]: 位于所有基础样式之后的可选界面风格皮肤层，完整覆盖工作台、三栏研究工坊、AG-UI 审批卡片与设置中心。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+:root[data-ui-style="atelier-glass"] {
+  /* 30% Warm Editorial: 暖燕麦纸面 + 炭墨 + 陶土红 & 鼠尾草墨绿 */
+  --paper: #f4efe8;
+  --bg: #f4efe8;
+  --surface: #fcf9f3;
+  --surface-soft: #efe9df;
+  --surface-muted: #efe9df;
+  --surface-hover: #e6dfd3;
+  --ink: #1e1c19;
+  --text: #1e1c19;
+  --text-soft: #464038;
+  --muted: #6d655b;
+  --line: rgba(116, 98, 76, 0.16);
+  --field-border: rgba(116, 98, 76, 0.28);
+  --strong: #b85239;
+  --on-strong: #fffdf9;
+  --strong-hover: #9f432c;
+  --accent: #b85239;
+  --orange: #b85239;
+  --ok: #2c6e58;
+  --green: #2c6e58;
+  --info: #3a6486;
+  --warn: #b46a20;
+  --cover: #eae2d6;
+  --reader-bg: #ebe5dc;
+  --heat-1: #f0dfd5;
+  --heat-2: #d88f76;
+  --heat-3: #b85239;
+  /* 50% Neo-Bento: 柔和模块化圆角与轻柔暖投影 */
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-float: 22px;
+  --shadow-card: 0 2px 10px -4px rgba(56, 42, 26, 0.08), 0 1px 2px rgba(56, 42, 26, 0.04);
+  --shadow-xs: 0 2px 10px -4px rgba(56, 42, 26, 0.08), 0 1px 2px rgba(56, 42, 26, 0.04);
+  --shadow-card-hover: 0 12px 26px -10px rgba(56, 42, 26, 0.15), 0 2px 6px rgba(56, 42, 26, 0.05);
+  --shadow-float: 0 24px 56px -16px rgba(42, 30, 18, 0.22), 0 2px 10px rgba(42, 30, 18, 0.06);
+  /* 20% Liquid Glass: 通透磨砂与顶部微高光 */
+  --glass-bg: rgba(252, 249, 243, 0.72);
+  --glass-bg-strong: rgba(252, 249, 243, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-blur: 14px;
+  --aurora-glow: 0 0 0 1px rgba(184, 82, 57, 0.26), 0 10px 28px -10px rgba(92, 98, 198, 0.16), 0 4px 14px -6px rgba(184, 82, 57, 0.16);
+}
+
+:root[data-ui-style="atelier-glass"][data-theme="dark"] {
+  --paper: #141210;
+  --bg: #141210;
+  --surface: #1d1a17;
+  --surface-soft: #27231f;
+  --surface-muted: #27231f;
+  --surface-hover: #322c26;
+  --ink: #f3ede4;
+  --text: #f3ede4;
+  --text-soft: #d6cdc0;
+  --muted: #a39889;
+  --line: rgba(243, 237, 228, 0.11);
+  --field-border: rgba(243, 237, 228, 0.20);
+  --strong: #e07b5f;
+  --on-strong: #17120e;
+  --strong-hover: #ec9279;
+  --accent: #e07b5f;
+  --orange: #e07b5f;
+  --ok: #52b78f;
+  --green: #52b78f;
+  --info: #78add6;
+  --cover: #24201c;
+  --reader-bg: #100e0c;
+  --heat-1: #3b261f;
+  --heat-2: #8f4734;
+  --heat-3: #e07b5f;
+  --shadow-card: 0 4px 14px -4px rgba(0, 0, 0, 0.48), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-xs: 0 4px 14px -4px rgba(0, 0, 0, 0.48), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-card-hover: 0 14px 32px -10px rgba(0, 0, 0, 0.62), 0 2px 6px rgba(0, 0, 0, 0.38);
+  --shadow-float: 0 28px 64px -14px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 245, 230, 0.08);
+  --glass-bg: rgba(29, 26, 23, 0.74);
+  --glass-bg-strong: rgba(29, 26, 23, 0.86);
+  --glass-border: rgba(255, 245, 230, 0.12);
+  --aurora-glow: 0 0 0 1px rgba(224, 123, 95, 0.32), 0 12px 30px -10px rgba(109, 146, 244, 0.20), 0 4px 16px -6px rgba(224, 123, 95, 0.18);
+}
+
+/* 柔和暖氛围画布背景，让 Liquid Glass 透出细腻层次 */
+:root[data-ui-style="atelier-glass"] body {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 14% 4%, rgba(214, 165, 130, 0.13), transparent 62%),
+    radial-gradient(ellipse 56% 44% at 88% 12%, rgba(84, 148, 125, 0.10), transparent 60%);
+  background-attachment: fixed;
+}
+
+:root[data-ui-style="atelier-glass"][data-theme="dark"] body {
+  background-image:
+    radial-gradient(ellipse 64% 46% at 14% 4%, rgba(224, 123, 95, 0.09), transparent 62%),
+    radial-gradient(ellipse 54% 44% at 88% 12%, rgba(82, 183, 143, 0.07), transparent 60%);
+}
+
+/* 30% Warm Editorial: 衬线人文标题层级 */
+:root[data-ui-style="atelier-glass"] #pageTitle,
+:root[data-ui-style="atelier-glass"] #researchStudioTitle,
+:root[data-ui-style="atelier-glass"] #desktopSettingsTitle,
+:root[data-ui-style="atelier-glass"] .studio-empty h3,
+:root[data-ui-style="atelier-glass"] .section-heading h2 {
+  font-family: var(--serif);
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+
+/* 20% Liquid Glass: 顶栏、左侧导航轨、设置与浮窗磨砂层 */
+:root[data-ui-style="atelier-glass"] .topbar {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px 0 var(--glass-border), 0 4px 18px -10px rgba(42, 30, 18, 0.12);
+}
+
+:root[data-ui-style="atelier-glass"] #workspaceRail {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+  border-right: 1px solid var(--line);
+  box-shadow: inset -1px 0 0 var(--glass-border);
+}
+
+:root[data-ui-style="atelier-glass"] #desktopSettings,
+:root[data-ui-style="atelier-glass"] dialog.spotlight-dialog,
+:root[data-ui-style="atelier-glass"] .studio-more-menu {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-float);
+  box-shadow: inset 0 1px 0 var(--glass-border), var(--shadow-float);
+}
+
+/* 50% Neo-Bento: 主工作台 Bento 卡片质感 */
+:root[data-ui-style="atelier-glass"] .box,
+:root[data-ui-style="atelier-glass"] .card,
+:root[data-ui-style="atelier-glass"] .record-card,
+:root[data-ui-style="atelier-glass"] .home-card,
+:root[data-ui-style="atelier-glass"] .settings-card {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+
+:root[data-ui-style="atelier-glass"] .card:hover,
+:root[data-ui-style="atelier-glass"] .record-card:hover {
+  box-shadow: var(--shadow-card-hover);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+}
+
+:root[data-ui-style="atelier-glass"] button.primary,
+:root[data-ui-style="atelier-glass"] .tab.active {
+  border-radius: 999px;
+}
+
+:root[data-ui-style="atelier-glass"] button.secondary,
+:root[data-ui-style="atelier-glass"] select,
+:root[data-ui-style="atelier-glass"] input[type="search"],
+:root[data-ui-style="atelier-glass"] input[type="text"] {
+  border-radius: var(--radius-control);
+}
+
+/* 三栏课题研究工坊：独立 Neo-Bento 三区块 + 玻璃浮动条 + AI 微光晕 */
+:root[data-ui-style="atelier-glass"] #researchStudioDialog {
+  background: var(--paper);
+}
+
+:root[data-ui-style="atelier-glass"] #researchStudioDialog .studio-head {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+  border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px 0 var(--glass-border);
+}
+
+:root[data-ui-style="atelier-glass"] #researchStudioDialog .studio-grid {
+  padding: 12px;
+  gap: 8px;
+  background: transparent;
+}
+
+:root[data-ui-style="atelier-glass"] #studioSourcesPane,
+:root[data-ui-style="atelier-glass"] #studioChatPane,
+:root[data-ui-style="atelier-glass"] #studioToolsPane {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+:root[data-ui-style="atelier-glass"] #studioSourcesPane {
+  background: color-mix(in srgb, var(--surface) 88%, var(--surface-soft));
+}
+
+:root[data-ui-style="atelier-glass"] #studioToolsPane {
+  background: color-mix(in srgb, var(--surface) 92%, rgba(44, 110, 88, 0.04));
+}
+
+:root[data-ui-style="atelier-glass"] .studio-context-strip,
+:root[data-ui-style="atelier-glass"] .studio-composer-wrap {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  border-color: var(--line);
+}
+
+:root[data-ui-style="atelier-glass"] .studio-answer-card {
+  background: var(--surface);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+
+:root[data-ui-style="atelier-glass"] .agui-live-card,
+:root[data-ui-style="atelier-glass"] .agui-hitl-card:not(.is-resolved) {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 6%, var(--surface)),
+    color-mix(in srgb, var(--ok) 4%, var(--surface))
+  );
+  box-shadow: var(--aurora-glow);
+  border-radius: 16px;
+}
+
+:root[data-ui-style="atelier-glass"] .studio-agent-pill[aria-pressed="true"] {
+  background: var(--glass-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 var(--glass-border), 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+:root[data-ui-style="atelier-glass"] .studio-cite-pill[data-cite-trust="verified"] {
+  background: color-mix(in srgb, var(--ok) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 38%, var(--line));
+  color: var(--ok);
+}
+
+:root[data-ui-style="atelier-glass"] .studio-source-item.is-checked {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  border-radius: 12px;
+}
+
+:root[data-ui-style="atelier-glass"] .studio-splitter {
+  background: transparent;
+}

@@ -50,6 +50,20 @@
     mode.value = document.documentElement.dataset.themeMode || 'system';
   });
 
+  const uiStyle = document.getElementById('desktopUiStyle');
+  if (uiStyle && window.DoNoteAppearance?.applyUiStyle) {
+    uiStyle.value = document.documentElement.dataset.uiStyle || 'classic';
+    uiStyle.onchange = () => {
+      window.DoNoteAppearance.applyUiStyle(uiStyle.value, true);
+      if (typeof toast === 'function') {
+        const label = uiStyle.selectedOptions?.[0]?.textContent || uiStyle.value;
+        toast(`界面风格已切换为：${label}`);
+      }
+    };
+    window.addEventListener('donote-ui-style-change', () => {
+      uiStyle.value = document.documentElement.dataset.uiStyle || 'classic';
+    });
+  }
   const palette = document.getElementById('desktopPalette');
   if (palette && window.DoNoteAppearance) {
     palette.value = document.documentElement.dataset.palette || 'default';

@@ -309,6 +309,17 @@
           for (const ch of broader.chunks) {
             if (!seen.has(ch.id)) retrieval.chunks.push(ch);
           }
+          if (!retrieval.chunks.length) {
+            const fallback = await window.DoNoteEvidence.searchEvidence({
+              query: '',
+              sourceKeys: useAskFirst ? null : checkedKeys,
+              limit: 8,
+              profileId,
+              autoIndex: false,
+              signal
+            });
+            retrieval.chunks.push(...fallback.chunks);
+          }
         }
 
         if (useAskFirst && retrieval.chunks.length > 0) {
