@@ -390,6 +390,7 @@ internal sealed partial class WorkspaceWindow : Form
         if (!string.Equals(args.Source, WorkspaceUrl, StringComparison.Ordinal))
             return;
         if (await HandleLivePageCommand(web, args)) return;
+        if (HandleCompanionReaderCommand(web, args)) return;
         if (args.WebMessageAsJson.StartsWith("{", StringComparison.Ordinal))
         {
             string objectMessage = args.WebMessageAsJson;

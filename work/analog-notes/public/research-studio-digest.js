@@ -82,17 +82,10 @@
     if (!host || !starterHost) return;
     host.replaceChildren();
     if (!sources.length) {
-      const title = document.createElement('strong');
-      title.textContent = '直接提问，自动推荐来源';
-      const hint = document.createElement('p');
-      hint.textContent = '也可以先在左栏勾选，或点下方「全选当前」。';
-      const select = document.createElement('button');
-      select.type = 'button';
-      select.className = 'secondary';
-      select.textContent = '全选当前';
-      select.onclick = () => onSelectAll?.();
-      host.append(title, hint, select);
+      // 未选资料时隐藏重复提示卡，交由下方「输入一个问题，直接开始」统一呈现
+      host.hidden = true;
     } else {
+      host.hidden = false;
       const head = document.createElement('div');
       head.className = 'studio-digest-head';
       const title = document.createElement('strong');

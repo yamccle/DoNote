@@ -48,17 +48,27 @@
     if (rootEl) rootEl.hidden = true;
   }
 
-  function openRecordFromBento(rec) {
+  function openRecordFromBento(rec, forceDetail = false) {
     if (!rec) return;
+    const att = rec.attachments?.[0];
+    const openDirectly = () => {
+      if (!forceDetail && rec.type === 'resource' && rec.webArticle && typeof openSavedWebpage === 'function') {
+        void openSavedWebpage(rec);
+        return;
+      }
+      if (!forceDetail && rec.type === 'resource' && att && typeof openAttachment === 'function') {
+        void openAttachment(att);
+        return;
+      }
+      if (typeof showDetail === 'function') showDetail(rec.id);
+    };
     window.DoNoteSpatialShell?.registerTab?.({
       id: `rec:${rec.id}`,
       title: rec.title || '未命名',
       icon: rec.type === 'resource' ? '📄' : '📝',
-      onActivate: () => {
-        if (typeof showDetail === 'function') showDetail(rec.id);
-      }
+      onActivate: openDirectly
     });
-    if (typeof showDetail === 'function') showDetail(rec.id);
+    openDirectly();
   }
 
   function handleOmniSubmit(rawQuery) {
@@ -147,8 +157,29 @@
     goBtn.id = 'spatialOmniSubmit';
     goBtn.textContent = `✦ ${tr('开始推演')}`;
     form.append(input, goBtn);
+    const suggestBox = document.createElement('div');
+    suggestBox.className = 'spatial-omni-suggest';
+    suggestBox.hidden = true;
+    input.addEventListener('input', () => {
+      const v = input.value.trim();
+      if (!v.startsWith('@')) { suggestBox.hidden = true; return; }
+      const needle = v.slice(1).trim().toLowerCase();
+      const hits = list.filter(r => !needle || (r.title || '').toLowerCase().includes(needle)).slice(0, 6);
+      suggestBox.replaceChildren();
+      if (!hits.length) { suggestBox.hidden = true; return; }
+      for (const h of hits) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'spatial-omni-suggest-item';
+        b.textContent = `${h.type === 'resource' ? '📄' : '📝'} ${h.title || tr('未命名记录')}`;
+        b.onclick = () => { suggestBox.hidden = true; input.value = ''; openRecordFromBento(h); };
+        suggestBox.append(b);
+      }
+      suggestBox.hidden = false;
+    });
     form.onsubmit = e => {
       e.preventDefault();
+      suggestBox.hidden = true;
       handleOmniSubmit(input.value);
       input.value = '';
     };
@@ -172,7 +203,7 @@
       };
       chips.append(btn);
     }
-    hero.append(heroHead, form, chips);
+    hero.append(heroHead, form, suggestBox, chips);
 
     // 2. Three Modular Bento Cards
     const grid = document.createElement('div');

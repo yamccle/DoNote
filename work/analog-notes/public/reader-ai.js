@@ -350,7 +350,10 @@ function installReaderAi(session){
     </div>
    </div>
   </div>`;
- side.append(panel);session.aiHistory=[];
+ const aiCacheKey='donote-pdf-ai-v1:'+session.file.id;
+ side.append(panel);
+ session.aiHistory=[];
+ try{const cached=JSON.parse(sessionStorage.getItem(aiCacheKey)||'[]');if(Array.isArray(cached))session.aiHistory=cached.slice(-16);}catch{}
  session.controller.signal.addEventListener('abort',()=>session.aiController?.abort(),{once:true});
  syncAiModelPill();
  $('readerAiImage')?.addEventListener('change',syncAiModelPill);
@@ -516,6 +519,7 @@ function installReaderAi(session){
    if(typeof answer!=='string'||!answer.trim())throw new Error('服务未返回可显示的回答。');
    pendingWrap.remove();pendingWrap=null;
    session.aiHistory.push({role:'user',content:'第 '+pageNumber+' 页：'+question},{role:'assistant',content:answer});
+   try{sessionStorage.setItem(aiCacheKey,JSON.stringify(session.aiHistory.slice(-16)))}catch{}
    if(readingSession!==session)return;
    appendExchange({page:pageNumber,question,answer,pages,reasoning});
    questionBox.value='';fitQuestion();

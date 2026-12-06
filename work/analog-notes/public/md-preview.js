@@ -251,6 +251,7 @@
     img.replaceWith(span);
   }
 
+  const mdImgUrlCache = new Map();
   function resolvePreviewImages(article, ownerRecord, ownerSourcePath) {
     if (typeof readBlob !== 'function' || typeof appState === 'undefined') return;
     const profileId = appState.activeId;
@@ -258,15 +259,17 @@
     for (const img of [...article.querySelectorAll('img')]) {
       const raw = img.getAttribute('src') || '';
       if (!raw || /^(https?:|data:|blob:|mailto:)/i.test(raw)) continue;
-      // 先断开相对路径，避免挂载瞬间对页面源发起 404 请求。
       img.removeAttribute('src');
       const found = findImageForRef(raw, ownerRecord, ownerSourcePath);
       if (!found) { markMissingImage(img, raw); continue; }
+      const cacheKey = `${profileId}:${found.att.id}`;
+      const cached = mdImgUrlCache.get(cacheKey);
+      if (cached) { img.classList.remove('is-broken'); img.src = cached; continue; }
       readBlob(found.att.id, profileId, { fromSync: true }).then(blob => {
         if (!blob) { if (img.isConnected) markMissingImage(img, raw); return; }
         const url = URL.createObjectURL(blob);
-        if (!img.isConnected) { URL.revokeObjectURL(url); return; }
-        urls.push(url);
+        mdImgUrlCache.set(cacheKey, url);
+        if (!img.isConnected) return;
         img.classList.remove('is-broken');
         img.src = url;
       }).catch(() => { if (img.isConnected) markMissingImage(img, raw); });
@@ -667,26 +670,27 @@
     const renderLive = () => mount(live, source.value, { toc: false, file: state.file, onNavigate: navigate });
 
     const enterEdit = () => {
-      state.editing = true;
-      state.dirty = false;
-      body.hidden = true;
-      edit.hidden = false;
-      source.value = state.text;
-      saveButton.hidden = false;
-      editButton.textContent = '取消';
-      renderLive();
-      source.focus();
-      source.setSelectionRange(0, 0);
-      source.scrollTop = 0;
-      live.scrollTop = 0;
+      const ratio = body.scrollHeight > body.clientHeight ? body.scrollTop / (body.scrollHeight - body.clientHeight) : 0;
+      state.editing = true; state.dirty = false;
+      body.hidden = true; edit.hidden = false;
+      source.value = state.text; saveButton.hidden = false; editButton.textContent = '完成编辑';
+      renderLive(); source.focus();
+      requestAnimationFrame(() => {
+        source.scrollTop = Math.round(ratio * Math.max(0, source.scrollHeight - source.clientHeight));
+        live.scrollTop = Math.round(ratio * Math.max(0, live.scrollHeight - live.clientHeight));
+      });
     };
+    source.addEventListener('scroll', () => {
+      if (!state.editing || live.scrollHeight <= live.clientHeight) return;
+      const r = source.scrollHeight > source.clientHeight ? source.scrollTop / (source.scrollHeight - source.clientHeight) : 0;
+      live.scrollTop = Math.round(r * (live.scrollHeight - live.clientHeight));
+    }, { passive: true });
     const exitEdit = () => {
-      state.editing = false;
-      state.dirty = false;
-      edit.hidden = true;
-      saveButton.hidden = true;
-      editButton.textContent = '编辑';
+      const ratio = source.scrollHeight > source.clientHeight ? source.scrollTop / (source.scrollHeight - source.clientHeight) : 0;
+      state.editing = false; state.dirty = false;
+      edit.hidden = true; saveButton.hidden = true; editButton.textContent = '编辑';
       renderBody();
+      requestAnimationFrame(() => { body.scrollTop = Math.round(ratio * Math.max(0, body.scrollHeight - body.clientHeight)); });
     };
 
     const save = async () => {
@@ -694,22 +698,13 @@
       saveButton.disabled = true;
       try {
         const text = source.value;
-        if (text === state.text) {
-          exitEdit();
-          toast('没有需要保存的修改。');
-          return;
-        }
+        if (text === state.text) { toast('当前已是最新内容'); return; }
         await writeMarkdown(state, text);
-        state.text = text;
-        state.dirty = false;
-        info.textContent = sizeText(state.blob);
-        exitEdit();
-        toast('Markdown 已保存');
-      } catch (error) {
-        toast(error.message);
-      } finally {
-        saveButton.disabled = false;
-      }
+        state.text = text; state.dirty = false;
+        info.textContent = sizeText(state.blob) + ' · 已保存';
+        toast('Markdown 已保存（保留编辑位置）');
+      } catch (error) { toast(error.message); }
+      finally { saveButton.disabled = false; }
     };
 
     fullButton.onclick = () => {

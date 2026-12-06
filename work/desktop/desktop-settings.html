@@ -10,6 +10,7 @@
    <h2 id="desktopSettingsTitle">偏好设置</h2>
    <p class="settings-center-sub">本机优先 · 自适应布局 · 修改即时生效</p>
   </div>
+  <input type="search" id="desktopSettingsSearch" class="settings-search-input" placeholder="搜索设置项（如：翻译、字体、备份、语言）…" aria-label="搜索设置项" autocomplete="off">
   <button type="button" class="icon-button settings-close-btn" id="desktopSettingsClose" aria-label="关闭设置">✕</button>
  </header>
  <div class="settings-center-body">
@@ -34,11 +35,11 @@
      </label>
      <label class="settings-row" for="desktopUiStyle">
       <span class="settings-row-text"><strong>界面风格与架构</strong><small>保留经典工作台，可随时无损切换为「新一代空间工作台（多标签 + 同屏分屏 + Bento 首页）」，即时生效</small></span>
-      <select id="desktopUiStyle" aria-label="界面风格与架构"><option value="classic">经典学术（默认）</option><option value="atelier-glass">温润玻璃书房（经典布局）</option><option value="spatial">新一代空间工作台（多标签 · 分屏 · Bento）</option></select>
+      <select id="desktopUiStyle" aria-label="界面风格与架构"><option value="classic">经典学术（默认）</option><option value="spatial">新一代空间工作台（多标签 · 分屏 · Bento）</option></select>
      </label>
      <label class="settings-row" for="desktopPalette">
       <span class="settings-row-text"><strong>色彩方案</strong><small>切换工作台纸面与强调色</small></span>
-      <select id="desktopPalette" aria-label="色彩方案"><option value="default">默认墨绿</option><option value="warm">暖灰</option><option value="mist">雾蓝</option><option value="sage">鼠尾草绿</option><option value="sand">柔沙棕</option></select>
+      <select id="desktopPalette" aria-label="色彩方案"><option value="default">默认（经典）</option><option value="warm">暖灰</option><option value="mist">雾蓝</option><option value="sage">鼠尾草绿</option><option value="sand">柔沙棕</option></select>
      </label>
      <label class="settings-row" for="desktopDensity">
       <span class="settings-row-text"><strong>界面信息密度</strong><small>舒适模式留白舒展，紧凑模式提升大文献库同屏浏览量</small></span>

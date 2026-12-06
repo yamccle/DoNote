@@ -167,6 +167,15 @@
 #reader.reader-enhanced .pdf-selection-floatbar button:hover {
  background:color-mix(in srgb,var(--accent) 10%,var(--surface-hover));color:var(--accent);
 }
+#reader.reader-enhanced .pdf-float-swatches {
+ display:inline-flex;align-items:center;gap:5px;padding:0 6px 0 4px;margin-right:2px;border-right:1px solid var(--line);
+}
+#reader.reader-enhanced .pdf-selection-floatbar button.pdf-float-dot {
+ width:18px;height:18px;min-height:18px;padding:0;border-radius:999px;border:1px solid rgba(0,0,0,.18);
+}
+#reader.reader-enhanced .pdf-selection-floatbar button.pdf-float-dot:hover {
+ transform:scale(1.16);box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--accent);
+}
 .pdf-excerpt-target-popover {
  display:grid;gap:7px;padding:10px;width:min(340px,calc(100vw - 20px));border-radius:12px;
 }

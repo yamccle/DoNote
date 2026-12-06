@@ -151,8 +151,14 @@
         '</form>';
       document.body.append(dialog);
 
-      dialog.querySelector('#dropTriageClose').onclick = () => { if (!importing) dialog.close(); };
-      dialog.querySelector('#dropTriageCancel').onclick = () => { if (!importing) dialog.close(); };
+      dialog.querySelector('#dropTriageClose').onclick = () => {
+        if (importing) toast('已转入后台继续导入，可在任务中心查看进度');
+        dialog.close();
+      };
+      dialog.querySelector('#dropTriageCancel').onclick = () => {
+        if (importing) toast('已转入后台继续导入，可在任务中心查看进度');
+        dialog.close();
+      };
       dialog.querySelector('#dropCleanTitlesBtn').onclick = () => {
         stagedItems.forEach(item => { item.title = cleanAcademicTitle(item.title); });
         renderFileRows();
@@ -170,13 +176,12 @@
       };
     }
 
-    const libControls = document.getElementById('libraryControls');
     const folderBtn = document.getElementById('importResourceFolder');
-    if (libControls && folderBtn && !document.getElementById('openDropTriageBtn')) {
+    if (folderBtn && !document.getElementById('openDropTriageBtn')) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'openDropTriageBtn';
-      btn.className = 'secondary';
+      btn.className = folderBtn.classList.contains('library-toolbar-action') ? 'library-toolbar-action' : 'secondary';
       btn.textContent = '分拣导入';
       btn.title = '打开投递归档分拣台，支持拖拽文件、批量清洗标题、新建文件夹与打标签';
       btn.onclick = () => openDropTriageWithFiles([]);
@@ -204,7 +209,7 @@
     const wrap = dialog.querySelector('#dropTopicPills');
     const topics = activeProfile()?.topics || [];
     wrap.replaceChildren();
-    for (const tag of topics.slice(0, 16)) {
+    for (const tag of topics.slice(0, 48)) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'drop-topic-pill' + (selectedTopics.has(tag) ? ' is-selected' : '');

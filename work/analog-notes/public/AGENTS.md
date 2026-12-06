@@ -30,8 +30,9 @@
 - `folder-management.css` 布置目录卡片、路径、搜索和操作窗口。
 - `library-organization.js` 将多选资料交给同一移动窗口，并保留批量标签和阅读清单。
 - `trash.js` 为文件夹和单条记录暂存回收站变化。
-- `workspace-dialogs.js` 按浮窗实例恢复当前草稿并保留滚动位置，同时全局拦截 `<dialog>` 的 `Esc` 误触退回关闭行为。
-- `design-system.css`、`ui-style-atelier.css`、`spatial-shell.css`、`spatial-shell.js`、`spatial-home.js`、`spatial-dock.js` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/色板/密度切换，以及「经典学术 / 温润玻璃书房 / 新一代空间工作台（顶部多标签条 + 可拖拽左文右 AI 停靠分屏 + 三合一 OmniBar Bento 首页 + 划词直通工坊）」三档架构与界面风格无损切换。
+- `workspace-dialogs.js` 按浮窗实例恢复当前草稿并保留滚动位置，并对深度工作/脏编辑 `<dialog>` 执行精细化 `Esc` 保护（瞬时/只读弹窗支持 `Esc` 关闭）。
+- `workspace-windows.css`、`record-inspector-drawer.js`、`scratchpad-window.js`、`synthesis-stage.js`、`companion-reader.js`、`window-tray.js` 提供全站新一代非模态交互窗口体系（W2 右侧记录检视与快编抽屉、W3 跨阅读器悬浮随手研读笔记板、W4 宽画布研究产出与 HITL 统一审批台、W5 多窗口挂起与后台任务托盘、W6 原生/同源可分离伴随阅读器跨窗联动）。
+- `design-system.css`、`spatial-shell.css`、`spatial-shell.js`、`spatial-home.js`、`spatial-dock.js` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/色板/密度切换，以及「经典学术（默认）/ 新一代空间工作台（动态多标签条 + 56px 可折叠极简侧栏 + 可拖拽左文右 AI 停靠分屏 + 三合一 OmniBar Bento 首页 + 划词直通工坊）」两档架构无损切换（旧 `atelier-glass` 配置自动平滑回退 `classic`）。
 - `theme.css` 提供页面布局、浮窗遮罩、智能排版宋/黑体切换与学术行宽控制。
 - `pdf-tools.js` 定位精简阅读器工具栏（低频操作收进 `⋯`、扫描页按需提示框选识字），提供选中文字即现轻量浮动操作条与右侧辅助栏一键收起。
 - `pdf-research-notes.js` 把摘录与原文片段写进目标记录的 `pdfSource` / `pdfEvidence`，通过锚定选区且支持即时过滤的浮层追加到课题记录，并在详情按页码与选区回跳原 PDF。

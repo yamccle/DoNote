@@ -81,9 +81,26 @@ function libraryFolderCard(folder,total,subfolders){
 }
 
 let cardDragState=null;
+let recordCardDragId=null;
 function bindLibraryFolderCardDrag(host,scope){
  if(host.dataset.cardDragBound)return;
  host.dataset.cardDragBound='1';
+ const recHost=$('records');
+ if(recHost&&!recHost.dataset.recordFolderDragBound){
+  recHost.dataset.recordFolderDragBound='1';
+  recHost.addEventListener('dragstart',event=>{
+   const card=event.target.closest('.card[data-id]');
+   if(!card||event.target.closest('button,a,input'))return;
+   recordCardDragId=card.dataset.id;
+   card.classList.add('is-dragging');
+   event.dataTransfer.effectAllowed='move';
+   try{event.dataTransfer.setData('application/x-donote-record',recordCardDragId)}catch{}
+  });
+  recHost.addEventListener('dragend',()=>{
+   recordCardDragId=null;
+   for(const el of recHost.querySelectorAll('.card.is-dragging'))el.classList.remove('is-dragging');
+  });
+ }
  const clearMarks=()=>{
   for(const el of host.querySelectorAll('.is-card-before,.is-card-into,.is-card-after,.is-dragging'))el.classList.remove('is-card-before','is-card-into','is-card-after','is-dragging');
  };
@@ -97,6 +114,16 @@ function bindLibraryFolderCardDrag(host,scope){
   try{event.dataTransfer.setData('text/plain',sourceId)}catch{}
  });
  host.addEventListener('dragover',event=>{
+  if(recordCardDragId){
+   const crumb=event.target.closest('.library-crumb[data-folder-crumb]');
+   const item=event.target.closest('.library-folder-item[data-folder-card-id]');
+   const targetEl=item||crumb;
+   if(targetEl){
+    event.preventDefault();event.dataTransfer.dropEffect='move';
+    clearMarks();targetEl.classList.add('is-card-into');
+   }
+   return;
+  }
   if(!cardDragState)return;
   const crumb=event.target.closest('.library-crumb[data-folder-crumb]');
   if(crumb){
@@ -119,14 +146,35 @@ function bindLibraryFolderCardDrag(host,scope){
   item.classList.add('is-card-'+placement);
   cardDragState.targetId=targetId;cardDragState.placement=placement;
  });
- host.addEventListener('drop',event=>{
+ host.addEventListener('drop',async event=>{
+  if(recordCardDragId){
+   const item=event.target.closest('.library-folder-item[data-folder-card-id]');
+   const crumb=event.target.closest('.library-crumb[data-folder-crumb]');
+   const draggedId=recordCardDragId;
+   recordCardDragId=null;clearMarks();
+   if(!item&&!crumb)return;
+   event.preventDefault();
+   const rawTarget=item?item.dataset.folderCardId:crumb.dataset.folderCrumb;
+   if(rawTarget===FOLDER_ALL)return;
+   const targetFolderId=(!rawTarget||rawTarget===FOLDER_ROOT)?'':rawTarget;
+   const rec=records.find(r=>r.id===draggedId);
+   if(!rec||String(rec.folderId||'')===targetFolderId)return;
+   const prevFolder=rec.folderId||'';
+   rec.folderId=targetFolderId;rec.updatedAt=new Date().toISOString();
+   try{
+    await put(rec);render();
+    const fname=targetFolderId?(recordFolders(scope).find(f=>f.id===targetFolderId)?.name||'目标文件夹'):'根目录';
+    toast('已归档到「'+fname+'」',{label:'撤销',run:async()=>{rec.folderId=prevFolder;await put(rec);render();}});
+   }catch(err){toast(err.message||'移动失败');}
+   return;
+  }
   if(!cardDragState)return;
   event.preventDefault();
   const {sourceId,targetId,placement}=cardDragState;
   clearMarks();cardDragState=null;
   if(placement&&typeof reorderOrMoveFolder==='function')void reorderOrMoveFolder({scope,sourceId,targetId,placement});
  });
- host.addEventListener('dragend',()=>{clearMarks();cardDragState=null});
+ host.addEventListener('dragend',()=>{clearMarks();cardDragState=null;recordCardDragId=null});
 }
 
 function renderLibraryFolders(){

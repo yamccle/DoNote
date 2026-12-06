@@ -11,12 +11,25 @@ const minimizationCloseEvents=new WeakSet();
 const workspaceMinimizeAnimations=new WeakMap();
 const workspaceModalOrder=[];
 
-// 全局禁用 Esc 退回关闭任何 <dialog> 弹窗（冒泡阶段兜底：保留内层右键菜单/斜杠菜单优先收起，彻底阻断浏览器 CloseWatcher 关窗）
+// 精细化 Esc 保护：仅保护防误触的深度工作/脏编辑弹窗，允许快捷指令、检索、详情、备份、回收站等瞬时/只读弹窗按 Esc 关闭
+const ESC_GUARDED_DIALOG_IDS=new Set(['reader','researchStudioDialog','knowledgeTreeDialog','dropTriageDialog']);
+function shouldGuardDialogEscape(dialog){
+ if(!(dialog instanceof HTMLDialogElement))return false;
+ if(dialog.dataset.guardEsc==='true'||ESC_GUARDED_DIALOG_IDS.has(dialog.id))return true;
+ if(dialog.id==='editor'){
+  const title=$('title')?.value?.trim()||'';
+  const body=($('body')?.innerText||$('body')?.textContent||'').trim();
+  return Boolean(title||body);
+ }
+ return false;
+}
 document.addEventListener('cancel',event=>{
- if(event.target instanceof HTMLDialogElement)event.preventDefault();
+ if(event.target instanceof HTMLDialogElement&&shouldGuardDialogEscape(event.target))event.preventDefault();
 },true);
 document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&!event.defaultPrevented&&document.querySelector('dialog[open]'))event.preventDefault();
+ if(event.key!=='Escape'||event.defaultPrevented)return;
+ const top=topWorkspaceModal();
+ if(top&&shouldGuardDialogEscape(top))event.preventDefault();
 });
 
 document.addEventListener('beforetoggle',event=>{
@@ -46,6 +59,7 @@ function refreshWorkspaceLauncher(){
  if(resumeWorkspaceButton.parentElement!==parent)parent.append(resumeWorkspaceButton);
  const label='返回 '+entry[1].title;
  resumeWorkspaceButton.setAttribute('aria-label',label);resumeWorkspaceButton.title=label;
+ window.dispatchEvent(new Event('donote-tray-refresh'));
 }
 
 function discardMinimizedWorkspaceDialog(id){

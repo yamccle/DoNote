@@ -143,4 +143,84 @@ internal sealed partial class WorkspaceWindow
             }
         }
     }
+
+    private Form companionReaderWindow;
+
+    private bool HandleCompanionReaderCommand(CoreWebView2 web, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        string command;
+        try { command = args.TryGetWebMessageAsString(); }
+        catch { return false; }
+        const string prefix = "open-companion-reader:";
+        if (command == null || !command.StartsWith(prefix, StringComparison.Ordinal)) return false;
+
+        try
+        {
+            var req = json.Deserialize<Dictionary<string, object>>(command.Substring(prefix.Length));
+            string fileId = req != null && req.ContainsKey("fileId") ? Convert.ToString(req["fileId"]) : null;
+            if (!IsValidWebRecordId(fileId)) return true;
+            int page = 1;
+            if (req != null && req.ContainsKey("page")) int.TryParse(Convert.ToString(req["page"]), out page);
+            if (page < 1) page = 1;
+            string title = req != null && req.ContainsKey("title") ? Convert.ToString(req["title"]) : "伴随阅读器";
+            OpenCompanionReaderWindow(web, fileId, page, title);
+        }
+        catch (Exception error)
+        {
+            DesktopDiagnostics.WriteCrashLog("OpenCompanionReader", error);
+        }
+        return true;
+    }
+
+    private async void OpenCompanionReaderWindow(CoreWebView2 workspace, string fileId, int page, string title)
+    {
+        if (companionReaderWindow != null && !companionReaderWindow.IsDisposed)
+        {
+            companionReaderWindow.Activate();
+            if (companionReaderWindow.WindowState == FormWindowState.Minimized)
+                companionReaderWindow.WindowState = FormWindowState.Normal;
+            return;
+        }
+        var win = new Form
+        {
+            Text = "DoNote 伴随阅读窗 · " + (string.IsNullOrWhiteSpace(title) ? "文献阅读" : title.Trim()),
+            Icon = Icon,
+            Size = new Size(1060, 840),
+            MinimumSize = new Size(540, 440),
+            StartPosition = FormStartPosition.CenterScreen
+        };
+        companionReaderWindow = win;
+        var view = new WebView2 { Dock = DockStyle.Fill };
+        win.Controls.Add(view);
+        win.FormClosed += (s, e) => { if (ReferenceEquals(companionReaderWindow, win)) companionReaderWindow = null; };
+        win.Show();
+        try
+        {
+            await view.EnsureCoreWebView2Async(workspace.Environment);
+            if (win.IsDisposed) return;
+            var cw = view.CoreWebView2;
+            cw.Settings.AreDevToolsEnabled = false;
+            cw.Settings.IsStatusBarEnabled = false;
+            cw.Settings.AreHostObjectsAllowed = false;
+            cw.Settings.IsWebMessageEnabled = false;
+            string workspaceAssets = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workspace");
+            cw.SetVirtualHostNameToFolderMapping(WorkspaceHost, workspaceAssets, CoreWebView2HostResourceAccessKind.Deny);
+            cw.NewWindowRequested += (s, e) => { e.Handled = true; };
+            cw.NavigationStarting += (s, e) =>
+            {
+                Uri nav;
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out nav)
+                    && string.Equals(nav.Host, WorkspaceHost, StringComparison.OrdinalIgnoreCase))
+                    return;
+                e.Cancel = true;
+            };
+            string targetUrl = WorkspaceUrl + "?companion=1&fileId=" + Uri.EscapeDataString(fileId) + "&page=" + page;
+            cw.Navigate(targetUrl);
+        }
+        catch (Exception error)
+        {
+            DesktopDiagnostics.WriteCrashLog("OpenCompanionReaderWindow", error);
+            if (!win.IsDisposed) win.Close();
+        }
+    }
 }

@@ -269,10 +269,54 @@
       }
     });
 
+    const searchInput = document.getElementById('desktopSettingsSearch');
+    let returnToSettings = false;
+    const applySettingsSearch = () => {
+      const q = (searchInput?.value || '').trim().toLowerCase();
+      const panes = [...panel.querySelectorAll('.settings-pane')];
+      if (!q) {
+        const activeGroup = panel.querySelector('[data-settings-group][aria-selected="true"]')?.dataset.settingsGroup || 'appearance';
+        for (const pane of panes) {
+          pane.hidden = pane.dataset.settingsPage !== activeGroup;
+          for (const card of pane.querySelectorAll('.settings-card')) card.hidden = false;
+          for (const row of pane.querySelectorAll('.settings-row')) row.hidden = false;
+        }
+        return;
+      }
+      for (const pane of panes) {
+        let paneHits = 0;
+        for (const card of pane.querySelectorAll('.settings-card')) {
+          let cardHits = 0;
+          for (const row of card.querySelectorAll('.settings-row')) {
+            const match = (row.textContent || '').toLowerCase().includes(q);
+            row.hidden = !match;
+            if (match) cardHits++;
+          }
+          card.hidden = cardHits === 0;
+          paneHits += cardHits;
+        }
+        pane.hidden = paneHits === 0;
+      }
+    };
+    searchInput?.addEventListener('input', applySettingsSearch);
+    const subDialogIds = ['translationSettings', 'aiProviderHubDialog', 'videoCaptionSettings', 'aiManager', 'aboutDoNote', 'categoriesDialog', 'trashDialog', 'usersDialog'];
+    for (const id of subDialogIds) {
+      document.getElementById(id)?.addEventListener('close', () => {
+        if (!returnToSettings) return;
+        returnToSettings = false;
+        setTimeout(() => {
+          if (!document.querySelector('dialog[open]') && !panel.matches(':popover-open')) {
+            try { panel.showPopover(); } catch {}
+          }
+        }, 60);
+      });
+    }
+
     panel.addEventListener('beforetoggle', event => {
       const open = event.newState === 'open';
       gear.setAttribute('aria-expanded', String(open));
       if (open) {
+        if (searchInput && searchInput.value) { searchInput.value = ''; applySettingsSearch(); }
         updateTheme();
         refreshSpeechFields();
         syncInlineLangs();
@@ -296,9 +340,13 @@
         invert.disabled = true;
         host.postMessage(command);
       } else if (control === 'aboutDoNote') {
+        returnToSettings = true;
         panel.hidePopover();
         about.showModal();
       } else {
+        if (control && ['openTranslationSettings', 'openAiHubDialog', 'openAiManager', 'openVideoCaptionSettings', 'openTrash', 'usersBtn', 'categoriesBtn'].includes(control)) {
+          returnToSettings = true;
+        }
         panel.hidePopover();
         if (control) document.getElementById(control)?.click();
         else if (command) host.postMessage(command);

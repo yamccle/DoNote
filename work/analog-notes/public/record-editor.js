@@ -241,7 +241,8 @@ async function autoSaveRecord(){
   await clearSavedDraft();
   beginDraftSession();
   editorBaselineSig=draftSignature(captureEditorDraft());
-  render();
+  if(!editorDialog.open)render();
+  else window.__donoteEditorNeedsRender=true;
   const hhmm=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
   $('saveHint').textContent='✓ 已自动保存 · '+hhmm;
   $('formMessage').textContent='';
@@ -296,6 +297,7 @@ async function closeRecordEditor(){
   if(!saved&&!await flushEditorDraft()){toast('草稿尚未保存，请先保存记录。');return}
  }
  if(!busy&&editorDialog.open)editorDialog.close();
+ if(window.__donoteEditorNeedsRender){window.__donoteEditorNeedsRender=false;render();}
 }
 
 $('type').onchange=()=>{

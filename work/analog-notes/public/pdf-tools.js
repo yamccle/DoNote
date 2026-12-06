@@ -359,6 +359,7 @@ async function enhancePdfReader(session, bar, scroller) {
   }
  }
 
+ const panelScrollPos = new Map();
  async function showPanel(mode, toggle = false, picked = capturePdfSelection(session)) {
   if (focusMode) {
    setFocusMode(false, picked, false);
@@ -366,13 +367,17 @@ async function enhancePdfReader(session, bar, scroller) {
   }
   const closing = toggle && mode === currentPanel && !layout.classList.contains('hide-notes');
   if (currentPanel !== mode) {
-   const content = side.querySelector('[data-pdf-panel="' + mode + '"] .pdf-panel-scroll') || side;
-   content.scrollTop = 0;
+   const prevEl = side.querySelector('[data-pdf-panel="' + currentPanel + '"] .pdf-panel-scroll') || side;
+   panelScrollPos.set(currentPanel, prevEl.scrollTop);
   }
   currentPanel = mode;
   layout.classList.toggle('hide-notes', closing);
   if (!closing && compactPdfLayout.matches) layout.classList.add('hide-outline');
   updatePanelControls();
+  if (!closing && panelScrollPos.has(mode)) {
+   const nextEl = side.querySelector('[data-pdf-panel="' + mode + '"] .pdf-panel-scroll') || side;
+   requestAnimationFrame(() => { nextEl.scrollTop = panelScrollPos.get(mode) || 0; });
+  }
   if (closing || mode !== 'translation') translation.cancelQueued();
   else translation.queueSelection(picked);
   await syncSidebarWidth(picked);
@@ -385,9 +390,8 @@ async function enhancePdfReader(session, bar, scroller) {
  };
  session.queueTranslation = picked => {
   if (focusMode || !translation.automaticEnabled || !picked?.quote) return;
-  if (currentPanel !== 'translation' || layout.classList.contains('hide-notes')) {
-   void showPanel('translation', false, picked);
-  } else {
+  // 仅当右侧栏当前处于翻译页签且未收起时自动触发，绝不强抢批注/引用/AI 问答焦点
+  if (currentPanel === 'translation' && !layout.classList.contains('hide-notes')) {
    translation.queueSelection(picked);
   }
  };
@@ -434,7 +438,7 @@ async function enhancePdfReader(session, bar, scroller) {
   scanBanner.classList.remove('is-active');
   scanBanner.textContent = '扫描页 · 框选识字';
   const layer = session.pageBox?.querySelector('.pdf-text-layer');
-  scanBanner.hidden = !layer || layer.textContent.trim().length > 0;
+  scanBanner.hidden = !layer || layer.textContent.trim().length >= 30;
  };
  document.addEventListener('pdf-page-change', event => {
   if (event.detail?.session === session) setTimeout(syncScanHint, 180);
@@ -442,7 +446,7 @@ async function enhancePdfReader(session, bar, scroller) {
  new MutationObserver(syncScanHint).observe(ocrButton, {attributes: true, attributeFilter: ['aria-pressed']});
  setTimeout(syncScanHint, 320);
 
- // 选中文字即现轻量浮动操作条（不遮挡选区，<=10px 贴边，Esc/滚动即收起）
+ // 选中文字即现轻量浮动操作条（内嵌 4 色高亮色点 + 批注/翻译/复制/存笔记/追加/问 AI）
  const floatBar = document.createElement('div');
  floatBar.id = 'pdfSelectionFloatBar';
  floatBar.className = 'pdf-selection-floatbar';
@@ -452,10 +456,34 @@ async function enhancePdfReader(session, bar, scroller) {
  $('reader').append(floatBar);
  signal.addEventListener('abort', () => floatBar.remove(), {once: true});
  const hideFloatBar = () => { floatBar.hidden = true; };
+ const swatchRow = document.createElement('span');
+ swatchRow.className = 'pdf-float-swatches';
+ for (const [colorKey, hex, cname] of [['yellow','#fde047','黄'],['green','#86efac','绿'],['blue','#93c5fd','蓝'],['pink','#f9a8d4','粉']]) {
+  const dot = document.createElement('button');
+  dot.type = 'button';
+  dot.className = 'pdf-float-dot';
+  dot.style.background = hex;
+  dot.title = '用' + cname + '色高亮';
+  dot.setAttribute('aria-label', '用' + cname + '色高亮');
+  dot.onpointerdown = e => e.preventDefault();
+  dot.onclick = async () => {
+   const picked = session.picked || capturePdfSelection(session);
+   if (!picked) { hideFloatBar(); return; }
+   session.markColor = colorKey;
+   if (typeof addPdfMark === 'function') await addPdfMark(session, 'highlight', picked);
+   else tools.querySelector('[data-pdf-mark="highlight"]')?.click();
+   hideFloatBar();
+  };
+  swatchRow.append(dot);
+ }
+ floatBar.append(swatchRow);
  const floatActions = [
-  ['高亮', async () => tools.querySelector('[data-pdf-mark="highlight"]').click()],
+  ['复制', async picked => { try { await navigator.clipboard.writeText(picked.quote || ''); toast('已复制所选原文'); } catch {} }],
   ['翻译', async picked => { await showPanel('translation', false, picked); translation.openSelection(picked); }],
-  ['存笔记', async picked => savePdfExcerpt(session, picked)],
+  ['存笔记', async picked => {
+   if (window.DoNoteScratchpad?.isOpen?.()) { window.DoNoteScratchpad.appendExcerpt(picked, session); }
+   else await savePdfExcerpt(session, picked);
+  }],
   ['追加', async picked => { const id = await askPdfExcerptTarget(floatBar); if (id) await appendPdfExcerpt(session, picked, id); }],
   ['问 AI', async picked => {
    await showPanel('ai');

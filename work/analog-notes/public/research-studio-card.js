@@ -30,12 +30,17 @@
   }
 
   function openCitationTarget(target, dialog, event) {
-    if ((event?.shiftKey || event?.altKey) && window.DoNoteStudioInspector?.openInViewer) {
-      void window.DoNoteStudioInspector.openInViewer(target);
+    // 统一交互：单击 = 同屏原文检视（不关工坊不断流），Shift/Alt+单击 = 全屏大阅读器 / 伴随独立窗
+    if ((event?.shiftKey || event?.altKey) && window.DoNoteStudioInspector?.jumpToFullOrigin) {
+      void window.DoNoteStudioInspector.jumpToFullOrigin(target);
       return;
     }
-    if (window.DoNoteStudioInspector?.jumpToFullOrigin) {
-      void window.DoNoteStudioInspector.jumpToFullOrigin(target);
+    if (window.DoNoteCompanionReader?.isActive?.()) {
+      void window.DoNoteCompanionReader.focusCitation(target);
+      return;
+    }
+    if (window.DoNoteStudioInspector?.openInViewer) {
+      void window.DoNoteStudioInspector.openInViewer(target);
       return;
     }
     void window.DoNoteEvidence.openOrigin(target, () => dialog?.close());

@@ -601,6 +601,28 @@ function showDetail(id, anchor = '') {
     '<div class="detail-body rich-content">' +
     noteBodyHtml(n) +
     '</div>';
+  const metaBar = $('detailContent').querySelector('.meta');
+  if (metaBar && typeof statusOptions !== 'undefined' && Array.isArray(statusOptions[n.type])) {
+    const stSel = document.createElement('select');
+    stSel.id = 'detailQuickStatus';
+    stSel.className = 'detail-quick-select';
+    stSel.setAttribute('aria-label', '快速切换状态');
+    for (const st of statusOptions[n.type]) stSel.append(new Option(st, st, false, st === n.status));
+    stSel.onchange = async () => {
+      const nextSt = stSel.value;
+      const prevTop = $('detailContent').scrollTop;
+      try {
+        await put({ ...n, status: nextSt, updatedAt: new Date().toISOString() });
+        n.status = nextSt;
+        const badge = metaBar.querySelector('.status');
+        if (badge) { badge.textContent = nextSt; badge.dataset.status = nextSt; }
+        render();
+        $('detailContent').scrollTop = prevTop;
+        toast('状态已更新为「' + nextSt + '」');
+      } catch (err) { toast(err.message); }
+    };
+    metaBar.append(stSel);
+  }
   $('pinBtn').textContent = n.pinned ? '取消置顶' : '置顶收藏';
   renderDetailAttachments(n);
   renderResourceLinks(n);
@@ -657,11 +679,16 @@ if ($('detailKnowledgeTreeBtn')) {
 
 $('pinBtn').onclick = async () => {
   const n = records.find(r => r.id === current);
+  if (!n) return;
+  const prevTop = $('detailContent').scrollTop;
   $('pinBtn').disabled = true;
   try {
-    await put({ ...n, pinned: !n.pinned });
+    const nextPinned = !n.pinned;
+    await put({ ...n, pinned: nextPinned });
+    n.pinned = nextPinned;
+    $('pinBtn').textContent = nextPinned ? '取消置顶' : '置顶收藏';
     render();
-    showDetail(n.id);
+    $('detailContent').scrollTop = prevTop;
   } catch (e) {
     toast(e.message);
   } finally {

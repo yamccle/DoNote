@@ -329,11 +329,11 @@
     cmdDialog.setAttribute('aria-label', '快速跳转与指令面板');
     cmdDialog.innerHTML = '<div class="cmdk-head">'
       + KANBAN_ICONS.spark
-      + '<input id="commandPaletteInput" type="search" autocomplete="off" spellcheck="false" placeholder="输入关键词跳转栏目、搜索文献/PPT/笔记，或执行快捷操作…" aria-label="输入指令或搜索词">'
+      + '<input id="commandPaletteInput" type="search" autocomplete="off" spellcheck="false" placeholder="输入关键词跳转栏目、搜索文献/PPT/笔记，或用 > 命令 / 全文 @ 文档…" aria-label="输入指令或搜索词">'
       + '<button type="button" class="icon-button" id="commandPaletteClose" aria-label="关闭指令面板" title="关闭">✕</button>'
       + '</div>'
       + '<div id="commandPaletteList" class="cmdk-list" role="listbox"></div>'
-      + '<footer class="cmdk-foot"><span><kbd>↑↓</kbd> 选择</span><span><kbd>Enter</kbd> 执行</span><span><kbd>Ctrl+K</kbd> 随时呼出</span></footer>';
+      + '<footer class="cmdk-foot"><span><kbd>↑↓</kbd> 选择</span><span><kbd>Enter</kbd> 执行</span><span><kbd>Esc</kbd> 关闭</span><span><kbd>Ctrl+K</kbd> 随时呼出</span></footer>';
     document.body.append(cmdDialog);
     cmdInput = cmdDialog.querySelector('#commandPaletteInput');
     cmdList = cmdDialog.querySelector('#commandPaletteList');
@@ -358,8 +358,22 @@
   }
 
   function buildCommandCandidates(query) {
-    const q = query.trim().toLowerCase();
+    const raw = query.trim();
+    const mode = raw.startsWith('>') ? 'cmd' : raw.startsWith('@') ? 'doc' : raw.startsWith('/') ? 'fulltext' : 'all';
+    const q = (mode === 'all' ? raw : raw.slice(1).trim()).toLowerCase();
     const list = [];
+    if (mode === 'fulltext') {
+      return [{
+        group: '全库正文检索',
+        title: q ? `在 PDF / PPT / 视频正文中搜索「${q.slice(0, 28)}」` : '打开全库全文检索（PDF / PPT / 字幕 / 笔记）',
+        sub: '跨全库检索正文页码、讲义备注、批注与视频字幕时间轴',
+        hint: 'Enter',
+        run: () => {
+          if (typeof window.openWorkspaceFulltextSearch === 'function') window.openWorkspaceFulltextSearch(q);
+          else $('openPdfSearch')?.click();
+        }
+      }];
+    }
     const navTargets = [
       ['all', '前往：' + (names.all || '总览'), '查看精读进度环、近期计划与数据概览'],
       ['resource', '前往：' + (names.resource || '文献与媒体库'), '浏览 PDF、PPT 讲义、离线网页与课程视频'],
@@ -367,27 +381,36 @@
       ['pinned', '前往：' + (names.pinned || '置顶收藏'), '查看重点置顶记录']
     ];
     const actions = [
-      { group: '快捷动作', title: '课题研究工坊（Notebook Studio）', sub: '勾选本机文献/视频/笔记进行实证问答、对比表、张力图谱与出处审查', hint: '工坊', run: () => window.DoNoteStudio?.open?.() },
+      { group: '快捷动作', title: '课题研究工坊', sub: '勾选本机文献/视频/笔记进行实证问答、对比表、张力图谱与出处审查', hint: '工坊', run: () => window.DoNoteStudio?.open?.() },
+      { group: '快捷动作', title: '知识脉络 · 思维树', sub: '打开双视图思维树与文献/视频/笔记关系网', hint: '脉络', run: () => window.DoNoteKnowledgeTree?.open?.() },
+      { group: '快捷动作', title: '悬浮随手研读笔记板', sub: '边读 PDF/PPT/视频边实时追加带出处摘录', hint: '笔记板', run: () => window.DoNoteScratchpad?.toggle?.() },
       { group: '快捷动作', title: '新建记录', sub: '创建笔记、问题课题、日志或阶段计划', hint: 'Ctrl+N', run: () => openNewWorkspaceRecord() },
       { group: '快捷动作', title: '收藏公开网页', sub: '单进程极速抓取正文与配图到本机', hint: 'Web', run: () => { switchView('resource'); $('captureWebPage')?.click(); } },
-      { group: '快捷动作', title: '全库全文检索（PDF / PPT / 字幕 / 笔记）', sub: '跨文档搜索页码、讲义备注与视频时间轴', hint: '全文', run: () => $('openPdfSearch')?.click() },
+      { group: '快捷动作', title: '全库全文检索（PDF / PPT / 字幕 / 笔记）', sub: '跨文档搜索页码、讲义备注与视频时间轴', hint: 'Ctrl+Shift+F', run: () => $('openPdfSearch')?.click() },
       { group: '快捷动作', title: '切换白天 / 夜间外观主题', sub: '在瓷白浅色与深空暗色主题之间切换', hint: '主题', run: () => {
         const dark = document.documentElement.dataset.theme === 'dark';
         window.DoNoteAppearance?.applyTheme(dark ? 'light' : 'dark', true);
       } },
+      { group: '快捷动作', title: '返回上一栏目', sub: '浏览历史后退一步', hint: 'Alt+←', run: () => $('navBack')?.click() },
+      { group: '快捷动作', title: '切换账户 / 工作台', sub: '管理本地研究档案与跨工作台切换', hint: '账户', run: () => $('usersBtn')?.click() },
       ...(!$('desktopSettingsButton')?.hidden ? [{
         group: '快捷动作', title: '打开偏好设置中心', sub: '外观阅读、AI 与翻译语向、资料存储与更新', hint: '设置', run: () => $('desktopSettingsButton')?.click()
       }] : []),
       { group: '快捷动作', title: '备份与恢复工作台', sub: '导出 JSON / ZIP / 大文件流式备份或云端快照', hint: '备份', run: () => $('backupBtn')?.click() }
     ];
-    for (const act of actions) {
-      if (!q || (act.title + ' ' + act.sub).toLowerCase().includes(q)) list.push(act);
-    }
-    for (const [id, title, sub] of navTargets) {
-      if (!q || (title + ' ' + sub).toLowerCase().includes(q)) {
-        list.push({ group: '栏目导航', title, sub, hint: '跳转', run: () => switchView(id) });
+    if (mode !== 'doc') {
+      for (const act of actions) {
+        if (!q || (act.title + ' ' + act.sub).toLowerCase().includes(q)) list.push(act);
+      }
+      if (mode === 'all') {
+        for (const [id, title, sub] of navTargets) {
+          if (!q || (title + ' ' + sub).toLowerCase().includes(q)) {
+            list.push({ group: '栏目导航', title, sub, hint: '跳转', run: () => switchView(id) });
+          }
+        }
       }
     }
+    if (mode === 'cmd') return list;
     const matchedRecords = records
       .filter(r => !r.flashcardKind && (!q || [r.title, r.author || '', r.body.slice(0, 300), ...r.tags, ...(r.attachments || []).map(a => a.name)].join(' ').toLowerCase().includes(q)))
       .slice(0, q ? 14 : 6);
@@ -471,7 +494,6 @@
     if (!ready) return;
     ensureCommandPalette();
     if (cmdDialog.open) { cmdDialog.close(); return; }
-    if (document.querySelector('dialog[open]')) return;
     if ($('desktopSettings')?.matches(':popover-open')) $('desktopSettings').hidePopover();
     cmdInput.value = '';
     cmdActiveIdx = 0;
@@ -484,9 +506,12 @@
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.altKey) return;
     if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'k') {
-      if (document.querySelector('dialog[open]:not(#commandPalette)')) return;
       event.preventDefault();
       openCommandPalette();
+    } else if ((event.ctrlKey || event.metaKey) && event.shiftKey && String(event.key).toLowerCase() === 'f') {
+      event.preventDefault();
+      if (typeof window.openWorkspaceFulltextSearch === 'function') window.openWorkspaceFulltextSearch($('search')?.value?.trim() || '');
+      else $('openPdfSearch')?.click();
     }
   });
 

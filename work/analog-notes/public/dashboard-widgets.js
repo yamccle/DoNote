@@ -379,7 +379,19 @@ function initializeDashboardWidgets(){
    }
   });
  }
- $('widgetKind').innerHTML=Object.entries(DASHBOARD_WIDGETS).map(([kind,[title]])=>'<option value="'+kind+'">'+title+'</option>').join('');
+ $('widgetKind').innerHTML=Object.entries(DASHBOARD_WIDGETS).map(([kind,[title]])=>'<option value="'+kind+'">'+(kind==='paper'?(names.resource||title):title)+'</option>').join('');
+ const widgetFoot=form.querySelector('.modalfoot .right');
+ if(widgetFoot&&!$('widgetResetDefault')){
+  const resetBtn=document.createElement('button');
+  resetBtn.type='button';resetBtn.id='widgetResetDefault';resetBtn.className='secondary';resetBtn.textContent='恢复默认布局';
+  resetBtn.onclick=()=>{
+   if(dashboardSaving)return;
+   dashboardDraft.widgets=structuredClone(dashboardDefaults());
+   renderDashboardEditor();
+   $('widgetMessage').textContent='已恢复默认组件布局，点击保存生效。';
+  };
+  widgetFoot.prepend(resetBtn);
+ }
  $('dashboardCustomize').onclick=()=>{
   if(!ensureReady())return;
   const profile=activeProfile();dashboardDraft={id:profile.id,widgets:structuredClone(dashboardWidgetsFor(profile))};

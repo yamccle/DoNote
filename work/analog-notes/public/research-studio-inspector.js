@@ -267,6 +267,8 @@
     cleanupInspectorMedia();
     activeViewerKey = key;
     syncViewerTabs();
+    const active = viewerTabs.find(t => t.key === key);
+    if (active?.item && active?.pane) void renderViewerPane(active.pane, active.item);
   }
 
   function closeViewerTab(key) {

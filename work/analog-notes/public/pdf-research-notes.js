@@ -40,8 +40,10 @@ async function openPdfEvidence(file,page,rects=[],quote=''){
   return;
  }
  if($('reader').open){
+  window.__donotePreservingReaderTabs=true;
   const closed=new Promise(resolve=>$('reader').addEventListener('close',resolve,{once:true}));
   $('reader').close();await closed;
+  setTimeout(()=>{window.__donotePreservingReaderTabs=false},60);
  }
  await openAttachment(file);
  if(readingSession?.file.id!==file.id)return;

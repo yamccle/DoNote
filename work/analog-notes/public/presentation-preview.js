@@ -359,7 +359,11 @@ async function openPresentationAttachment(file, blob) {
     }
   }) : null;
   $('pptGridToggle').onclick = () => setGridMode(!gridMode);
-  $('pptSearchInput').oninput = () => renderFilmstripAndGrid();
+  let pptSearchTimer = 0;
+  $('pptSearchInput').oninput = () => {
+    clearTimeout(pptSearchTimer);
+    pptSearchTimer = setTimeout(() => renderFilmstripAndGrid(), 180);
+  };
   $('pptFilterNoted').onclick = () => {
     onlyNoted = !onlyNoted;
     $('pptFilterNoted').setAttribute('aria-pressed', String(onlyNoted));

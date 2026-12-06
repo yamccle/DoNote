@@ -426,10 +426,38 @@
       if (backSpan) backSpan.textContent = card.quote;
     }
     const saveBtn = $('flashcardSave');
+    const inHall = view === 'pinned' && tab === 'achievements';
     if (saveBtn) {
+      saveBtn.hidden = inHall;
       saveBtn.textContent = isUnlocked ? '进入成就殿宇' : '前往成就殿宇查看进度';
       saveBtn.disabled = false;
     }
+    const cardDialog = $('analogFlashcard');
+    if (cardDialog && !cardDialog.dataset.deckNavBound) {
+      cardDialog.dataset.deckNavBound = '1';
+      const foot = cardDialog.querySelector('.modalfoot') || cardDialog;
+      const navWrap = document.createElement('div');
+      navWrap.style.cssText = 'display:inline-flex;gap:6px;margin-right:auto';
+      const stepCard = delta => {
+        const curIdx = ACHIEVEMENT_CARDS.findIndex(c => c.kind === cardDialog.dataset.currentKind);
+        const nextCard = ACHIEVEMENT_CARDS[(Math.max(0, curIdx) + delta + ACHIEVEMENT_CARDS.length) % ACHIEVEMENT_CARDS.length];
+        populateFlashcardDialog(nextCard, unlockedSet(activeProfile()).has(nextCard.kind));
+      };
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button'; prevBtn.className = 'secondary'; prevBtn.textContent = '← 上一张';
+      prevBtn.onclick = () => stepCard(-1);
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button'; nextBtn.className = 'secondary'; nextBtn.textContent = '下一张 →';
+      nextBtn.onclick = () => stepCard(1);
+      navWrap.append(prevBtn, nextBtn);
+      foot.prepend(navWrap);
+      cardDialog.addEventListener('keydown', ev => {
+        if (!cardDialog.open) return;
+        if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepCard(-1); }
+        else if (ev.key === 'ArrowRight') { ev.preventDefault(); stepCard(1); }
+      });
+    }
+    if (cardDialog) cardDialog.dataset.currentKind = card.kind;
   }
 
   async function openCardPreview(kind = 'analog-v1', forceUnlockOrigin = false) {

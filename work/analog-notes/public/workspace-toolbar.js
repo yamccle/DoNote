@@ -114,7 +114,7 @@ if(searchBoxWrap&&!$('searchFulltextShortcut')){
  fullBtn.type='button';
  fullBtn.id='searchFulltextShortcut';
  fullBtn.className='searchbox-fulltext-btn';
- fullBtn.title='在 PDF / PPT / 视频正文中全文检索（按 Enter 直达）';
+ fullBtn.title='在 PDF / PPT / 视频正文中全文检索（Ctrl+Shift+F）';
  fullBtn.setAttribute('aria-label','全库全文检索');
  fullBtn.innerHTML='<span>全文</span>';
  fullBtn.onclick=event=>{
@@ -125,14 +125,6 @@ if(searchBoxWrap&&!$('searchFulltextShortcut')){
   else $('openPdfSearch')?.click();
  };
  searchBoxWrap.append(fullBtn);
- $('search')?.addEventListener('keydown',event=>{
-  if(event.key!=='Enter'||event.isComposing)return;
-  const q=$('search').value.trim();
-  if(!q)return;
-  event.preventDefault();
-  if(typeof window.openWorkspaceFulltextSearch==='function')window.openWorkspaceFulltextSearch(q);
-  else $('openPdfSearch')?.click();
- });
 }
 
 const workspaceFiltersPanel=addToolbarPopover('workspaceFilters','筛选');

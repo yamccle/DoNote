@@ -400,7 +400,7 @@
 
   function installModelSelector(dialog, onChange, getScene) {
     const left = dialog.querySelector('.studio-composer-left');
-    if (!left || !window.desktopAiHub || left.dataset.modelSelectorInstalled) return;
+    if (!left || !window.desktopAiHub) return;
     if (!left.dataset.modelSelectorListening) {
       left.dataset.modelSelectorListening = '1';
       window.addEventListener('donote-ai-hub-change', () => installModelSelector(dialog, onChange, getScene));
@@ -418,6 +418,22 @@
       return;
     }
     if (!state.providers?.length) return;
+    if (left.dataset.modelSelectorInstalled) {
+      const existingSel = left.querySelector('#studioModelSelect');
+      if (existingSel) {
+        const refreshed = collectModelOptions();
+        const prevVal = existingSel.value;
+        existingSel.replaceChildren();
+        refreshed.forEach((o, i) => {
+          const opt = document.createElement('option');
+          opt.value = String(i);
+          opt.textContent = o.label;
+          existingSel.append(opt);
+        });
+        if (refreshed[Number(prevVal)]) existingSel.value = prevVal;
+      }
+      return;
+    }
     left.dataset.modelSelectorInstalled = '1';
 
     const options = collectModelOptions();

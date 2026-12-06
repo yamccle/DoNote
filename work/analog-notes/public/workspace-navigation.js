@@ -117,9 +117,11 @@ function hideWorkspaceRailTip(){
  tip.anchor=null;tip.hidden=true;
 }
 function bindWorkspaceRailTip(button,id,count){
- button.onpointerenter=()=>showWorkspaceRailTip(button,id,count,360);
+ button.onpointerenter=()=>{
+  if(document.documentElement.classList.contains('spatial-rail-collapsed'))showWorkspaceRailTip(button,id,count,240);
+ };
  button.onpointerleave=button.onblur=hideWorkspaceRailTip;
- button.onfocus=()=>{if(button.matches(':focus-visible'))showWorkspaceRailTip(button,id,count,0)};
+ button.onfocus=()=>{if(button.matches(':focus-visible')&&document.documentElement.classList.contains('spatial-rail-collapsed'))showWorkspaceRailTip(button,id,count,0)};
 }
 function showWorkspaceRailTip(button,id,count,delay){
  hideWorkspaceRailTip();
@@ -141,7 +143,7 @@ const workspaceRail=$('workspaceRail');
 workspaceRail.addEventListener('scroll',hideWorkspaceRailTip);
 workspaceRail.addEventListener('keydown',event=>{
  if(event.altKey||event.ctrlKey||event.metaKey||!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
- const buttons=[...workspaceRail.querySelectorAll('button[data-rail-view]')];
+ const buttons=[...workspaceRail.querySelectorAll('button:not([hidden])')].filter(b=>b.offsetParent!==null);
  const current=buttons.indexOf(event.target);
  if(current<0)return;
  event.preventDefault();
@@ -149,7 +151,13 @@ workspaceRail.addEventListener('keydown',event=>{
   (current+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
  buttons[next].focus();
 });
-document.addEventListener('keydown',event=>{if(event.key==='Escape')hideWorkspaceRailTip()});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape')hideWorkspaceRailTip();
+ if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.target?.closest?.('input,textarea,[contenteditable="true"]')){
+  if(event.key==='ArrowLeft'){event.preventDefault();moveWorkspaceView(-1);}
+  else if(event.key==='ArrowRight'){event.preventDefault();moveWorkspaceView(1);}
+ }
+});
 
 let workspaceViewMotion;
 function animateWorkspaceView(){

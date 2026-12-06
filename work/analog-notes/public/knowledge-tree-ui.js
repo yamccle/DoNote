@@ -365,9 +365,9 @@
       applyTransform();
     });
     const endPan = () => {
-      if (dragging && !panMoved && (selectedId || previewCtrl?.isOpen())) {
-        selectedId = ''; linkPickerOpen = false; previewExpanded = false;
-        if (previewCtrl?.isOpen()) previewCtrl.close();
+      if (dragging && !panMoved && selectedId) {
+        selectedId = ''; linkPickerOpen = false;
+        // 点空白仅取消节点高亮，不强行关闭已打开的右侧预览窗
         renderCanvasOnly(); renderInspector();
       }
       dragging = false; vp.classList.remove('is-panning');

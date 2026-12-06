@@ -31,7 +31,8 @@ function videoSubtitleJobStatus(job,text,percent=null,changed,state=job.kind?'ru
    fileId:job.ownerId?job.fileId:null,
    profileId:job.profileId,
    openWhileRunning:true,
-   openLabel:'打开视频'
+   openLabel:'打开视频',
+   onCancel:state==='running'?()=>{job.controller?.abort();job.auto?.controller?.abort();}:undefined
   });
  }
 }
@@ -285,7 +286,9 @@ function mountVideoSubtitles(session,blob,content){
    if(!job.auto.enabled)job.auto.controller.abort();
   }
  });
- let lastCues, fields=[], timeline=[], activeRow;
+ let lastCues, fields=[], timeline=[], activeRow, userScrollingList=false, scrollResumeTimer=0;
+ list.addEventListener('wheel',()=>{userScrollingList=true;clearTimeout(scrollResumeTimer);scrollResumeTimer=setTimeout(()=>{userScrollingList=false},4500)},{passive:true});
+ locate.addEventListener('click',()=>{userScrollingList=false;activeRow?.row?.scrollIntoView({behavior:'smooth',block:'center'})});
  if(typeof installVideoLearningControls==='function')installVideoLearningControls(root,video,()=>job.cues,signal);
  if(typeof installVideoSubtitleOverlay==='function')installVideoSubtitleOverlay(root,video,()=>job.cues,signal);
  function time(value){const t=Math.max(0,Number(value)||0),h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=Math.floor(t)%60;return [h,m,s].map(n=>String(n).padStart(2,'0')).join(':')}
@@ -311,6 +314,9 @@ function mountVideoSubtitles(session,blob,content){
   if(!row){current.textContent='播放时显示当前字幕';return}
   row.row.classList.add('is-current');
   row.jump.setAttribute('aria-current','time');
+  if(!userScrollingList&&!video.paused&&row.row.offsetParent!==null){
+   row.row.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
   const cue=entry.cue;
   const en=document.createElement('div'),zh=document.createElement('div');
   en.textContent=cue.en;zh.textContent=cue.zh||'';

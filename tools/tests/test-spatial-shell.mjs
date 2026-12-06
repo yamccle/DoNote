@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收桌面工作台目录，启动回环 Mock LLM 流服务与无头 Edge 浏览器。
- * [OUTPUT]: 端到端验证新一代空间工作台（Spatial Workspace）：三档风格架构切换、顶部多标签条、Neo-Bento 首页、OmniBar 直发 AG-UI 停靠分屏与 HITL 审批、划词直通工坊及无损切回经典模式。
+ * [OUTPUT]: 端到端验证新一代空间工作台（Spatial Workspace）：两档风格架构切换与旧 atelier-glass 平滑回退、顶部多标签条、Neo-Bento 首页、OmniBar 直发 AG-UI 停靠分屏与 HITL 审批、划词直通工坊及无损切回经典模式。
  * [POS]: 空间工作台架构与 UI 革新专项回归门禁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -110,6 +110,18 @@ try {
     aiCredentials.set(pid, { base: llmBaseUrl, model: 'mock-spatial', key: 'k', hasKey: true, hostProxy: false });
   }, { llmBaseUrl: llmBase });
 
+  // 0. Verify legacy 'atelier-glass' smoothly migrates to 'classic'
+  await page.evaluate(() => {
+    localStorage.setItem('donote-ui-style', 'atelier-glass');
+    window.DoNoteAppearance.applyUiStyle('atelier-glass', false);
+  });
+  const migratedStyle = await page.evaluate(() => ({
+    attr: document.documentElement.dataset.uiStyle,
+    stored: localStorage.getItem('donote-ui-style')
+  }));
+  assert.equal(migratedStyle.attr, 'classic');
+  assert.equal(migratedStyle.stored, 'classic');
+
   // 1. Switch to Spatial Workspace mode
   await page.evaluate(() => window.DoNoteAppearance.applyUiStyle('spatial', true));
   await page.waitForSelector('#spatialTabStrip:not([hidden])');
@@ -143,7 +155,7 @@ try {
   assert.equal(classicCheck.dockHidden, true);
   assert.deepEqual(pageErrors, [], 'Spatial Workspace E2E must have zero uncaught errors');
 
-  console.log('PASS test-spatial-shell: 3-tier switch, Tab Strip, Bento Home + OmniBar, Docked AG-UI HITL, Excerpt Bridge & Classic restore all verified.');
+  console.log('PASS test-spatial-shell: 2-tier switch, atelier-glass fallback, Tab Strip, Bento Home + OmniBar, Docked AG-UI HITL, Excerpt Bridge & Classic restore all verified.');
 } finally {
   await browser.close().catch(() => {});
   await new Promise(r => mockLlm.server.close(r));

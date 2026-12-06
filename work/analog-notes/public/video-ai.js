@@ -287,7 +287,11 @@
       badge.className = 'ai-user-page ai-time-chip';
       badge.textContent = '▶ ' + stamp;
       badge.title = '跳回提问时刻 ' + stamp;
-      badge.onclick = () => { video.currentTime = stampSec; };
+      badge.onclick = () => {
+        video.currentTime = stampSec;
+        video.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+        video.play?.().catch(() => {});
+      };
       const qNode = document.createElement('p');
       qNode.className = 'ai-quote';
       qNode.textContent = question;
@@ -322,7 +326,12 @@
           })
         ] : []),
         mkBtn('存为笔记', () => { void saveAsResearchNote(stampSec, question, answer).catch(e => toast(e.message)); }),
-        mkBtn('删除', () => { wrap.remove(); syncEmpty(); }, true)
+        mkBtn('删除', () => {
+          wrap.remove();
+          const idx = history.findIndex(m => m.role === 'assistant' && m.content === answer);
+          if (idx > 0) history.splice(idx - 1, 2);
+          syncEmpty();
+        }, true)
       );
       assistant.append(body, actions);
       wrap.append(user, assistant);

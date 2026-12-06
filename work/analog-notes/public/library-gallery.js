@@ -213,11 +213,18 @@ function updateLibrarySelection(){
  selectAll.disabled=libraryDeleting||!visibleLibraryIds.length;$('libraryDeleteSelected').disabled=libraryDeleting||!count;
  updateLibraryOrganization();
  for(const card of $('records').querySelectorAll('.library-gallery .card')){
+  card.draggable=!librarySelectionMode;
   const selected=selectedLibraryIds.has(card.dataset.id),check=card.querySelector('.gallery-select input');
   check.checked=selected;check.disabled=libraryDeleting;check.parentElement.hidden=!librarySelectionMode;
   card.classList.toggle('library-selected',librarySelectionMode&&selected);
   card.querySelector('.gallery-card-actions').hidden=librarySelectionMode;
   card.querySelector('.gallery-delete').disabled=libraryDeleting;
+ }
+ const pageIds=[...$('records').querySelectorAll('.library-gallery .card[data-id]')].map(c=>c.dataset.id);
+ const selAllBtn=$('librarySelectAll');
+ if(selAllBtn){
+  const pageAllSelected=pageIds.length>0&&pageIds.every(id=>selectedLibraryIds.has(id));
+  selAllBtn.textContent=pageAllSelected?'取消全选':'全选本页 ('+pageIds.length+')';
  }
 }
 function toggleLibraryItem(id){
@@ -235,8 +242,10 @@ async function deleteLibraryItems(ids){
 }
 $('librarySelection').onclick=()=>{librarySelectionMode=!librarySelectionMode;selectedLibraryIds.clear();updateLibrarySelection()};
 $('librarySelectAll').onclick=()=>{
- const all=selectedLibraryIds.size===visibleLibraryIds.length;
- selectedLibraryIds.clear();if(!all)for(const id of visibleLibraryIds)selectedLibraryIds.add(id);
+ const pageIds=[...$('records').querySelectorAll('.library-gallery .card[data-id]')].map(c=>c.dataset.id);
+ const pageAllSelected=pageIds.length>0&&pageIds.every(id=>selectedLibraryIds.has(id));
+ if(pageAllSelected)for(const id of pageIds)selectedLibraryIds.delete(id);
+ else for(const id of pageIds)selectedLibraryIds.add(id);
  updateLibrarySelection();
 };
 $('libraryDeleteSelected').onclick=()=>deleteLibraryItems([...selectedLibraryIds]);

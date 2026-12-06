@@ -72,11 +72,12 @@ function openReaderTabPicker(){
 function renderReaderTabPicker(){
  const q=($('readerTabSearch').value||'').trim().toLowerCase(),host=$('readerTabList'),rows=[];
  for(const note of records)for(const file of note.attachments||[]){
-  if((!fileIsPdf(file)&&!(typeof fileIsPresentation==='function'&&fileIsPresentation(file)))||requiresExternalReader(file))continue;
+  const isMd=/\.(md|markdown)$/i.test(file?.name||'');
+  if((!fileIsPdf(file)&&!(typeof fileIsPresentation==='function'&&fileIsPresentation(file))&&!(typeof fileIsVideo==='function'&&fileIsVideo(file))&&!isMd)||requiresExternalReader(file))continue;
   if(q&&!(note.title+' '+file.name).toLowerCase().includes(q))continue;
   rows.push({note,file});
  }
- host.innerHTML=rows.length?rows.slice(0,100).map(({note,file})=>'<button type="button" class="reader-tab-row" data-tab-open="'+esc(file.id)+'"><span>'+esc(note.title)+'</span><small>'+esc(file.name)+'</small></button>').join(''):'<p class="section-note">没有可多开的 PDF 或 PPT 文档。</p>';
+ host.innerHTML=rows.length?rows.slice(0,100).map(({note,file})=>'<button type="button" class="reader-tab-row" data-tab-open="'+esc(file.id)+'"><span>'+esc(note.title)+'</span><small>'+esc(file.name)+'</small></button>').join(''):'<p class="section-note">没有可多开的 PDF、PPT、Markdown 或视频文档。</p>';
  host.onclick=async event=>{
   const row=event.target.closest('[data-tab-open]');if(!row)return;
   const entry=rows.find(item=>item.file.id===row.dataset.tabOpen);if(!entry)return;
@@ -86,6 +87,7 @@ function renderReaderTabPicker(){
    const blob=await readBlob(entry.file.id,profile,{fromSync:true});
    if($('reader').open&&readingSession===session&&appState.activeId===profile){
     if(typeof fileIsPresentation==='function'&&fileIsPresentation(entry.file))await openPresentationAttachment(entry.file,blob);
+    else if(/\.(md|markdown)$/i.test(entry.file?.name||'')&&window.DoNoteMarkdownPreview?.open)await window.DoNoteMarkdownPreview.open(entry.file,blob);
     else await openReadableAttachment(entry.file,blob);
    }
   }catch(error){toast(error.message)}
@@ -97,7 +99,7 @@ document.addEventListener('pdf-page-change',event=>{
 });
 $('reader').addEventListener('close',()=>{
  setTimeout(()=>{
-  if($('reader').open)return;
+  if($('reader').open||window.__donotePreservingReaderTabs)return;
   readerTabs.length=0;activeReaderTab=null;renderReaderTabStrip();
  },0);
 });

@@ -209,6 +209,10 @@ main {padding: var(--space-6)}
 /* 9 · toast actions (撤销) and the recycle bin rows */
 .toast {display: flex; align-items: center; gap: 10px}
 .toast[popover] {inset: auto auto 25px 50%; margin: 0; overflow: visible}
+body:has(dialog[open]) .toast[popover], body:has(dialog[open]) .toast {
+  inset: 16px 20px auto auto; transform: none; max-width: min(460px, 88vw);
+}
+:root.desktop-host #workspaceRail .rail-studio-btn {display: none !important}
 .toast button {
   margin-inline-start: auto; padding: 2px 10px; border: 1px solid currentColor;
   border-radius: var(--radius-control); background: transparent; color: inherit;
