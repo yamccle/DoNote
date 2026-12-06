@@ -126,7 +126,7 @@ try {
   assert.equal(toolbar.hasClose, true, 'Toolbar must include close');
   assert.equal(toolbar.bodyLocked, true, 'MD preview must lock body scroll');
 
-  await page.locator('.md-preview-actions button', { hasText: '还原' }).click();
+  await page.locator('.md-preview-actions button', { hasText: '退出全屏' }).click();
   assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), false, 'Restore must shrink the reader to a floating window');
   await page.locator('.md-preview-actions button', { hasText: '全屏' }).click();
   assert.equal(await page.evaluate(() => document.getElementById('reader').classList.contains('md-preview-full')), true, 'Fullscreen toggle must enlarge the reader again');

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 接收 HTTP 请求、管理令牌或独立助手令牌，以及本地持久化目录参数。
- * [OUTPUT]: 暴露 createBridge，提供工作台快照发布、MCP 工具协议、任务队列与 /api/sync/v1 多端同步路由。
- * [POS]: 本机与自建节点共用的 Node.js 接入与同步网关，衔接 sync-v1.mjs 与 mcp.mjs。
+ * [OUTPUT]: 暴露 createBridge，提供工作台快照发布、MCP 工具协议、AG-UI 1.0 实时事件流运行时、任务队列与 /api/sync/v1 多端同步路由。
+ * [POS]: 本机与自建节点共用的 Node.js 接入与同步网关，衔接 sync-v1.mjs、mcp.mjs 与 ag-ui.mjs。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import http from 'node:http';
@@ -13,6 +13,7 @@ import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath} from 'node:url';
 import {serveMcp} from './mcp.mjs';
+import {createAgUiRuntime} from './ag-ui.mjs';
 import {createSyncStore,handleSyncV1} from './sync-v1.mjs';
 import {createAccountApi} from './account-v1.mjs';
 
@@ -77,6 +78,7 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
  const log=(s,actor,event,details={})=>{s.audit.push({id:crypto.randomUUID(),at:new Date().toISOString(),actor,event,...details});s.audit=s.audit.slice(-2000)};
  const ownerHash=digest(adminToken);
  const accounts=createAccountApi({fail,digest,equalHash,bounded,jsonBody,transact,getState:()=>state,log});
+ let agUi=null;
  function identity(req){const token=req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];if(!token)throw fail('需要 Bearer 令牌。',401);const device=accounts.identifyDevice(token,state);if(device)return device;const hash=digest(token);if(equalHash(hash,ownerHash))return {owner:true,id:'owner'};const agent=state.agents.find(a=>!a.revoked&&equalHash(a.tokenHash,hash));if(!agent)throw fail('令牌无效或已撤销。',401);return agent}
  const scope=(who,permission)=>{if(!who.owner&&!who.scopes.includes(permission))throw fail('此助手没有 '+permission+' 权限。',403)};
  const owner=who=>{if(!who.owner)throw fail('此操作仅限管理令牌。',403)};
@@ -287,6 +289,7 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
     return task;
  }
  const originAllowed=origin=>!origin||origin==='https://yams-one.example'||allowedOrigins.includes(origin)||/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+ agUi=createAgUiRuntime({version:VERSION,fail,identifier,bounded,jsonBody,getState:()=>state,enqueueTask,log});
  const server=http.createServer(async(req,res)=>{
   const origin=req.headers.origin;
   if(origin&&originAllowed(origin)){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET,POST,PUT,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,X-File-Name,X-Profile-Id,MCP-Protocol-Version,Mcp-Method,Mcp-Name');res.setHeader('Access-Control-Allow-Private-Network','true')}
@@ -297,7 +300,7 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
    if(req.method==='OPTIONS'){res.writeHead(204);res.end();return}
    const url=new URL(req.url,'http://localhost'),route=url.pathname;
    if(await accounts.handle(req,route,reply))return;
-   if(req.method==='GET'&&route==='/health')return reply({service:'analog-notes-ai-bridge',version:VERSION,storage:'durable queue; browser applies changes',mcp:'/mcp'});
+   if(req.method==='GET'&&route==='/health')return reply({service:'analog-notes-ai-bridge',version:VERSION,storage:'durable queue; browser applies changes',mcp:'/mcp',agUi:'/v1/ag-ui/runs'});
    if(req.method==='GET'&&route==='/openapi.json'){const spec=JSON.parse(await fs.readFile(new URL('./openapi.json',import.meta.url),'utf8'));return reply(spec)}
    if(route==='/mcp'){
     res.setHeader('WWW-Authenticate','Bearer realm="YamsOne"');
@@ -308,6 +311,7 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
    }
    const who=identity(req);
    if(route.startsWith('/api/sync/v1/')&&await handleSyncV1({req,res,url,route,who,owner,fail,identifier,bounded,jsonBody,transact,getState:()=>state,log,syncStore,reply}))return;
+   if(route.startsWith('/v1/ag-ui/')&&await agUi.handle({req,res,route,who,reply}))return;
    if(route==='/api/admin/profiles'&&req.method==='POST'){
     owner(who);const input=await jsonBody(req);if(!identifier(input.id)||!bounded(input.name,80,true)||!Array.isArray(input.categories)||input.categories.length>30||!Array.isArray(input.records)||input.records.length>100000)throw fail('工作台快照格式无效。');
     if(input.categories.some(c=>!identifier(c.id)||!bounded(c.name,80,true)||!Array.isArray(c.statuses)||c.statuses.some(s=>!bounded(s,30,true))))throw fail('栏目格式无效。');

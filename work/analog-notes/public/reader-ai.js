@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 PDF 阅读会话、页面文字/截图上下文、桌面 AI 模型凭证桥及内置 Marked + KaTeX。
- * [OUTPUT]: 提供 getAiModelConfig、openAiModelSettings、renderAiAnswerRich、installReaderAi 与带思考档位/reasoning_content 解析的 requestAiChatStream。
+ * [OUTPUT]: 提供 getAiModelConfig、openAiModelSettings、renderAiAnswerRich、installReaderAi 与同步广播 AG-UI 标准生命周期事件的 requestAiChatStream。
  * [POS]: PDF 右侧栏「AI 问答」模块，支持工程精读快捷提问、流式回答、LaTeX 公式排版、页码芯片回跳与沉淀笔记。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -207,10 +207,40 @@ function applyLocalReasoning(config,tier,body){
  else if(mode==='think'&&tier==='deep')body.enable_thinking=true;
 }
 
-async function requestAiChatStream({config,scene='reader',profileId='',messages,signal,onDelta,onReasoning,modelId='',providerId='',tier=''}){
+async function requestAiChatStream({config,scene='reader',profileId='',messages,signal,onDelta,onReasoning,modelId='',providerId='',tier='',suppressBus=false}){
+ const busRunId=suppressBus?'':'passive_'+crypto.randomUUID().slice(0,10);
+ let busPrevText=0,busPrevReason=0,busReasonOpen=false,busTextOpen=false;
+ const busEmit=(type,extra={})=>{if(!suppressBus)window.DoNoteAgUi?.emitPassiveEvent?.(type,{runId:busRunId,scene,profileId,...extra});};
+ const wrapReasoning=partial=>{
+  onReasoning?.(partial);
+  if(!suppressBus&&typeof partial==='string'){
+   const piece=partial.slice(busPrevReason);busPrevReason=partial.length;
+   if(piece){if(!busReasonOpen){busReasonOpen=true;busEmit('REASONING_START');}busEmit('REASONING_MESSAGE_CONTENT',{delta:piece});}
+  }
+ };
+ const wrapDelta=partial=>{
+  onDelta?.(partial);
+  if(!suppressBus&&typeof partial==='string'){
+   const piece=partial.slice(busPrevText);busPrevText=partial.length;
+   if(piece){
+    if(busReasonOpen){busReasonOpen=false;busEmit('REASONING_END');}
+    if(!busTextOpen){busTextOpen=true;busEmit('TEXT_MESSAGE_START',{role:'assistant'});}
+    busEmit('TEXT_MESSAGE_CONTENT',{delta:piece});
+   }
+  }
+ };
+ busEmit('RUN_STARTED');
+ const finalizeBus=(outcome,errorMsg='')=>{
+  if(suppressBus)return;
+  if(busReasonOpen)busEmit('REASONING_END');
+  if(busTextOpen)busEmit('TEXT_MESSAGE_END');
+  if(outcome==='error')busEmit('RUN_ERROR',{message:errorMsg});
+  else busEmit('RUN_FINISHED',{outcome});
+ };
+ try{
  if(aiModelHost&&config?.hostProxy){
   const id=crypto.randomUUID();
-  return new Promise((resolve,reject)=>{
+  const hostRes=await new Promise((resolve,reject)=>{
    if(signal?.aborted){const abortErr=new DOMException('Aborted','AbortError');reject(abortErr);return}
    let settled=false;
    const cleanup=()=>{
@@ -227,8 +257,8 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
    pendingAiChatStreams.set(id,data=>{
     if(settled)return;
     if(data.type==='donote-ai-chat-delta'){
-     if(typeof data.content==='string'&&data.content)onDelta?.(data.content);
-     if(typeof data.reasoning==='string'&&data.reasoning)onReasoning?.(data.reasoning);
+     if(typeof data.content==='string'&&data.content)wrapDelta(data.content);
+     if(typeof data.reasoning==='string'&&data.reasoning)wrapReasoning(data.reasoning);
      return;
     }
     settled=true;cleanup();
@@ -239,7 +269,7 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
      reject(err);
      return;
     }
-    if(typeof data.reasoning==='string'&&data.reasoning)onReasoning?.(data.reasoning);
+    if(typeof data.reasoning==='string'&&data.reasoning)wrapReasoning(data.reasoning);
     resolve(String(data.content||''));
    });
    try{
@@ -248,6 +278,8 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
     settled=true;cleanup();reject(err);
    }
   });
+  finalizeBus('success');
+  return hostRes;
  }
  const body={model:config.model,stream:true,messages};
  if(tier)applyLocalReasoning(config,tier,body);
@@ -262,7 +294,13 @@ async function requestAiChatStream({config,scene='reader',profileId='',messages,
   err.status=response.status;
   throw err;
  }
- return readAiCompletionText(response,onDelta,onReasoning);
+ const textRes=await readAiCompletionText(response,wrapDelta,wrapReasoning);
+ finalizeBus('success');
+ return textRes;
+ }catch(err){
+  finalizeBus(err?.name==='AbortError'?'cancelled':'error',err?.message||'');
+  throw err;
+ }
 }
 
 function installReaderAi(session){

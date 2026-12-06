@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteEvidence、window.DoNoteStudio、requestAiChatStream、getAiModelConfig 与 openAiModelSettings。
- * [OUTPUT]: 挂载 window.DoNoteStudioTools，驱动研究工坊右栏「分析」（对比矩阵、张力图谱、证据审查官）与「产出」（简报/闪卡、AI 草稿箱）两组页签。
+ * [OUTPUT]: 挂载 window.DoNoteStudioTools，驱动研究工坊右栏「分析」（对比矩阵、张力图谱、证据审查官）与「产出」（简报/闪卡、AI 草稿箱）两组页签，并向 AG-UI 状态补丁层开放结构化同步与回滚接口。
  * [POS]: 承接 NotebookLM Studio 理念的工科与学术产出层，所有生成物先经原文校验与草稿确认再落库，杜绝静默污染用户记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -129,6 +129,96 @@
   }
 
   // ── 1. 实证对比矩阵 (Table Builder) ──
+  function renderMatrixResult(resultHost, columns, rows, chunks = []) {
+    resultHost.replaceChildren();
+    const wrap = document.createElement('div');
+    wrap.className = 'studio-matrix-wrap';
+    const table = document.createElement('table');
+    table.className = 'studio-matrix-table';
+    const thead = document.createElement('thead');
+    const trHead = document.createElement('tr');
+    for (const h of ['采用', '资料', ...columns, '出处核验']) {
+      const th = document.createElement('th');
+      th.textContent = h;
+      trHead.append(th);
+    }
+    thead.append(trHead);
+    const tbody = document.createElement('tbody');
+    const rowRefs = [];
+
+    for (const r of rows.slice(0, 24)) {
+      const evIdx = Math.max(0, (Number(r.evidenceIndex) || 1) - 1);
+      const ev = chunks[evIdx] || chunks[0] || null;
+      const verify = ev ? window.DoNoteEvidence.verifyCitation(r.quote || '', ev) : { status: 'inferred', badge: '推断' };
+      const tr = document.createElement('tr');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      const tdCheck = document.createElement('td');
+      tdCheck.append(cb);
+      const tdTitle = document.createElement('td');
+      tdTitle.textContent = r.sourceTitle || ev?.title || '资料';
+      tr.append(tdCheck, tdTitle);
+
+      const cellInputs = columns.map(col => {
+        const td = document.createElement('td');
+        const inp = document.createElement('input');
+        inp.value = String(r.cells?.[col] ?? '—');
+        td.append(inp);
+        tr.append(td);
+        return { col, inp };
+      });
+
+      const tdCite = document.createElement('td');
+      if (ev) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'studio-cite-pill';
+        pill.dataset.citeTrust = verify.status;
+        pill.textContent = `${verify.status === 'verified' ? '✓' : verify.status === 'approx' ? '≈' : '?'} ${ev.locLabel}`;
+        pill.title = `${verify.badge}\n“${(r.quote || ev.quote || '').slice(0, 140)}”`;
+        pill.onclick = () => {
+          if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
+          else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+        };
+        tdCite.append(pill);
+      }
+      tr.append(tdCite);
+      tbody.append(tr);
+      rowRefs.push({ cb, sourceTitle: tdTitle.textContent, cellInputs, ev });
+    }
+    table.append(thead, tbody);
+    wrap.append(table);
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'primary';
+    saveBtn.textContent = '将勾选行存入 AI 草稿箱（附带双向出处）';
+    saveBtn.onclick = () => {
+      const picked = rowRefs.filter(x => x.cb.checked);
+      if (!picked.length) { toast('请至少勾选一行。'); return; }
+      const headerMd = `| 资料 | ${columns.join(' | ')} | 出处 |\n| --- | ${columns.map(() => '---').join(' | ')} | --- |`;
+      const bodyMd = picked.map(x => {
+        const vals = x.cellInputs.map(c => c.inp.value.replace(/\|/g, '\\|').trim() || '—');
+        return `| ${x.sourceTitle.replace(/\|/g, '\\|')} | ${vals.join(' | ')} | ${x.ev ? x.ev.locLabel : ''} |`;
+      }).join('\n');
+      const links = window.DoNoteEvidence.toRecordEvidenceLinks(picked.map(x => x.ev).filter(Boolean));
+      window.DoNoteEvidence.saveDraft({
+        kind: 'comparison-matrix',
+        recordType: 'paper',
+        title: `跨文献对比矩阵：${columns.slice(0, 3).join(' · ')}`,
+        body: `### 跨文献实证对比矩阵\n\n${headerMd}\n${bodyMd}`,
+        tags: ['实证对比矩阵', '研究工坊'],
+        ...links
+      });
+      syncDraftBadge();
+      activateTab('drafts');
+      toast('对比矩阵已存入草稿箱，确认后即可写入记录库');
+    };
+    resultHost.append(wrap, saveBtn);
+    return rowRefs.length;
+  }
+
   function bindTableBuilder(pane) {
     pane.innerHTML = `
       <div class="studio-tool-box">
@@ -185,93 +275,8 @@
         });
         const rows = JSON.parse(stripJsonFence(raw));
         if (!Array.isArray(rows) || !rows.length) throw new Error('未能提取出有效对比行。');
-
-        const wrap = document.createElement('div');
-        wrap.className = 'studio-matrix-wrap';
-        const table = document.createElement('table');
-        table.className = 'studio-matrix-table';
-        const thead = document.createElement('thead');
-        const trHead = document.createElement('tr');
-        for (const h of ['采用', '资料', ...columns, '出处核验']) {
-          const th = document.createElement('th');
-          th.textContent = h;
-          trHead.append(th);
-        }
-        thead.append(trHead);
-        const tbody = document.createElement('tbody');
-        const rowRefs = [];
-
-        for (const r of rows.slice(0, 24)) {
-          const evIdx = Math.max(0, (Number(r.evidenceIndex) || 1) - 1);
-          const ev = retrieval.chunks[evIdx] || retrieval.chunks[0];
-          const verify = window.DoNoteEvidence.verifyCitation(r.quote || '', ev);
-          const tr = document.createElement('tr');
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.checked = true;
-          const tdCheck = document.createElement('td');
-          tdCheck.append(cb);
-          const tdTitle = document.createElement('td');
-          tdTitle.textContent = r.sourceTitle || ev?.title || '资料';
-          tr.append(tdCheck, tdTitle);
-
-          const cellInputs = columns.map(col => {
-            const td = document.createElement('td');
-            const inp = document.createElement('input');
-            inp.value = String(r.cells?.[col] ?? '—');
-            td.append(inp);
-            tr.append(td);
-            return { col, inp };
-          });
-
-          const tdCite = document.createElement('td');
-          if (ev) {
-            const pill = document.createElement('button');
-            pill.type = 'button';
-            pill.className = 'studio-cite-pill';
-            pill.dataset.citeTrust = verify.status;
-            pill.textContent = `${verify.status === 'verified' ? '✓' : verify.status === 'approx' ? '≈' : '?'} ${ev.locLabel}`;
-            pill.title = `${verify.badge}\n“${(r.quote || ev.quote || '').slice(0, 140)}”`;
-            pill.onclick = () => {
-              if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
-              else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
-            };
-            tdCite.append(pill);
-          }
-          tr.append(tdCite);
-          tbody.append(tr);
-          rowRefs.push({ cb, sourceTitle: tdTitle.textContent, cellInputs, ev });
-        }
-        table.append(thead, tbody);
-        wrap.append(table);
-
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.className = 'primary';
-        saveBtn.textContent = '将勾选行存入 AI 草稿箱（附带双向出处）';
-        saveBtn.onclick = () => {
-          const picked = rowRefs.filter(x => x.cb.checked);
-          if (!picked.length) { toast('请至少勾选一行。'); return; }
-          const headerMd = `| 资料 | ${columns.join(' | ')} | 出处 |\n| --- | ${columns.map(() => '---').join(' | ')} | --- |`;
-          const bodyMd = picked.map(x => {
-            const vals = x.cellInputs.map(c => c.inp.value.replace(/\|/g, '\\|').trim() || '—');
-            return `| ${x.sourceTitle.replace(/\|/g, '\\|')} | ${vals.join(' | ')} | ${x.ev ? x.ev.locLabel : ''} |`;
-          }).join('\n');
-          const links = window.DoNoteEvidence.toRecordEvidenceLinks(picked.map(x => x.ev).filter(Boolean));
-          window.DoNoteEvidence.saveDraft({
-            kind: 'comparison-matrix',
-            recordType: 'paper',
-            title: `跨文献对比矩阵：${columns.slice(0, 3).join(' · ')}`,
-            body: `### 跨文献实证对比矩阵\n\n${headerMd}\n${bodyMd}`,
-            tags: ['实证对比矩阵', '研究工坊'],
-            ...links
-          });
-          syncDraftBadge();
-          activateTab('drafts');
-          toast('对比矩阵已存入草稿箱，确认后即可写入记录库');
-        };
-        resultHost.append(wrap, saveBtn);
-        statusEl.textContent = `已完成 ${rowRefs.length} 行对比抽取与原文核验。`;
+        const count = renderMatrixResult(resultHost, columns, rows, retrieval.chunks);
+        statusEl.textContent = `已完成 ${count} 行对比抽取与原文核验。`;
       } catch (err) {
         statusEl.textContent = `对比抽取未完成：${err.message}`;
       } finally {
@@ -281,6 +286,86 @@
   }
 
   // ── 2. 文献张力与证据图谱 (Tension & Evidence Map) ──
+  function renderTensionMapResult(resultHost, focus, mapData, chunks = []) {
+    resultHost.replaceChildren();
+    const lanes = [
+      ['consensus', '共识与理论基石'],
+      ['evolution', '方法演进与改进'],
+      ['tensions', '跨文献分歧与折中张力'],
+      ['gaps', '待验证空白与边界']
+    ];
+    const citedSet = new Set();
+    const mdLines = [`### 文献张力与证据图谱${focus ? '：' + focus : ''}`];
+
+    for (const [key, label] of lanes) {
+      const items = Array.isArray(mapData?.[key]) ? mapData[key] : [];
+      if (!items.length) continue;
+      mdLines.push(`\n#### ${label}`);
+      const laneEl = document.createElement('section');
+      laneEl.className = 'studio-map-lane';
+      const h4 = document.createElement('h4');
+      h4.textContent = label;
+      laneEl.append(h4);
+
+      for (const node of items) {
+        const card = document.createElement('div');
+        card.className = 'studio-map-node';
+        const p = document.createElement('div');
+        p.textContent = node.claim || '';
+        const foot = document.createElement('div');
+        foot.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;align-items:center';
+        const refs = Array.isArray(node.refs) ? node.refs : [];
+        for (const rNum of refs) {
+          const ev = chunks[Number(rNum) - 1];
+          if (!ev) continue;
+          citedSet.add(ev);
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'studio-cite-pill';
+          pill.dataset.citeTrust = 'verified';
+          pill.textContent = `E${rNum}·${ev.locLabel}`;
+          pill.onclick = () => {
+            if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
+            else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+          };
+          foot.append(pill);
+        }
+        const drill = document.createElement('button');
+        drill.type = 'button';
+        drill.className = 'secondary';
+        drill.style.cssText = 'padding:2px 8px;min-height:24px;font-size:12px;margin-left:auto';
+        drill.textContent = '下钻追问';
+        drill.onclick = () => {
+          void window.DoNoteStudio.ask(`请针对这一张力节点深入剖析原文依据与实验细节：「${node.claim}」`);
+        };
+        foot.append(drill);
+        card.append(p, foot);
+        laneEl.append(card);
+        mdLines.push(`- ${node.claim}`);
+      }
+      resultHost.append(laneEl);
+    }
+
+    const saveMapBtn = document.createElement('button');
+    saveMapBtn.type = 'button';
+    saveMapBtn.className = 'secondary';
+    saveMapBtn.textContent = '将张力图谱存入草稿箱';
+    saveMapBtn.onclick = () => {
+      const links = window.DoNoteEvidence.toRecordEvidenceLinks([...citedSet]);
+      window.DoNoteEvidence.saveDraft({
+        kind: 'tension-map',
+        recordType: 'paper',
+        title: `文献张力图谱：${focus || '跨文献脉络梳理'}`,
+        body: mdLines.join('\n'),
+        tags: ['张力图谱', '研究工坊'],
+        ...links
+      });
+      syncDraftBadge();
+      activateTab('drafts');
+    };
+    resultHost.append(saveMapBtn);
+  }
+
   function bindTensionMap(pane) {
     pane.innerHTML = `
       <div class="studio-tool-box">
@@ -322,82 +407,7 @@
           ]
         });
         const mapData = JSON.parse(stripJsonFence(raw));
-        const lanes = [
-          ['consensus', '共识与理论基石'],
-          ['evolution', '方法演进与改进'],
-          ['tensions', '跨文献分歧与折中张力'],
-          ['gaps', '待验证空白与边界']
-        ];
-        const citedSet = new Set();
-        const mdLines = [`### 文献张力与证据图谱${focus ? '：' + focus : ''}`];
-
-        for (const [key, label] of lanes) {
-          const items = Array.isArray(mapData?.[key]) ? mapData[key] : [];
-          if (!items.length) continue;
-          mdLines.push(`\n#### ${label}`);
-          const laneEl = document.createElement('section');
-          laneEl.className = 'studio-map-lane';
-          const h4 = document.createElement('h4');
-          h4.textContent = label;
-          laneEl.append(h4);
-
-          for (const node of items) {
-            const card = document.createElement('div');
-            card.className = 'studio-map-node';
-            const p = document.createElement('div');
-            p.textContent = node.claim || '';
-            const foot = document.createElement('div');
-            foot.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;align-items:center';
-            const refs = Array.isArray(node.refs) ? node.refs : [];
-            for (const rNum of refs) {
-              const ev = retrieval.chunks[Number(rNum) - 1];
-              if (!ev) continue;
-              citedSet.add(ev);
-              const pill = document.createElement('button');
-              pill.type = 'button';
-              pill.className = 'studio-cite-pill';
-              pill.dataset.citeTrust = 'verified';
-              pill.textContent = `E${rNum}·${ev.locLabel}`;
-              pill.onclick = () => {
-                if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
-                else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
-              };
-              foot.append(pill);
-            }
-            const drill = document.createElement('button');
-            drill.type = 'button';
-            drill.className = 'secondary';
-            drill.style.cssText = 'padding:2px 8px;min-height:24px;font-size:12px;margin-left:auto';
-            drill.textContent = '下钻追问';
-            drill.onclick = () => {
-              void window.DoNoteStudio.ask(`请针对这一张力节点深入剖析原文依据与实验细节：「${node.claim}」`);
-            };
-            foot.append(drill);
-            card.append(p, foot);
-            laneEl.append(card);
-            mdLines.push(`- ${node.claim}`);
-          }
-          resultHost.append(laneEl);
-        }
-
-        const saveMapBtn = document.createElement('button');
-        saveMapBtn.type = 'button';
-        saveMapBtn.className = 'secondary';
-        saveMapBtn.textContent = '将张力图谱存入草稿箱';
-        saveMapBtn.onclick = () => {
-          const links = window.DoNoteEvidence.toRecordEvidenceLinks([...citedSet]);
-          window.DoNoteEvidence.saveDraft({
-            kind: 'tension-map',
-            recordType: 'paper',
-            title: `文献张力图谱：${focus || '跨文献脉络梳理'}`,
-            body: mdLines.join('\n'),
-            tags: ['张力图谱', '研究工坊'],
-            ...links
-          });
-          syncDraftBadge();
-          activateTab('drafts');
-        };
-        resultHost.append(saveMapBtn);
+        renderTensionMapResult(resultHost, focus, mapData, retrieval.chunks);
         statusEl.textContent = '图谱已生成 · 点击任意节点可回跳原文或在中栏继续下钻追问。';
       } catch (err) {
         statusEl.textContent = `图谱生成失败：${err.message}`;
@@ -548,7 +558,52 @@
     };
   }
 
-  // ── 4. 大纲优先简报 & 溯源复习闪卡 (Briefing & Flashcards) ──
+  function renderFlashcardsResult(quizHost, cards, chunks = []) {
+    quizHost.replaceChildren();
+    for (const [idx, c] of cards.slice(0, 6).entries()) {
+      const ev = chunks[(Number(c.ref) || 1) - 1];
+      const cardEl = document.createElement('div');
+      cardEl.className = 'studio-flashcard';
+      const qEl = document.createElement('strong');
+      qEl.textContent = `Q${idx + 1}. ${c.q}`;
+      const aEl = document.createElement('div');
+      aEl.hidden = true;
+      aEl.style.cssText = 'padding-top:6px;border-top:1px dashed var(--line);color:var(--text-soft);font-size:12.5px';
+      aEl.textContent = c.a;
+      const bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:6px;align-items:center';
+      const flipHint = document.createElement('span');
+      flipHint.className = 'studio-muted-note';
+      flipHint.textContent = '点击显示解析';
+      bar.append(flipHint);
+      if (ev) {
+        const cite = document.createElement('button');
+        cite.type = 'button';
+        cite.className = 'studio-cite-pill';
+        cite.dataset.citeTrust = 'verified';
+        cite.textContent = `原文 · ${ev.locLabel}`;
+        cite.onclick = e => {
+          e.stopPropagation();
+          if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
+          else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
+        };
+        bar.append(cite);
+      }
+      const gotBtn = document.createElement('button');
+      gotBtn.type = 'button';
+      gotBtn.className = 'secondary';
+      gotBtn.style.cssText = 'margin-left:auto;min-height:24px;padding:2px 8px;font-size:12px';
+      gotBtn.textContent = '已掌握';
+      gotBtn.onclick = e => { e.stopPropagation(); cardEl.classList.toggle('is-mastered'); };
+      bar.append(gotBtn);
+      cardEl.onclick = () => {
+        aEl.hidden = !aEl.hidden;
+        flipHint.textContent = aEl.hidden ? '点击显示解析' : '点击收起解析';
+      };
+      cardEl.append(qEl, aEl, bar);
+      quizHost.append(cardEl);
+    }
+  }
   function bindBriefingAndQuiz(pane) {
     pane.innerHTML = `
       <div class="studio-tool-box">
@@ -637,52 +692,7 @@
         });
         const cards = JSON.parse(stripJsonFence(raw));
         if (!Array.isArray(cards)) throw new Error('闪卡格式解析失败。');
-        for (const [idx, c] of cards.slice(0, 6).entries()) {
-          const ev = retrieval.chunks[(Number(c.ref) || 1) - 1];
-          const cardEl = document.createElement('div');
-          cardEl.className = 'studio-flashcard';
-          const qEl = document.createElement('strong');
-          qEl.textContent = `Q${idx + 1}. ${c.q}`;
-          const aEl = document.createElement('div');
-          aEl.hidden = true;
-          aEl.style.cssText = 'padding-top:6px;border-top:1px dashed var(--line);color:var(--text-soft);font-size:12.5px';
-          aEl.textContent = c.a;
-          const bar = document.createElement('div');
-          bar.style.cssText = 'display:flex;gap:6px;align-items:center';
-          const flipHint = document.createElement('span');
-          flipHint.className = 'studio-muted-note';
-          flipHint.textContent = '点击显示解析';
-          bar.append(flipHint);
-          if (ev) {
-            const cite = document.createElement('button');
-            cite.type = 'button';
-            cite.className = 'studio-cite-pill';
-            cite.dataset.citeTrust = 'verified';
-            cite.textContent = `原文 · ${ev.locLabel}`;
-            cite.onclick = e => {
-              e.stopPropagation();
-              if (window.DoNoteStudioInspector?.jumpToFullOrigin) void window.DoNoteStudioInspector.jumpToFullOrigin(ev);
-              else void window.DoNoteEvidence.openOrigin(ev, () => $('researchStudioDialog')?.close());
-            };
-            bar.append(cite);
-          }
-          const gotBtn = document.createElement('button');
-          gotBtn.type = 'button';
-          gotBtn.className = 'secondary';
-          gotBtn.style.cssText = 'margin-left:auto;min-height:24px;padding:2px 8px;font-size:12px';
-          gotBtn.textContent = '已掌握';
-          gotBtn.onclick = e => {
-            e.stopPropagation();
-            cardEl.classList.toggle('is-mastered');
-          };
-          bar.append(gotBtn);
-          cardEl.onclick = () => {
-            aEl.hidden = !aEl.hidden;
-            flipHint.textContent = aEl.hidden ? '点击显示解析' : '点击收起解析';
-          };
-          cardEl.append(qEl, aEl, bar);
-          quizHost.append(cardEl);
-        }
+        renderFlashcardsResult(quizHost, cards, retrieval.chunks);
         statusEl.textContent = '已生成溯源闪卡 · 点击卡片翻面自测，点出处胶囊可直回原页核对。';
       } catch (err) { statusEl.textContent = err.message; }
     };
@@ -731,6 +741,51 @@
     syncDraftBadge(); setGroup('analysis');
   }
 
-  window.DoNoteStudioTools = { activateTab, renderDraftsInbox };
+  function applyAgentMatrix(proposal) {
+    if (!hostEl || !proposal?.rows?.length) return;
+    activateTab('table');
+    const cols = proposal.columns?.length ? proposal.columns : Object.keys(proposal.rows[0]?.cells || {});
+    const colsInp = hostEl.querySelector('#studioTableCols');
+    if (colsInp && cols.length) colsInp.value = cols.join(', ');
+    const host = hostEl.querySelector('#studioTableResult');
+    if (host) renderMatrixResult(host, cols, proposal.rows, proposal.evidenceChunks || []);
+    const st = hostEl.querySelector('#studioTableStatus');
+    if (st) st.textContent = `已由 Agent 协同同步 ${proposal.rows.length} 行对比矩阵。`;
+  }
+  function applyAgentTensionMap(proposal) {
+    if (!hostEl || !proposal?.map) return;
+    activateTab('map');
+    const host = hostEl.querySelector('#studioMapResult');
+    if (host) renderTensionMapResult(host, proposal.title || '', proposal.map, proposal.evidenceChunks || []);
+    const st = hostEl.querySelector('#studioMapStatus');
+    if (st) st.textContent = '已由 Agent 协同同步张力图谱。';
+  }
+  function applyAgentFlashcards(proposal) {
+    if (!hostEl || !proposal?.cards?.length) return;
+    activateTab('brief');
+    const host = hostEl.querySelector('#studioQuizHost');
+    if (host) renderFlashcardsResult(host, proposal.cards, proposal.evidenceChunks || []);
+    const st = hostEl.querySelector('#studioBriefStatus');
+    if (st) st.textContent = `已由 Agent 协同同步 ${proposal.cards.length} 张溯源闪卡。`;
+  }
+  function applyAgentOutline(outlineText) {
+    const ed = hostEl?.querySelector('#studioOutlineEditor');
+    if (ed) ed.value = String(outlineText || '');
+  }
+  function restoreToolState(snapshot, revertedKind) {
+    if (!hostEl) return;
+    if (revertedKind === 'comparison-matrix') {
+      if (snapshot?.comparisonMatrix?.rows?.length) applyAgentMatrix(snapshot.comparisonMatrix);
+      else hostEl.querySelector('#studioTableResult')?.replaceChildren();
+    } else if (revertedKind === 'tension-map') {
+      if (snapshot?.tensionMap?.map) applyAgentTensionMap(snapshot.tensionMap);
+      else hostEl.querySelector('#studioMapResult')?.replaceChildren();
+    } else if (revertedKind === 'quiz') {
+      if (snapshot?.flashcards?.cards?.length) applyAgentFlashcards(snapshot.flashcards);
+      else hostEl.querySelector('#studioQuizHost')?.replaceChildren();
+    }
+    syncDraftBadge(); renderDraftsInbox();
+  }
+  window.DoNoteStudioTools = { activateTab, renderDraftsInbox, syncDraftBadge, applyAgentMatrix, applyAgentTensionMap, applyAgentFlashcards, applyAgentOutline, restoreToolState };
   window.DoNoteStudio?.registerToolsPane?.(mountToolsPane);
 })();

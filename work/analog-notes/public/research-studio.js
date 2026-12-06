@@ -145,6 +145,7 @@
     window.DoNoteStudioComposer?.installLayoutAndSplitters(dialog);
     imageCtrl = window.DoNoteStudioComposer?.createImageController(dialog, () => syncModelBadge());
     window.DoNoteStudioComposer?.installModelSelector(dialog, () => syncModelBadge(), activeScene);
+    window.DoNoteStudioAgent?.installControls?.(dialog);
     bindDialogEvents();
     toolsPaneHook?.(dialog.querySelector('#studioToolsPane'));
     return dialog;
@@ -376,10 +377,16 @@
 
     const slashHit = SLASH_SKILLS.find(s => question === s.cmd || question.startsWith(s.cmd + ' '));
     if (slashHit && window.DoNoteStudioTools?.activateTab && attachedImages.length === 0) {
-      const rest = question.slice(slashHit.cmd.length).trim();
       dialog.querySelector('#studioPromptInput').value = '';
-      window.DoNoteStudioTools.activateTab(slashHit.tab, rest);
+      window.DoNoteStudioTools.activateTab(slashHit.tab, question.slice(slashHit.cmd.length).trim());
       return;
+    }
+    if (window.DoNoteStudioAgent?.shouldHandle?.(question)) {
+      return window.DoNoteStudioAgent.executeAgentQuestion({
+        dialog, question, attachedImages, imageCtrl, checkedKeys, excludedChunkIds, allSources, chatHistory,
+        setController: c => { activeChatController = c; }, clearController: () => { activeChatController = null; },
+        refreshSources, renderSourceList, updatePreview: chunks => { lastPreviewChunks = chunks; renderChunkPreviewPanel(chunks); }
+      });
     }
 
     const profileId = appState?.activeId;
@@ -485,17 +492,9 @@
       const joinedUserText = textSections.join('\n\n');
 
       const userContent = attachedImages.length > 0
-        ? [
-          { type: 'text', text: joinedUserText },
-          ...attachedImages.map(im => ({ type: 'image_url', image_url: { url: im.dataUrl } }))
-        ]
+        ? [{ type: 'text', text: joinedUserText }, ...attachedImages.map(im => ({ type: 'image_url', image_url: { url: im.dataUrl } }))]
         : joinedUserText;
-
-      const messages = [
-        { role: 'system', content: sysPrompt },
-        ...chatHistory.slice(-6),
-        { role: 'user', content: userContent }
-      ];
+      const messages = [{ role: 'system', content: sysPrompt }, ...chatHistory.slice(-6), { role: 'user', content: userContent }];
 
       dialog.querySelector('#studioChatEmpty').hidden = true;
       pendingEl = document.createElement('div');
@@ -774,22 +773,11 @@
   }
 
   window.DoNoteStudio = {
-    open: openStudio,
-    ask: askStudioQuestion,
-    refreshSources,
+    open: openStudio, ask: askStudioQuestion, refreshSources,
     getCheckedSourceKeys: () => [...checkedKeys],
     addCheckedSourceKey: key => { checkedKeys.add(key); renderSourceList(); },
-    attachImageDataUrl: (dataUrl, name) => {
-      ensureDialog();
-      return imageCtrl?.addDataUrlImage(dataUrl, name) || false;
-    },
-    attachImageFiles: files => {
-      ensureDialog();
-      return imageCtrl?.addFiles(files);
-    },
-    registerToolsPane: fn => {
-      toolsPaneHook = fn;
-      if (dialog) fn(dialog.querySelector('#studioToolsPane'));
-    }
+    attachImageDataUrl: (dataUrl, name) => { ensureDialog(); return imageCtrl?.addDataUrlImage(dataUrl, name) || false; },
+    attachImageFiles: files => { ensureDialog(); return imageCtrl?.addFiles(files); },
+    registerToolsPane: fn => { toolsPaneHook = fn; if (dialog) fn(dialog.querySelector('#studioToolsPane')); }
   };
 })();

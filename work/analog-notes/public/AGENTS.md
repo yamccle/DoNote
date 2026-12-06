@@ -49,6 +49,7 @@
 - `pdf-search.js` 和 `workspace-search.js` 共用持久化分段页面索引，提供跨记录、PDF 正文/OCR、PPT 讲义/备注/批注与视频字幕/定格批注的全局全文检索、分段范围胶囊及 `openWorkspaceFulltextSearch` 直达入口。
 - `evidence-engine.js` 和 `evidence-provenance.js` 提供 `window.DoNoteEvidence` 统一多模态证据引擎：段落级重叠与跨页尾句桥接切分检索、标题相关性优先的自动索引预算、显式勾选参考笔记提取、三态确定性引文校验（原文已核验 / OCR近似 / 推断）、跨媒体一键出处直跳、研究上下文与术语表注入、本机 AI 请求发送审计及 `ai-drafts` 草稿存储。
 - `research-studio-composer.js`、`research-studio-inspector.js`、`research-studio-card.js`、`research-studio-digest.js`、`research-studio.js`、`research-studio-tools.js`、`research-studio.css` 和 `research-studio-panels.css` 提供全屏可拖拽分栏「课题研究工坊」：全站顶栏/侧轨醒目入口、左栏双行资料列表与同屏 PDF/视频原文对照检视器、点击 `[E#]` 全文高亮定位与 `Shift+点击`/同屏按钮左栏对照、视觉场景自动路由与模型/思考档位透传、参考笔记反哺上下文、按工作台隔离的轻量会话恢复，以及支持先提问自动推荐的右栏对比矩阵、张力图谱、审查官、大纲简报/闪卡与草稿箱。
+- `ag-ui-client.js`、`studio-workspace-state.js`、`studio-agent-runner.js` 和 `ag-ui-studio.css` 提供零依赖 AG-UI 1.0 前端事件总线与双模（Bridge SSE + 本机多步编排）客户端、RFC 6902 `STATE_DELTA` JSON Patch 增量同步与 20 步事务撤销回滚栈，以及课题研究工坊「Agent 协同」多步工具轨迹与 Human-in-the-Loop（批准 / 修订后批准 / 拒绝）变更审批卡片。
 - `web-capture.js`、`web-library.js` 和 `web-reader.js` 衔接单进程并发网页抓取、极速纯正文模式与离线网页阅读；选中正文或已有标注可保存为研究笔记并经 `webSource` 回跳定位。
 - `video-subtitles.js` 同步播放位置和当前字幕。识别和离线翻译可并行。字幕任务记录状态、视频编号和所属工作台。
 - `video-subtitles.css` 提供字幕操作、任务进度和当前字幕的状态样式。

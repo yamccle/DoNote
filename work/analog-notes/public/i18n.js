@@ -10,7 +10,7 @@
   const STORAGE_KEY = 'donote-lang';
   const SUPPORTED = new Set(['zh-CN', 'en']);
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'PRE', 'CODE', 'TEXTAREA', 'SVG', 'MATH']);
-  const SKIP_SELECTOR = '.rich-content, .md-body, .md-edit-source, .katex, .card-title, .card-excerpt, .kt-node-title, .kt-doc-content, [contenteditable="true"], [data-no-i18n]';
+  const SKIP_SELECTOR = '.rich-content, .md-body, .md-edit-source, .katex, .card-title, .card-excerpt, .kt-node-title, .kt-doc-content, .agui-reasoning-body, .agui-tool-drawer, [contenteditable="true"], [data-no-i18n]';
   const ATTRS = ['placeholder', 'title', 'aria-label', 'label'];
 
   const textOriginals = new WeakMap();

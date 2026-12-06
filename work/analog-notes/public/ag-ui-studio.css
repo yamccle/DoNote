@@ -1,0 +1,245 @@
+/*
+ * [INPUT]: 读取 design-system.css 主题颜色、圆角与 >=12px 排版阶梯变量。
+ * [OUTPUT]: 定义 AG-UI 多步执行轨迹时间线、工具调用抽屉、Agent 协同胶囊与 Human-in-the-Loop 审批卡片样式。
+ * [POS]: 课题研究工坊 Agentic Workspace 视觉层，日夜双色自适应且无字号低于 12px。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+.studio-agent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted, var(--panel));
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.studio-agent-pill[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface, var(--panel)));
+  color: var(--accent);
+}
+
+.studio-agent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.72;
+}
+
+.studio-agent-pill[aria-pressed="true"] .studio-agent-dot {
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.agui-trace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--surface-muted, rgba(127, 127, 127, 0.07));
+  border: 1px solid var(--line);
+}
+
+.agui-step-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-soft);
+  background: var(--surface, var(--panel));
+  border: 1px solid var(--line);
+}
+
+.agui-step-chip[data-status="active"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  font-weight: 600;
+}
+
+.agui-step-chip[data-status="done"] {
+  color: var(--ok, #1b7f4b);
+  border-color: color-mix(in srgb, var(--ok, #1b7f4b) 35%, var(--line));
+}
+
+.agui-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--text-soft);
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.agui-tool-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.agui-tool-drawer {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted, rgba(127, 127, 127, 0.08));
+  border: 1px solid var(--line);
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  color: var(--text-soft);
+  word-break: break-all;
+}
+
+.agui-reasoning-box {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-muted, rgba(127, 127, 127, 0.05));
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.agui-reasoning-box summary {
+  cursor: pointer;
+  font-weight: 500;
+  user-select: none;
+}
+
+.agui-reasoning-body {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+.agui-hitl-card {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface, var(--panel)));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agui-hitl-card.is-resolved {
+  border-color: var(--line);
+  background: var(--surface-muted, rgba(127, 127, 127, 0.06));
+  padding: 8px 12px;
+}
+
+.agui-hitl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agui-hitl-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agui-hitl-summary {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.agui-hitl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.agui-hitl-title-input,
+.agui-hitl-body-editor {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface, var(--panel));
+  color: var(--text);
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.agui-hitl-preview {
+  max-height: 220px;
+  overflow: auto;
+  border-radius: 8px;
+}
+
+.agui-hitl-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--surface, var(--panel));
+}
+
+.agui-hitl-mini-table th,
+.agui-hitl-mini-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.agui-hitl-list {
+  margin: 0;
+  padding: 8px 12px 8px 26px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface, var(--panel));
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.agui-hitl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.agui-hitl-resolved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.agui-hitl-resolved .agui-undo-btn {
+  margin-left: auto;
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
+}

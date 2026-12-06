@@ -401,11 +401,23 @@
   function installModelSelector(dialog, onChange, getScene) {
     const left = dialog.querySelector('.studio-composer-left');
     if (!left || !window.desktopAiHub || left.dataset.modelSelectorInstalled) return;
+    if (!left.dataset.modelSelectorListening) {
+      left.dataset.modelSelectorListening = '1';
+      window.addEventListener('donote-ai-hub-change', () => installModelSelector(dialog, onChange, getScene));
+    }
     const state = window.desktopAiHub.getState();
-    if (!state?.providers?.length) {
-      window.desktopAiHub.ready?.().then(() => installModelSelector(dialog, onChange, getScene)).catch(() => {});
+    if (!state) {
+      if (left.dataset.modelSelectorWaiting) return;
+      left.dataset.modelSelectorWaiting = '1';
+      window.desktopAiHub.ready?.()
+        .then(() => {
+          delete left.dataset.modelSelectorWaiting;
+          if (window.desktopAiHub.getState()?.providers?.length) installModelSelector(dialog, onChange, getScene);
+        })
+        .catch(() => { delete left.dataset.modelSelectorWaiting; });
       return;
     }
+    if (!state.providers?.length) return;
     left.dataset.modelSelectorInstalled = '1';
 
     const options = collectModelOptions();

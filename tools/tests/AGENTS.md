@@ -20,6 +20,7 @@
 - `test-sync-and-crdt.mjs` 验证批注 CRDT 零墙钟确定性合并（交换律与重入幂等）以及 `/api/sync/v1` 多账号同步附件归属隔离（跨账号读取拦截 `403`）。
 - `test-browser-audit.mjs` 在无 `bypassCSP` 的真实无头 Edge 中端到端核验严格 CSP 拦截内联脚本/属性事件、双会话批注乐观锁合并、`beforeunload` 同步草稿快照恢复与万级记录 DOM `< 50ms` 检索渲染。
 - `test-research-studio.mjs` 在真实无头 Edge 与回环 `ai-bridge` 服务下端到端验证统一证据检索引擎、15 题金标三态引文校验基准、三栏课题研究工坊（先提问自动推荐来源、多源勾选、三分区回答卡、问答反哺新来源、对比矩阵进草稿确认入库、张力图谱、审查官无出处断言补搜挂接、点击引用开全文预览、笔记不进证据池）以及 MCP `get_research_context` / `search_evidence` 权限隔离与实证回传。
+- `test-ag-ui-runtime.mjs` 在真实无头 Edge 与回环 `ai-bridge` 下端到端验证 AG-UI 1.0 SSE 事件流协议、权限与私网 SSRF 拦截、多步工具调用轨迹、Human-in-the-Loop 中断审批（修订批准 / 拒绝 / 跨助手防劫持）、RFC 6902 `STATE_DELTA` 状态补丁防原型污染及工作台一键撤销回滚。
 - `repro-highlight.mjs` 用真实可检索 PDF 端到端验证点击引用后的原文句子高亮：首次高亮、返回清除、再次同页高亮、跨页高亮，以及悬浮条 `✕` 关闭并清除高亮。补足 `test-research-studio.mjs` 使用假 PDF 无法覆盖高亮的缺口。
 - `test-md-preview.mjs` 在真实无头 Edge 中验证 `.md` 附件预览：前置元信息、标题锚点与目录、GFM 表格、highlight.js 代码高亮、任务列表、脚注、KaTeX 行内/块公式、外链 `rel=noopener` 与原始 HTML 脚本清除。
 - `test-ppt-media.mjs` 在真实无头 Edge 中验证 PPT/PPTX 交互预览：内嵌视频原生 `<video controls src="blob:...">` 播放挂载、音视频不转 Base64、SVG 脚本净化、`slide:*` 页内跳转、`Ctrl+滚轮` 缩放、右侧 AI 精读页签、静态安全讲义导出与 500 MB 体积上限。
