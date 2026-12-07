@@ -75,4 +75,26 @@ assert.ok(migrated.documentAnnotations['rec:other'], 'Unrelated annotation must 
 assert.ok(migrated.authoredDecks.documents['att:rec1:new-file'], 'Authored deck path must be migrated');
 assert.equal(migrated.authoredDecks.documents['att:rec1:old-file'], undefined, 'Old authored deck path must be removed');
 
-console.log('PASS test-mindbraid-engine-build: 5 exports, MIT banner, templates=' + templatesZh.length + ', import + store path migration verified');
+// Task 2: Verify DoNoteMindBraidHost backup UUID remap works synchronously without loading ESM engine
+const hostPath = path.join(repoRoot, 'work/analog-notes/public/mindbraid-host.js');
+assert.ok(existsSync(hostPath), `Missing MindBraid host adapter: ${hostPath}`);
+const { default: vm } = await import('node:vm');
+const sandbox = { window: {}, document: {}, location: { protocol: 'http:' }, console, structuredClone };
+vm.runInNewContext(readFileSync(hostPath, 'utf8'), sandbox, { filename: 'mindbraid-host.js' });
+assert.equal(typeof sandbox.window.DoNoteMindBraidHost?.mergeFromBackup, 'function', 'mergeFromBackup must be exposed');
+const targetProfile = { mindBraidStore: null };
+const backupSource = {
+  mindBraidStore: {
+    version: 3,
+    annotations: { version: 2, documents: { 'att:rec-a:old-uuid-1': { path: 'att:rec-a:old-uuid-1', collapsedNodeIds: ['n1'] } } },
+    slideshowDecks: { version: 1, documents: { 'att:rec-a:old-uuid-1': { revision: 1, decks: [{ id: 'd1', title: 'S1', slides: [] }] } } }
+  }
+};
+sandbox.window.DoNoteMindBraidHost.mergeFromBackup(targetProfile, backupSource, [
+  { note: { id: 'rec-a' }, attachmentIds: new Map([['old-uuid-1', 'new-uuid-9']]) }
+]);
+assert.ok(targetProfile.mindBraidStore?.annotations?.documents?.['att:rec-a:new-uuid-9'], 'Backup remap must migrate annotations key');
+assert.equal(targetProfile.mindBraidStore?.annotations?.documents?.['att:rec-a:old-uuid-1'], undefined, 'Old annotations key must be removed');
+assert.ok(targetProfile.mindBraidStore?.slideshowDecks?.documents?.['att:rec-a:new-uuid-9'], 'Backup remap must migrate slideshowDecks key');
+
+console.log('PASS test-mindbraid-engine-build: 5 exports, MIT banner, templates=' + templatesZh.length + ', import + store path migration + host backup remap verified');
