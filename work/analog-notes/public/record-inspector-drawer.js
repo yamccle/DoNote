@@ -99,6 +99,16 @@
       renderDrawer();
     };
 
+    const studioWriteBtn = document.createElement('button');
+    studioWriteBtn.type = 'button';
+    studioWriteBtn.className = 'secondary';
+    studioWriteBtn.textContent = '写作台';
+    studioWriteBtn.title = '在所见即所得笔记写作台打开';
+    studioWriteBtn.onclick = () => {
+      close();
+      void window.DoNoteNotesStudioUI?.openRecord?.(rec.id);
+    };
+
     const fullBtn = document.createElement('button');
     fullBtn.type = 'button';
     fullBtn.className = 'secondary';
@@ -115,7 +125,7 @@
     closeBtn.textContent = '✕';
     closeBtn.onclick = close;
 
-    actions.append(editBtn, pinBtn, fullBtn, closeBtn);
+    actions.append(editBtn, studioWriteBtn, pinBtn, fullBtn, closeBtn);
     head.append(typeTag, actions);
 
     // Inline quick-edit meta bar: Status + Folder

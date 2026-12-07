@@ -33,7 +33,7 @@ if (!releaseVersion) {
 }
 if (!releaseVersion) releaseVersion = 'dev';
 
-const files = new Set(['brand-logo.png', 'NotoSansSC.ttf', 'ppt-preview-engine.mjs', 'mindbraid-engine.mjs', 'mindbraid-engine.css']);
+const files = new Set(['brand-logo.png', 'NotoSansSC.ttf', 'ppt-preview-engine.mjs', 'mindbraid-engine.mjs', 'mindbraid-engine.css', 'milkdown-engine.mjs', 'milkdown-engine.css']);
 let html = mapWorkspaceAssets(readAsset('notebook.html', 'utf8'), (name, type, element) => {
   if (name === 'pdf-assets.js' && type === 'script') return '';
   files.add(name);

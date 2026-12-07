@@ -44,6 +44,11 @@ function renderWorkspaceRail(items){
    };
    rail.append(button);
   }
+  const notesBtn=document.createElement('button');notesBtn.type='button';notesBtn.className='icon-button rail-notes-btn';notesBtn.id='railOpenNotesStudio';notesBtn.dataset.railNotes='true';
+  notesBtn.setAttribute('aria-label','写作台');notesBtn.title='笔记写作台 · 所见即所得沉浸写作、多模态双链与 AI 助手 (Ctrl+Shift+N)';
+  notesBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg><span class="rail-label">写作台</span>';
+  notesBtn.onclick=()=>{hideWorkspaceRailTip();void window.DoNoteNotesStudioUI?.open()};
+  rail.append(notesBtn);
   const studioBtn=document.createElement('button');studioBtn.type='button';studioBtn.className='icon-button rail-studio-btn';studioBtn.id='railOpenStudio';studioBtn.dataset.railStudio='true';
   studioBtn.setAttribute('aria-label','课题研究工坊');studioBtn.title='课题研究工坊 · 多资料 AI 实证问答与对比 (Ctrl+Shift+S)';
   studioBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/><path d="M5 16l.7 1.6L7.3 18.3l-1.6.7L5 20.6l-.7-1.6-1.6-.7 1.6-.7L5 16z"/></svg><span class="rail-label">研究工坊</span>';

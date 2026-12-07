@@ -55,7 +55,9 @@ const VENDOR_PUBLIC_FILES = new Set([
   'markdown-it-task-lists.min.js',
   'highlight.min.js',
   'mindbraid-engine.mjs',
-  'mindbraid-engine.css'
+  'mindbraid-engine.css',
+  'milkdown-engine.mjs',
+  'milkdown-engine.css'
 ]);
 const VENDOR_DESKTOP_FILES = new Set([
   'startup-wordmark.js'

@@ -24,6 +24,7 @@
 - `test-spatial-shell.mjs` 在真实无头 Edge 中端到端验证新一代空间工作台（`data-ui-style="spatial"`）：两档风格架构切换与旧 `atelier-glass` 回退、顶部动态多标签工作条、三栏 Neo-Bento 首页与三合一 OmniBar 直发 AG-UI 停靠分屏审批、划词直通工坊桥接及一键无损切回经典模式。
 - `repro-highlight.mjs` 用真实可检索 PDF 端到端验证点击引用后的原文句子高亮：首次高亮、返回清除、再次同页高亮、跨页高亮，以及悬浮条 `✕` 关闭并清除高亮。补足 `test-research-studio.mjs` 使用假 PDF 无法覆盖高亮的缺口。
 - `test-md-preview.mjs` 在真实无头 Edge 中验证 `.md` 附件预览：前置元信息、标题锚点与目录、GFM 表格、highlight.js 代码高亮、任务列表、脚注、KaTeX 行内/块公式、外链 `rel=noopener` 与原始 HTML 脚本清除。
+- `test-milkdown-engine-build.mjs` 与 `test-notes-studio.mjs` 分别验证 Milkdown Crepe 离线懒加载包（MIT 版权头与零外链 CDN）以及沉浸式所见即所得笔记写作台全链路（首屏懒加载零污染、模板新建、KaTeX/表格渲染、新手排版工具栏、多模态 PDF 页码双链自动同步 `pdfBacklinksFor` 与知识脉络图谱、MindBraid 同屏分屏导图及 `.md` 预览器所见即所得编辑）。
 - `test-ppt-media.mjs` 在真实无头 Edge 中验证 PPT/PPTX 交互预览：内嵌视频原生 `<video controls src="blob:...">` 播放挂载、音视频不转 Base64、SVG 脚本净化、`slide:*` 页内跳转、`Ctrl+滚轮` 缩放、右侧 AI 精读页签、静态安全讲义导出与 500 MB 体积上限。
 - `test-ambient-media.mjs` 在真实无头 Edge 中验证 `DoNoteAmbientMedia` 微动效渐进增强：空清单零 404 静默回退、成就卡悬停与 3D 预览静音循环播放、总览空状态插画挂载与偏好开关抑制。
 - `test-cloud-backup.mjs` 验证云备份目录和回环 WebDAV 的快照往返、先删标记后删归档的保留份数清理及失败保护。

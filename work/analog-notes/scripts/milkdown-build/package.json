@@ -1,0 +1,10 @@
+{
+  "name": "donote-milkdown-build",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated offline build workspace for compiling @milkdown/crepe into public/milkdown-engine.mjs and public/milkdown-engine.css",
+  "dependencies": {
+    "@milkdown/crepe": "7.23.1"
+  }
+}

@@ -1,8 +1,8 @@
 /**
- * [INPUT]: 读取 records 的 pdfSource 与 pdfEvidence；依赖 validPdfNoteSource、flashPdfRects、recordTypeName、showDetailFromReader。
+ * [INPUT]: 读取 records 的 pdfSource、pdfEvidence 与 markdownCitations（写作台多模态双链）；依赖 validPdfNoteSource、flashPdfRects、recordTypeName、showDetailFromReader。
  * [OUTPUT]: 提供 pdfBacklinksFor(fileId) 与 installPdfBacklinks(session, side)。
- * [POS]: PDF 阅读器的反向引用层。pdf-research-notes.js 从选区写入出处，本文件从 PDF 一侧列出引用它的记录。
- *        页面挂载后由 pdf-viewer.js 派发 pdf-page-rendered，记录提交后由 notebook-v2.js 派发 workspace-records-changed。
+ * [POS]: PDF 阅读器的反向引用层。pdf-research-notes.js 与 notes-studio-host.js 写入出处，本文件从 PDF 一侧列出引用它的记录。
+ *        页面挂载后由 pdf-viewer.js 派发 pdf-page-rendered，记录提交后由 notebook-v2.js / notes-studio-host.js 派发 workspace-records-changed。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -11,10 +11,22 @@
 // 一条记录可在同一页留下多处选区。按页分组后，页面角标统计记录数，侧栏逐条列出选区。
 function pdfBacklinksFor(fileId){
  const links=[];
+ const seen=new Set();
  for(const note of records){
   for(const source of [note.pdfSource,...(note.pdfEvidence||[])]){
    if(source?.fileId!==fileId||!validPdfNoteSource(source))continue;
+   const key=note.id+':'+source.page+':'+(source.quote||'');
+   if(seen.has(key))continue;
+   seen.add(key);
    links.push({note,page:source.page,rects:source.rects||[],quote:source.quote||''});
+  }
+  for(const cite of (note.markdownCitations||[])){
+   if(cite?.fileId!==fileId)continue;
+   const page=Math.max(1,Number(cite.page)||1);
+   const key=note.id+':'+page+':md';
+   if(seen.has(key))continue;
+   seen.add(key);
+   links.push({note,page,rects:[],quote:cite.label?'笔记双链引用：'+cite.label:'笔记双链引用'});
   }
  }
  return links.sort((a,b)=>a.page-b.page||a.note.title.localeCompare(b.note.title,'zh'));

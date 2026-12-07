@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取 activeProfile() 的 records 与 folders，解析 researchLinks、relatedResources、pdfEvidence、webSource、正文内链/占位链与外部 URL。
+ * [INPUT]: 读取 activeProfile() 的 records 与 folders，解析 researchLinks、relatedResources、pdfEvidence、markdownCitations、webSource、正文内链/占位链与外部 URL。
  * [OUTPUT]: 暴露 window.DoNoteKnowledgeData（buildKnowledgeGraph、buildMindTree、buildClusterGraphLayout）。
  * [POS]: 「知识脉络 · 思维树工作台」纯计算图谱与布局引擎，零外部依赖，负责环路消解、同域名外链聚合与无重叠坐标排布。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -178,6 +178,9 @@
       }
       for (const ev of (rec.pdfEvidence || [])) {
         if (ev?.resourceId) addEdge(rec.id, ev.resourceId, 'evidence', '实证引用', ev.page ? { page: ev.page } : null);
+      }
+      for (const cite of (rec.markdownCitations || [])) {
+        if (cite?.resourceId) addEdge(rec.id, cite.resourceId, 'evidence', '笔记双链', cite.page ? { page: cite.page } : null);
       }
       if (rec.webSource?.resourceId) {
         addEdge(rec.id, rec.webSource.resourceId, 'evidence', '网页摘录');

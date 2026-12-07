@@ -636,9 +636,12 @@
       }
     };
     let mindBraidBridge = null;
+    let notesStudioBridge = null;
     const cleanup = () => {
       try { mindBraidBridge?.cleanup?.(); } catch {}
+      try { notesStudioBridge?.cleanup?.(); } catch {}
       mindBraidBridge = null;
+      notesStudioBridge = null;
       clearTimeout(liveTimer);
       revokeContainerUrls(body);
       revokeContainerUrls(live);
@@ -755,6 +758,9 @@
       panel, actions, body, edit, state, renderBody, save, info, sizeText, enterEdit, exitEdit, reader,
       onBlobSynced: nextBlob => { if (activePreview && activePreview.file?.id === state.file.id) activePreview.blob = nextBlob; },
       onNavigateFile: targetFile => openNestedMarkdown(targetFile)
+    }) || null;
+    notesStudioBridge = window.DoNoteNotesStudioUI?.attachToMdPreview?.({
+      panel, actions, body, edit, source, saveButton, state, renderBody, save, enterEdit, exitEdit, reader
     }) || null;
   }
 

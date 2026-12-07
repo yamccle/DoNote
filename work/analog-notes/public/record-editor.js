@@ -323,6 +323,14 @@ if($('quickStartCaptureWeb'))$('quickStartCaptureWeb').onclick=()=>{if(ensureRea
 editorDialog.querySelectorAll('[data-close="editor"]').forEach(button=>{
  button.onclick=closeRecordEditor;
 });
+if($('editorOpenNotesStudioBtn'))$('editorOpenNotesStudioBtn').onclick=async()=>{
+ const currentTitle=$('title')?.value?.trim()||'';
+ const currentType=$('type')?.value||'paper';
+ const currentFolder=$('recordFolder')?.value||'';
+ await closeRecordEditor();
+ if(editing){void window.DoNoteNotesStudioUI?.openRecord?.(editing);}
+ else{void window.DoNoteNotesStudioUI?.createAndOpen?.('blank',{title:currentTitle,type:currentType,folderId:currentFolder});}
+};
 recordForm.onsubmit=saveRecordEditor;
 recordForm.addEventListener('invalid',event=>{
  const details=event.target.closest('details');
