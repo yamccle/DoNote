@@ -1,6 +1,6 @@
 # DoNote · 本地优先的知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r151%20(26.1151.0097)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r151)
+[![Latest Release](https://img.shields.io/badge/Release-r167%20(26.1167.0113)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r167)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-28785a?style=flat-square)](#系统架构与仓库导览)
 [![Folder Sync](https://img.shields.io/badge/Sync-Cloud%20folder-6d529e?style=flat-square)](#5-云盘文件夹多端协同)
@@ -11,7 +11,7 @@
 
 - **本地优先**。记录、原始附件和阅读进度默认保存在本机。支持离线 OCR、全文检索、本地语音识别和本地/云端加速翻译。程序安装、覆盖升级与默认卸载均完整保留用户资料与本地模型。
 - **云盘文件夹多端协同**。两台电脑选择同一个云盘同步文件夹，就能对齐资料目录。附件在打开时读取并核对 SHA-256。
-- **当前正式版**为 **[r151 · 26.1151.0097](https://github.com/yamccle/DoNote/releases/tag/r151)**（**增量修复版，仅发布补丁**）：研究工坊查看器支持 **PPT 幻灯片渲染、翻页与页码跳页**，笔记预览改为 Markdown 渲染；PDF/MD 全屏保留原生标题栏；修复「保存」按钮误显示、目录锚点死链与 pdf.js 偶发加载失败。上一完整版为 **[r150 · 26.1150.0096](https://github.com/yamccle/DoNote/releases/tag/r150)**：Markdown 附件预览（全屏、分栏编辑保存、代码高亮/脚注/KaTeX）。构建源码见 [r151 标签](https://github.com/yamccle/DoNote/tree/r151)。
+- **当前正式版**为 **[r167 · 26.1167.0113](https://github.com/yamccle/DoNote/releases/tag/r167)**（**完整包 + 增量补丁同步发布**）：新增离线 **Milkdown Crepe 写作台**（所见即所得、零语法门槛新手格式栏、`/` 快捷插入、KaTeX 公式、双链与 PDF 页码直达、`md-preview` 内联切换与实时字数统计、鼠标滚轮与窄屏自适应）；侧边栏「创作与研究」三色协调分组（写作台 / 研究工坊 / 知识脉络）；**全面加固桌面端在线更新与安装器**（4 路并发拉取清单、HTTP `Range` 断点续传与 45s 停滞超时、权限/磁盘预检、只读文件与进程句柄重试、回退备份目录与 `%LOCALAPPDATA%\DoNote\logs\update.log` 诊断日志）。同时提供完整安装向导、便携绿色包与 `r166 → r167` 增量补丁。构建源码见 [r167 标签](https://github.com/yamccle/DoNote/tree/r167)。
 
 ---
 
@@ -121,21 +121,21 @@
 
 [GitHub 最新发行版](https://github.com/yamccle/DoNote/releases/latest)包含 **用户级安装向导**、**便携绿色压缩包**、**增量补丁** 与 **SHA-256 校验清单**。离线模型分卷可从[模型包发行页](https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23)单独下载。
 
-> **r151 为增量修复版**：GitHub 仅提供 `r150 → r151` 补丁与发布记录。全新安装请使用 **r150** 的安装向导或便携包（下方表格）；已安装 r150 的用户在软件内「设置 → 资料与系统 → 检查在线更新」即可升级。
+> **r167 同步提供完整包与增量补丁**：全新安装或从较早版本（如 `r146` 及更早版本）直接覆盖升级，推荐下载下方 **r167 安装向导或便携完整包**；已安装 `r166` 的用户可在软件内「设置 → 资料与系统 → 检查在线更新」或下载 `r166 → r167` 增量包无损升级。
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
-| [r150 → r151 增量包](https://github.com/yamccle/DoNote/releases/download/r151/DoNote-Update-26.1150.0096-to-r151.zip) | 本机已安装 `r150`（亦可软件内自动检查更新） | 573,823 字节 | `e08b1166d1ea3d581200144e2d7e7b9f023b8b0eba6399964d4c25deecfd8f16` |
-| [r151 发布记录](https://github.com/yamccle/DoNote/releases/download/r151/DoNote-r151-release.json) | 源码提交、依赖锁与全量门禁结果 | 1,666 字节 | `77fcd8a9a4724f1efeed5dba24601ffc9f4032593cdf3ef8d77125f5948814b0` |
-| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r150/DoNote-Setup-x64-r150.exe) | **推荐首次安装或无损覆盖升级**（免管理员权限，自动建快捷方式与注册卸载项） | 1,071,020,482 字节 | `c6864c1ca0ad1669a0f83cc6adc9799e8e709d316a0370a3de3df162201a7064` |
-| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r150/DoNote-Windows-x64-r150.zip) | 绿色免安装解压即用（适合 U 盘或自定义路径） | 1,070,851,978 字节 | `0db191e480ed21b4c2b126e253a8bd3165e5dd251c8a3e8ff8f15be8657f4bf9` |
-| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r151/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
+| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Setup-x64-r167.exe) | **推荐首次安装或跨版本无损覆盖升级**（免管理员权限，自动建快捷方式与注册卸载项） | 1,096,694,723 字节 | `5a0d68334b39f62aecc2ed054c9a4d97a6d65c9f16f9e4a6110db290022815c4` |
+| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Windows-x64-r167.zip) | 绿色免安装解压即用（适合 U 盘或自定义路径，亦可作离线全量升级包） | 1,096,502,155 字节 | `0f0c776ebc12e642e0089ce6410e3587be30632cc1e26c2804bc69eeaa8a33a8` |
+| [r166 → r167 增量包](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Update-26.1166.0112-to-r167.zip) | 本机已安装 `r166`（亦可软件内自动检查更新） | 2,102,792 字节 | `9442b3b9903cb8fb6c203eae137c9790b4d3aff2207923591359f49d15e37faa` |
+| [r167 发布记录](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-r167-release.json) | 源码提交、依赖锁、RSA-SHA256 签名与全量门禁结果 | 1,717 字节 | `43fc1b5b3d06486b30e70270b7e22237aaabc868f1951a1460f639b5830e25e6` |
+| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r167/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
 
 ### 双轨安装、校验提示与无损升级
 
-1. **方式 A · 用户级安装向导（推荐）**：在 Windows 10 或 11 x64 上双击 `DoNote-Setup-x64-r150.exe`，默认安装到 `%LocalAppData%\Programs\DoNote`（无需管理员权限），支持覆盖升级保留 `Data/` 与 `models/`，默认安全卸载亦完整保留个人资料库与模型。
-   - **SmartScreen 提示与 SHA-256 核对**：现阶段安装包暂未接入商业代码签名，从网络下载后首次运行如遇 Windows SmartScreen 拦截，点击 **「更多信息」→「仍要运行」** 即可；安装前可在 PowerShell 运行 `Get-FileHash .\DoNote-Setup-x64-r150.exe -Algorithm SHA256` 对照上表与 `SHA256SUMS.txt` 确认文件未被篡改。
-2. **方式 B · 便携绿色压缩包**：解压 `DoNote-Windows-x64-r150.zip` 至任意读写目录，双击 `DoNote.exe` 即可运行（依赖系统内置 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）。
+1. **方式 A · 用户级安装向导（推荐）**：在 Windows 10 或 11 x64 上双击 `DoNote-Setup-x64-r167.exe`，默认安装到 `%LocalAppData%\Programs\DoNote`（无需管理员权限），支持覆盖升级保留 `Data/` 与 `models/`，默认安全卸载亦完整保留个人资料库与模型。
+   - **SmartScreen 提示与 SHA-256 核对**：现阶段安装包暂未接入商业代码签名，从网络下载后首次运行如遇 Windows SmartScreen 拦截，点击 **「更多信息」→「仍要运行」** 即可；安装前可在 PowerShell 运行 `Get-FileHash .\DoNote-Setup-x64-r167.exe -Algorithm SHA256` 对照上表与 `SHA256SUMS.txt` 确认文件未被篡改。
+2. **方式 B · 便携绿色压缩包**：解压 `DoNote-Windows-x64-r167.zip` 至任意读写目录，双击 `DoNote.exe` 即可运行（依赖系统内置 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）。
 3. **软件内一键在线升级**：打开「设置 → 资料与系统 → 检查在线更新」（或点「选择本地 ZIP…」选增量包），DoNote 会自动计算最短更新路径、校验全部文件哈希、暂存编辑状态并按序无损升级（完整保留 `Data/` 与 `models/`）。
 4. **失败后继续**：某一步安装失败时，更新器会回退该步。再次检查更新时会从最后成功的版本选包。
 
