@@ -13,7 +13,7 @@ if (!target) throw new Error('Provide the destination workspace directory.');
 const destination = path.resolve(target);
 mkdirSync(destination, { recursive: true });
 
-const files = new Set(['brand-logo.png', 'NotoSansSC.ttf', 'ppt-preview-engine.mjs']);
+const files = new Set(['brand-logo.png', 'NotoSansSC.ttf', 'ppt-preview-engine.mjs', 'mindbraid-engine.mjs', 'mindbraid-engine.css']);
 const html = mapWorkspaceAssets(readAsset('notebook.html', 'utf8'), (name, type, element) => {
   if (name === 'pdf-assets.js' && type === 'script') return '';
   files.add(name);

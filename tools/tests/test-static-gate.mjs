@@ -53,7 +53,9 @@ const VENDOR_PUBLIC_FILES = new Set([
   'markdown-it.min.js',
   'markdown-it-footnote.min.js',
   'markdown-it-task-lists.min.js',
-  'highlight.min.js'
+  'highlight.min.js',
+  'mindbraid-engine.mjs',
+  'mindbraid-engine.css'
 ]);
 const VENDOR_DESKTOP_FILES = new Set([
   'startup-wordmark.js'
@@ -61,7 +63,7 @@ const VENDOR_DESKTOP_FILES = new Set([
 const VENDOR_DIRS = new Set([
   'node_modules', 'katex', 'ocr', 'pdfjs',
   'pdfmathtranslate-src', 'bilingual-book-maker-src',
-  'video-runtime-build', 'examples'
+  'video-runtime-build', 'examples', 'mindbraid'
 ]);
 
 function walkFiles(dir, predicate, bucket = []) {
