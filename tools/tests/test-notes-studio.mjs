@@ -185,12 +185,84 @@ try {
   await page.getByRole('button', { name: '所见即所得', exact: true }).click();
   await page.waitForSelector('.md-wysiwyg-stage:not([hidden]) .ProseMirror', { timeout: 10000 });
 
+  // T8: 长文真实鼠标滚轮下滑、三栏顶部钉死不卷飞、类型筛选胶囊与浮层点外收起
+  const longRecId = await page.evaluate(async () => {
+    const now = new Date().toISOString();
+    const lines = Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 条仿真记录：pss + pnoise 扫描 Q 与偏置电流，对照 Leeson 公式记录相噪。`).join('\n');
+    const md = '# W3 · 相噪理论对照 + 理想 LC 仿真（长文滚轮验证）\n\n' + lines + '\n\n## 结尾章节\n底部最终验证文本。\n';
+    const fid = 'e2e-long-md-file';
+    const rid = 'e2e-long-md-rec';
+    await put({
+      id: rid, type: 'plan', title: 'W3 · 相噪理论对照 + 理想 LC 仿真（长文滚轮验证）', date: '2026-11-16',
+      status: '进行中', tags: ['相噪'], body: md,
+      attachments: [{ id: fid, name: 'W3-long.md', mime: 'text/markdown', size: md.length, updatedAt: now }],
+      createdAt: now, updatedAt: now
+    }, [{ key: fileKey(appState.activeId, fid), blob: new Blob([md], { type: 'text/markdown' }) }]);
+    render({ listOnly: true });
+    return rid;
+  });
+  await page.evaluate(rid => window.DoNoteNotesStudioUI.openRecord(rid), longRecId);
+  await page.waitForSelector('#nsEditorMount .ProseMirror', { timeout: 15000 });
+  await page.waitForTimeout(200);
+
+  // 验证浮层点击外部自动收起
+  await page.click('#nsToggleTplBtn');
+  await page.waitForSelector('#nsTemplateStrip:not([hidden])', { timeout: 3000 });
+  await page.mouse.click(720, 420);
+  await page.waitForFunction(() => document.querySelector('#nsTemplateStrip')?.hidden === true, { timeout: 3000 });
+
+  // 验证左栏筛选胶囊（切到「计划」仅见该计划，切回「全部」恢复）
+  await page.click('#nsKindTabs [data-nkind="plan"]');
+  const planCount = await page.locator('#nsNoteList .ns-note-item').count();
+  assert.equal(planCount, 1, `Expected 1 plan note under plan filter, got ${planCount}`);
+  await page.click('#nsKindTabs [data-nkind="all"]');
+
+  // 验证长文初始布局 + 真实滚轮下滑 + 三栏头部纹丝不动
+  const scrollBefore = await page.evaluate(() => {
+    const ws = document.querySelector('.ns-workspace');
+    const sc = document.querySelector('#nsPaperScroll');
+    const sbHead = document.querySelector('.ns-sidebar-head');
+    const title = document.querySelector('#nsTitleInput');
+    return {
+      wsScrollTop: ws.scrollTop,
+      scHeight: sc.clientHeight,
+      scScrollHeight: sc.scrollHeight,
+      scScrollTop: sc.scrollTop,
+      sbHeadTop: Math.round(sbHead.getBoundingClientRect().top),
+      titleTop: Math.round(title.getBoundingClientRect().top),
+      wordCount: document.querySelector('#nsWordCount')?.textContent || ''
+    };
+  });
+  assert.equal(scrollBefore.wsScrollTop, 0, 'Workspace outer frame must never scroll');
+  assert.ok(scrollBefore.scScrollHeight > scrollBefore.scHeight + 200, `Paper scroll must overflow: ${JSON.stringify(scrollBefore)}`);
+  assert.ok(scrollBefore.sbHeadTop >= 70 && scrollBefore.sbHeadTop <= 130, `Sidebar head clipped/shifted: ${scrollBefore.sbHeadTop}`);
+  assert.ok(scrollBefore.titleTop >= 90 && scrollBefore.titleTop <= 220, `Title input clipped/shifted: ${scrollBefore.titleTop}`);
+  assert.ok(scrollBefore.wordCount.includes('字'), `Expected live word count, got: ${scrollBefore.wordCount}`);
+
+  // 真实鼠标滚轮向下滚动 700px
+  await page.mouse.move(720, 460);
+  await page.mouse.wheel(0, 700);
+  await page.waitForTimeout(250);
+  const scrollAfter = await page.evaluate(() => ({
+    wsScrollTop: document.querySelector('.ns-workspace').scrollTop,
+    scScrollTop: Math.round(document.querySelector('#nsPaperScroll').scrollTop),
+    sbHeadTop: Math.round(document.querySelector('.ns-sidebar-head').getBoundingClientRect().top)
+  }));
+  assert.equal(scrollAfter.wsScrollTop, 0, 'Workspace outer frame must stay pinned after wheel');
+  assert.ok(scrollAfter.scScrollTop >= 250, `Mouse wheel failed to scroll paper! scrollTop=${scrollAfter.scScrollTop}`);
+  assert.equal(scrollAfter.sbHeadTop, scrollBefore.sbHeadTop, 'Sidebar head shifted during center wheel');
+  if (screenshotDir) {
+    await page.screenshot({ path: join(screenshotDir, 'verify-notes-studio-long-scroll.png') });
+  }
+  await page.click('#nsCloseBtn');
+  await page.waitForFunction(() => !document.querySelector('#notesStudioDialog')?.open, { timeout: 5000 });
+
   // 最终零报错、零外链请求检查
   assert.equal(externalRequests.length, 0, `Unexpected external network requests: ${externalRequests.join(', ')}`);
   assert.equal(pageErrors.length, 0, `Page errors occurred: ${pageErrors.join(' | ')}`);
   assert.ok(requestedPaths.some(p => p.includes('milkdown-engine.mjs')), 'milkdown-engine.mjs should have loaded on demand');
 
-  console.log('PASS notes studio E2E (7/7 scenarios, 0 page errors, 0 external requests)');
+  console.log('PASS notes studio E2E (8/8 scenarios incl. real mouse-wheel scroll, 0 page errors, 0 external requests)');
 } finally {
   await browser.close();
   if (tempWorkspace) await rm(tempWorkspace, { recursive: true, force: true });

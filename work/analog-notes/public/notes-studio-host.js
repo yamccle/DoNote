@@ -143,9 +143,18 @@
     return { researchIds: [...researchIds], resourceIds: [...resourceIds], citations, tags: [...tags] };
   }
 
-  function listStudioNotes(query = '') {
+  function listStudioNotes(query = '', kindFilter = 'all') {
     const q = String(query || '').trim().toLowerCase();
-    const all = safeRecords().filter(rec => rec && !rec.flashcardKind && (rec.type !== 'resource' || Boolean(findPrimaryMarkdownAttachment(rec))));
+    const all = safeRecords().filter(rec => {
+      if (!rec || rec.flashcardKind) return false;
+      const hasMd = Boolean(findPrimaryMarkdownAttachment(rec));
+      if (rec.type === 'resource' && !hasMd) return false;
+      if (kindFilter === 'md' && !hasMd) return false;
+      if (kindFilter === 'paper' && rec.type !== 'paper') return false;
+      if (kindFilter === 'journal' && rec.type !== 'journal' && rec.type !== 'study') return false;
+      if (kindFilter === 'plan' && rec.type !== 'plan') return false;
+      return true;
+    });
     const filtered = q ? all.filter(r => String(r.title || '').toLowerCase().includes(q) || String(r.body || '').toLowerCase().includes(q) || (r.tags || []).some(t => String(t).toLowerCase().includes(q))) : all;
     return filtered.sort((a, b) => {
       if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;

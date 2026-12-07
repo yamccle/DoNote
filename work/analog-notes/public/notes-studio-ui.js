@@ -9,11 +9,14 @@
 (function () {
   let dialog = null, editorHandle = null, linkPop = null, aiPop = null;
   let activeRecordId = '', activeMarkdown = '', activeIsLegacy = false, dirty = false;
-  let saveTimer = 0, sidebarOpen = true, rightPaneOpen = true, rightTab = 'outline';
-  let mindMapMounted = null, mindMapSourcePath = '', suppressEditorChange = false, searchFilter = '';
+  let saveTimer = 0, sidebarOpen = true, rightPaneOpen = true, rightPaneManual = false, rightTab = 'outline';
+  let mindMapMounted = null, mindMapSourcePath = '', suppressEditorChange = false, searchFilter = '', listKindFilter = 'all';
 
   const host = () => window.DoNoteNotesStudioHost;
   const notify = msg => { try { if (typeof toast === 'function') toast(String(msg)); } catch {} };
+  const setBodyScrollLock = locked => {
+    document.documentElement.classList.toggle('notes-studio-open', Boolean(locked));
+  };
   const currentRecord = () => (activeRecordId && typeof records !== 'undefined' && Array.isArray(records) ? records.find(r => r.id === activeRecordId) || null : null);
 
   function setSaveBadge(state, label) {
@@ -33,6 +36,7 @@
           <button type="button" class="ns-btn" id="nsToggleSidebar" title="收起/展开笔记列表">☰ 笔记列表</button>
           <span class="ns-brand-title">写作台</span>
           <span class="ns-save-badge" id="nsSaveBadge" data-state="idle">就绪</span>
+          <span class="ns-word-count" id="nsWordCount" aria-live="polite"></span>
         </div>
         <div class="ns-topbar-right">
           <button type="button" class="ns-btn" id="nsSaveNowBtn" title="立即保存 (Ctrl+S)">保存</button>
@@ -70,8 +74,8 @@
           <button type="button" class="ns-fmt-btn is-accent" id="nsOpenAiBtn" title="调用本机 AI 润色、扩写、总结或推导公式">✦ AI 写作</button>
         </span>
         <span class="ns-fmt-group">
-          <button type="button" class="ns-fmt-btn" data-cmd="undo" title="撤销 (Ctrl+Z)">↶</button>
-          <button type="button" class="ns-fmt-btn" data-cmd="redo" title="重做 (Ctrl+Y)">↷</button>
+          <button type="button" class="ns-fmt-btn" data-cmd="undo" title="撤销 (Ctrl+Z)">↶ 撤销</button>
+          <button type="button" class="ns-fmt-btn" data-cmd="redo" title="重做 (Ctrl+Y)">↷ 重做</button>
         </span>
       </div>
       <div class="ns-workspace">
@@ -82,11 +86,18 @@
               <button type="button" class="ns-btn" id="nsToggleTplBtn" title="使用科研或会议模板新建">模板 ▾</button>
             </div>
             <input type="search" class="ns-search-input" id="nsSearchInput" placeholder="搜索笔记标题、正文或标签…" aria-label="搜索笔记">
+            <div class="ns-kind-tabs" id="nsKindTabs" role="tablist" aria-label="按笔记类型筛选">
+              <button type="button" class="ns-kind-tab is-active" data-nkind="all">全部</button>
+              <button type="button" class="ns-kind-tab" data-nkind="md">MD</button>
+              <button type="button" class="ns-kind-tab" data-nkind="paper">笔记</button>
+              <button type="button" class="ns-kind-tab" data-nkind="journal">日志</button>
+              <button type="button" class="ns-kind-tab" data-nkind="plan">计划</button>
+            </div>
           </div>
           <div class="ns-template-strip" id="nsTemplateStrip" hidden></div>
           <div class="ns-note-list" id="nsNoteList" role="listbox" aria-label="工作台笔记"></div>
         </aside>
-        <main class="ns-main">
+        <div class="ns-main" role="main">
           <div class="ns-paper-scroll" id="nsPaperScroll">
             <div class="ns-empty-state" id="nsEmptyState" hidden>
               <h3>开始你的第一篇所见即所得笔记</h3>
@@ -104,12 +115,12 @@
                 </div>
               </div>
               <div class="ns-legacy-banner" id="nsLegacyBanner" hidden>
-                <span>此记录原为旧版富文本，你在下方所见即所得编辑并保存后，将自动升级为标准 Markdown 笔记（保留原兼容性）。</span>
+                <span>旧版富文本兼容预览：仅浏览不会修改原记录；修改并保存后将自动生成标准 Markdown 附件。</span>
               </div>
               <div class="ns-editor-mount donote-milkdown-host" id="nsEditorMount"></div>
             </article>
           </div>
-        </main>
+        </div>
         <aside class="ns-right-pane" id="nsRightPane" aria-label="大纲、双链与导图">
           <div class="ns-right-tabs" role="tablist">
             <button type="button" class="ns-right-tab is-active" data-rtab="outline" role="tab">大纲</button>
@@ -152,11 +163,15 @@
     dialog.addEventListener('keydown', ev => {
       if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 's') { ev.preventDefault(); void flushSave(true); }
     });
+    dialog.addEventListener('close', () => {
+      setBodyScrollLock(false);
+    });
     dialog.querySelector('#nsCloseBtn').onclick = () => void close();
     dialog.querySelector('#nsSaveNowBtn').onclick = () => void flushSave(true);
     dialog.querySelector('#nsToggleSidebar').onclick = () => { sidebarOpen = !sidebarOpen; dialog.querySelector('#nsSidebar').hidden = !sidebarOpen; };
-    dialog.querySelector('#nsToggleRightBtn').onclick = () => { rightPaneOpen = !rightPaneOpen; syncRightPaneUI(); };
+    dialog.querySelector('#nsToggleRightBtn').onclick = () => { rightPaneManual = true; rightPaneOpen = !rightPaneOpen; syncRightPaneUI(); };
     dialog.querySelector('#nsMindMapBtn').onclick = () => {
+      rightPaneManual = true;
       if (rightPaneOpen && rightTab === 'mindmap') rightTab = 'outline';
       else { rightPaneOpen = true; rightTab = 'mindmap'; }
       syncRightPaneUI();
@@ -170,6 +185,13 @@
     dialog.querySelector('#nsNewBlankBtn').onclick = () => void createAndSelect('blank');
     dialog.querySelector('#nsEmptyCreateBtn').onclick = () => void createAndSelect('blank');
     dialog.querySelector('#nsSearchInput').addEventListener('input', ev => { searchFilter = ev.target.value; renderNoteList(); });
+    dialog.querySelectorAll('#nsKindTabs [data-nkind]').forEach(btn => {
+      btn.onclick = () => {
+        listKindFilter = btn.dataset.nkind;
+        dialog.querySelectorAll('#nsKindTabs [data-nkind]').forEach(b => b.classList.toggle('is-active', b === btn));
+        renderNoteList();
+      };
+    });
     dialog.querySelector('#nsTitleInput').addEventListener('change', ev => {
       const val = ev.target.value.trim();
       if (val && activeRecordId) { dirty = true; void flushSave(false, { title: val }); }
@@ -194,6 +216,18 @@
     imgInput.addEventListener('change', async () => {
       const files = [...(imgInput.files || [])]; imgInput.value = '';
       for (const file of files) await handleLocalImageInsert(file);
+    });
+    dialog.addEventListener('pointerdown', ev => {
+      const target = ev.target;
+      if (tplStrip && !tplStrip.hidden && !tplStrip.contains(target) && !target.closest?.('#nsToggleTplBtn')) {
+        tplStrip.hidden = true;
+      }
+      if (linkPop?.isOpen() && !target.closest?.('#nsLinkPopover') && !target.closest?.('#nsInsertLinkBtn')) {
+        linkPop.close();
+      }
+    });
+    dialog.querySelector('#nsFormatBar').addEventListener('mousedown', ev => {
+      if (ev.target.closest('button')) ev.preventDefault();
     });
     dialog.querySelector('#nsFormatBar').addEventListener('click', ev => {
       const btn = ev.target.closest('button[data-cmd]');
@@ -220,7 +254,7 @@
 
   function renderNoteList() {
     if (!dialog) return;
-    const listEl = dialog.querySelector('#nsNoteList'), items = host()?.listStudioNotes(searchFilter) || [];
+    const listEl = dialog.querySelector('#nsNoteList'), items = host()?.listStudioNotes(searchFilter, listKindFilter) || [];
     listEl.replaceChildren();
     if (!items.length) {
       const empty = document.createElement('p');
@@ -268,10 +302,18 @@
     dialog.querySelector('#nsLegacyBanner').hidden = !activeIsLegacy;
   }
 
+  function updateWordCount(md) {
+    const el = dialog?.querySelector('#nsWordCount');
+    if (!el) return;
+    const plain = host().markdownToPlainSummary(md || '').replace(/\s+/g, '');
+    el.textContent = plain.length ? plain.length + ' 字' : '';
+  }
+
   async function mountEditor(markdown) {
     const mountEl = dialog.querySelector('#nsEditorMount');
     if (editorHandle) { try { await editorHandle.destroy(); } catch {} editorHandle = null; }
     mountEl.replaceChildren();
+    updateWordCount(markdown);
     setSaveBadge('saving', '正在加载编辑器…');
     const mod = await host().ensureEngine();
     suppressEditorChange = true;
@@ -282,6 +324,7 @@
       onMarkdownChange: nextMd => {
         if (suppressEditorChange) return;
         activeMarkdown = nextMd; dirty = true; setSaveBadge('dirty', '未保存…');
+        updateWordCount(nextMd);
         clearTimeout(saveTimer);
         saveTimer = setTimeout(() => void flushSave(false), 1200);
         if (rightPaneOpen && rightTab !== 'mindmap') renderRightPaneContent();
@@ -334,16 +377,34 @@
     activeMarkdown = data.markdown; activeIsLegacy = data.isLegacyRich;
     dialog.querySelector('#nsEmptyState').hidden = true;
     dialog.querySelector('#nsPaperSheet').hidden = false;
+    const scrollEl = dialog.querySelector('#nsPaperScroll');
+    if (scrollEl) scrollEl.scrollTop = 0;
     renderNoteList(); renderDocMeta(rec);
     await mountEditor(activeMarkdown);
-    if (rightPaneOpen) renderRightPaneContent(true);
+    if (scrollEl) scrollEl.scrollTop = 0;
+    if (!rightPaneManual) {
+      const hasOutline = host().extractOutline(activeMarkdown).length > 0;
+      const { outgoing, incoming } = host().getLinkedAndBacklinks(activeRecordId, activeMarkdown);
+      rightPaneOpen = hasOutline || outgoing.length > 0 || incoming.length > 0;
+      if (!hasOutline && (outgoing.length > 0 || incoming.length > 0)) rightTab = 'links';
+      else if (hasOutline && rightTab === 'links' && !outgoing.length && !incoming.length) rightTab = 'outline';
+      syncRightPaneUI();
+    } else if (rightPaneOpen) {
+      renderRightPaneContent(true);
+    }
   }
 
   async function createAndSelect(templateId = 'blank', options = {}) {
     await flushSave(false);
     try {
+      if (listKindFilter !== 'all' && listKindFilter !== 'md') {
+        listKindFilter = 'all';
+        dialog?.querySelectorAll('#nsKindTabs [data-nkind]').forEach(b => b.classList.toggle('is-active', b.dataset.nkind === 'all'));
+      }
       const created = await host().createStudioNote({ templateId, ...options });
       await selectRecord(created.record.id);
+      const listEl = dialog?.querySelector('#nsNoteList');
+      if (listEl) listEl.scrollTop = 0;
       const titleEl = dialog?.querySelector('#nsTitleInput');
       if (titleEl) { titleEl.focus(); titleEl.select(); }
     } catch (err) { notify(err?.message || '新建笔记失败'); }
@@ -373,10 +434,14 @@
       destroyMindMapPane(); bodyEl.replaceChildren();
       const headings = host().extractOutline(activeMarkdown);
       if (!headings.length) {
-        const p = document.createElement('p');
-        p.style.cssText = 'font-size:12px;color:var(--muted);margin:8px 0;';
-        p.textContent = '添加「一级/二级/三级标题」后，此处自动生成可点击大纲目录。';
-        bodyEl.append(p); return;
+        const box = document.createElement('div');
+        box.className = 'ns-right-empty';
+        box.innerHTML = '<p>当前笔记尚未添加一级/二级标题，使用顶部「标题层级」或输入 <code># 标题</code> 后将自动生成目录。</p>';
+        const jumpMap = document.createElement('button');
+        jumpMap.type = 'button'; jumpMap.className = 'ns-btn'; jumpMap.textContent = '切换至思维导图视图';
+        jumpMap.onclick = () => { rightPaneManual = true; rightTab = 'mindmap'; syncRightPaneUI(); };
+        box.append(jumpMap);
+        bodyEl.append(box); return;
       }
       headings.forEach(h => {
         const btn = document.createElement('button');
@@ -456,10 +521,13 @@
   async function open(options = {}) {
     if (typeof ready !== 'undefined' && !ready) { notify('记录库未就绪，请先打开工作台。'); return; }
     ensureDialog();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      setBodyScrollLock(true);
+    }
     syncRightPaneUI(); renderNoteList();
     if (options.createNew) { await createAndSelect(options.templateId || 'blank', options); return; }
-    const list = host().listStudioNotes('');
+    const list = host().listStudioNotes('', 'all');
     const chosen = ((options.recordId || activeRecordId) && list.find(r => r.id === (options.recordId || activeRecordId))) || list[0] || null;
     if (chosen) await selectRecord(chosen.id);
     else { activeRecordId = ''; dialog.querySelector('#nsEmptyState').hidden = false; dialog.querySelector('#nsPaperSheet').hidden = true; }
@@ -471,6 +539,7 @@
     linkPop?.close(); aiPop?.close(); destroyMindMapPane();
     if (editorHandle) { try { await editorHandle.destroy(); } catch {} editorHandle = null; }
     dialog.close();
+    setBodyScrollLock(false);
   }
 
   document.addEventListener('keydown', ev => {

@@ -281,8 +281,20 @@
     ctx.actions.insertBefore(studioBtn, ctx.actions.firstChild);
     ctx.actions.insertBefore(wysiwygBtn, studioBtn);
 
+    // 若用户在所见即所得态下直接切换「编辑」或「思维导图」，平滑收起所见即所得画布避免重叠
+    const onActionsClick = ev => {
+      const btn = ev.target.closest('button');
+      if (!btn || btn === wysiwygBtn || btn === studioBtn || mode !== 'wysiwyg') return;
+      const txt = (btn.textContent || '').trim();
+      if (txt === '编辑' || txt === '思维导图' || txt === '返回正文') {
+        void exitWysiwyg();
+      }
+    };
+    ctx.actions.addEventListener('click', onActionsClick, true);
+
     return {
       cleanup: () => {
+        ctx.actions.removeEventListener('click', onActionsClick, true);
         if (previewEditor) { try { previewEditor.destroy(); } catch {} previewEditor = null; }
         wysiwygStage.remove();
       }
