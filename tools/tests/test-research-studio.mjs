@@ -498,10 +498,17 @@ try {
   assert.ok(visionVerified.answerText.includes('共 2 张附图'), 'Backend must receive both image_url parts');
   assert.equal(visionVerified.stripCleared, true, 'Composer image strip must clear after submission');
 
-  // Clicking a citation opens the article preview (full reader) directly, with a return bridge.
+  // Plain click opens the in-pane inspector viewer without closing Studio; closing it restores source list.
   await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click();
+  await page.locator('#studioViewerTabs .studio-viewer-tab').first().waitFor();
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Plain clicking a citation must keep Studio open in split viewer mode');
+  await page.locator('#studioInspectorBack').click();
+  assert.equal(await page.evaluate(() => document.getElementById('studioSourcesListWrap').hidden), false, 'Closing the in-pane viewer must restore the source list');
+
+  // Shift+click opens the full reader with a return bridge.
+  await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click({ modifiers: ['Shift'] });
   await page.locator('#studioReaderBridgeBar:not([hidden])').waitFor();
-  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), false, 'Clicking a citation must open the article preview and close Studio');
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), false, 'Shift+clicking a citation must open the article preview and close Studio');
 
   // Return to the Studio via the bridge button.
   await page.locator('#studioBridgeReturnBtn').click();
@@ -569,10 +576,10 @@ try {
   assert.ok(rigorChecks.refNoteCount >= 1, 'Checked flywheel note must be collected as reference note context');
   assert.ok(rigorChecks.savedTurns >= 2, 'Studio session persistence must store recent Q&A turns');
 
-  // Shift+Click on a citation pill opens the left-pane in-place viewer without closing Studio.
-  await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click({ modifiers: ['Shift'] });
+  // Plain click on a citation pill opens the left-pane in-place viewer without closing Studio.
+  await page.locator('#studioMessages .studio-answer-body .studio-cite-pill').first().click();
   await page.locator('#studioSourceInspector:not([hidden])').waitFor();
-  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Shift+Click on citation must keep Studio open and show in-place viewer');
+  assert.equal(await page.evaluate(() => document.getElementById('researchStudioDialog').open), true, 'Plain click on citation must keep Studio open and show in-place viewer');
   await page.locator('#studioInspectorBack').click();
   await page.locator('#studioSourcesListWrap:not([hidden])').waitFor();
 
@@ -650,10 +657,10 @@ try {
   await page.locator('#researchStudioDialog[open]').waitFor();
   const noPreselect = await page.evaluate(() => ({
     checked: window.DoNoteStudio.getCheckedSourceKeys().length,
-    digest: document.getElementById('studioSourceDigest')?.textContent || ''
+    digestHidden: document.getElementById('studioSourceDigest')?.hidden === true
   }));
   assert.equal(noPreselect.checked, 0, 'Opening Studio without preselect must not auto-select an arbitrary batch');
-  assert.match(noPreselect.digest, /自动推荐/, 'Empty first screen must invite an ask-first question');
+  assert.equal(noPreselect.digestHidden, true, 'Empty source digest must stay hidden when 0 sources are checked');
 
   await page.locator('#studioClearChat').click();
   await page.locator('#studioPromptInput').fill('双尾比较器如何抑制回踢噪声？');
