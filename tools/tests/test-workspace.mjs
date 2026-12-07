@@ -321,8 +321,6 @@ async function testRecordEditor(page) {
     assert.equal(await picker.isVisible(), false, '总览新建应跳过类型选择弹窗直接开写');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'richBody', '新建记录应直接聚焦正文区');
     await page.keyboard.press('Escape');
-    assert.equal(await editor.isVisible(), true, '全局禁用 Esc 退回：按 Esc 不应关闭编辑器弹窗');
-    await editor.getByRole('button', { name: '取消' }).click();
     await editor.waitFor({ state: 'hidden' });
 
     await page.keyboard.press('Control+n');

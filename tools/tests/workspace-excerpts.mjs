@@ -625,8 +625,6 @@ async function testPresentationSettingsAndFastWeb(page, closeReader) {
   await page.locator('#introCommandTrigger').click();
   await page.locator('#commandPalette[open]').waitFor();
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#commandPalette[open]').isVisible(), true, '全局禁用 Esc 退回弹窗');
-  await page.locator('#commandPaletteClose').click();
   await page.locator('#commandPalette').waitFor({ state: 'hidden' });
   await page.evaluate(() => switchView('all'));
   await page.locator('#dashboardTop .dashboard-card[data-widget-kind="paper"]').click();
