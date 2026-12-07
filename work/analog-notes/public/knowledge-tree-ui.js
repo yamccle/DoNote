@@ -264,8 +264,10 @@
 
   function bindDialogEvents() {
     dialog.querySelector('#ktCloseBtn').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => window.DoNoteKnowledgeBoards?.destroyMindBraidMode?.());
     dialog.querySelector('#ktModeTree').onclick = () => { mode = 'tree'; renderAll(true); };
     dialog.querySelector('#ktModeGraph').onclick = () => { mode = 'graph'; renderAll(true); };
+    dialog.querySelector('#ktModeMindBraid').onclick = () => { mode = 'mindbraid'; renderAll(false); };
     dialog.querySelector('#ktDirectionBtn').onclick = () => triggerAction('toggleDirection');
     dialog.querySelector('#ktToggleFullscreen').onclick = () => {
       const full = dialog.classList.toggle('is-fullscreen');
@@ -330,7 +332,7 @@
       }, 40);
     });
     document.addEventListener('keydown', ev => {
-      if (!dialog?.open) return;
+      if (!dialog?.open || mode === 'mindbraid') return;
       const scModal = dialog.querySelector('#ktShortcutsModal');
       if (scModal && !scModal.hidden) return;
       if (ev.key === 'Escape') {
@@ -660,6 +662,7 @@
       graph, currentLayout, selectedId, rootId, linkPickerOpen, previewExpanded,
       callbacks: {
         onOpenNode: openNodeTarget,
+        onOpenInMindBraid: node => { if (node?.record) { selectedId = node.id; mode = 'mindbraid'; renderAll(false); } },
         onOpenMdAttachment: (att, rec) => { if (previewCtrl && rec) { selectedId = rec.id; renderCanvasOnly(); previewCtrl.openNode(rec.id, '', att.id); } },
         onSetRoot: id => { rootId = id; mode = 'tree'; previewExpanded = false; collapsedIds.clear(); renderAll(true); },
         onFocusNode: id => { if (selectedId !== id) previewExpanded = false; selectedId = id; renderCanvasOnly(); renderInspector(); centerOnNode(id); },
@@ -695,12 +698,21 @@
     });
   }
 
-  function renderAll(shouldFit = false) {
+  function renderAll(shouldFit = false, mbOpts = {}) {
     if (!dialog || !graph) return;
     dialog.querySelector('#ktModeTree').classList.toggle('is-active', mode === 'tree');
     dialog.querySelector('#ktModeTree').setAttribute('aria-selected', String(mode === 'tree'));
     dialog.querySelector('#ktModeGraph').classList.toggle('is-active', mode === 'graph');
     dialog.querySelector('#ktModeGraph').setAttribute('aria-selected', String(mode === 'graph'));
+    if (mode === 'mindbraid') {
+      const targetRecId = mbOpts.recordId || (graph.nodes.get(selectedId)?.record ? selectedId : (graph.nodes.get(rootId)?.record ? rootId : ''));
+      window.DoNoteKnowledgeBoards?.syncMindBraidMode(dialog, true, {
+        recordId: targetRecId, fileId: mbOpts.fileId || '',
+        onBackToTree: recId => { mode = 'tree'; if (recId) { selectedId = recId; } graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile()); renderAll(true); if (recId) centerOnNode(recId); }
+      });
+      return;
+    }
+    window.DoNoteKnowledgeBoards?.syncMindBraidMode(dialog, false);
     populateRootSelect();
     const isCMap = isCustomMapRoot();
     const cmObj = activeCustomMap();
@@ -735,49 +747,36 @@
     }
 
     loadCustomPositions();
-    for (const item of currentLayout.nodes) {
-      const saved = customPositions.get(item.renderId || item.id);
-      if (saved) { item.x = saved.x; item.y = saved.y; }
-    }
+    for (const item of currentLayout.nodes) { const saved = customPositions.get(item.renderId || item.id); if (saved) { item.x = saved.x; item.y = saved.y; } }
     syncStageBounds();
     const resetBtn = dialog.querySelector('#ktResetLayout');
     if (resetBtn) resetBtn.hidden = customPositions.size === 0;
-    syncHistoryButtons();
-
-    renderCanvasOnly();
-    renderInspector();
+    syncHistoryButtons(); renderCanvasOnly(); renderInspector();
     if (shouldFit) requestAnimationFrame(fitCanvas);
   }
 
   function refresh(shouldFit = false) {
     if (!dialog?.open || !window.DoNoteKnowledgeData) return;
     graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile());
-    renderAll(shouldFit);
-    previewCtrl?.refreshIfOpen?.();
+    renderAll(shouldFit); previewCtrl?.refreshIfOpen?.();
   }
 
   function open(options = {}) {
-    if (typeof ensureReady === 'function' && !ensureReady()) return;
-    if (!window.DoNoteKnowledgeData) return;
-    ensureDialog();
-    previewCtrl?.close?.();
+    if ((typeof ensureReady === 'function' && !ensureReady()) || !window.DoNoteKnowledgeData) return;
+    ensureDialog(); previewCtrl?.close?.();
     shortcuts = window.DoNoteKnowledgeExtras ? window.DoNoteKnowledgeExtras.loadShortcuts() : {};
     graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile());
-    mode = options.mode === 'graph' ? 'graph' : 'tree';
-    rootId = options.rootId || graph.hubs[0]?.id || '';
-    selectedId = ''; // 默认全亮无遮暗，点击具体节点再聚焦链路
-    searchQuery = '';
-    collapsedIds.clear();
-    linkPickerOpen = false;
-    previewExpanded = false;
+    mode = options.mode === 'graph' ? 'graph' : (options.mode === 'mindbraid' ? 'mindbraid' : 'tree');
+    rootId = options.rootId || graph.hubs[0]?.id || ''; selectedId = options.recordId || '';
+    searchQuery = ''; collapsedIds.clear(); linkPickerOpen = false; previewExpanded = false;
     dialog.querySelector('#ktSearch').value = '';
     if (!dialog.open) dialog.showModal();
-    renderAll(true);
+    renderAll(true, { recordId: options.recordId, fileId: options.fileId });
   }
 
   document.addEventListener('workspace-records-changed', () => {
-    if (!dialog?.open) return;
-    if (window.DoNoteKnowledgeBoards?.isInternalCommit?.()) return;
+    if (!dialog?.open || mode === 'mindbraid') return;
+    if (window.DoNoteKnowledgeBoards?.isInternalCommit?.() || window.DoNoteMindBraidHost?.isInternalCommit?.()) return;
     const active = document.activeElement;
     if (active && dialog.contains(active) && active.matches?.('input, textarea, [contenteditable="true"]')) {
       pendingExternalRefresh = true;

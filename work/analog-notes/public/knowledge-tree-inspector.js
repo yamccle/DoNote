@@ -184,6 +184,8 @@
     const actionsHtml = [];
     if (node.record) {
       actionsHtml.push('<button type="button" class="primary kt-btn" id="ktOpenPrimary">沉浸分栏预览</button>');
+      const canMindBraid = node.record.type !== 'resource' && !node.record.webArticle && !(node.record.tags || []).includes('画布图集');
+      if (canMindBraid) actionsHtml.push('<button type="button" class="secondary kt-btn" id="ktOpenInMindBraid">🗺 专业导图精编</button>');
       if (node.id !== rootId) actionsHtml.push('<button type="button" class="secondary kt-btn" id="ktSetRoot">设为中心树</button>');
       else actionsHtml.push('<button type="button" class="secondary kt-btn" id="ktSendStudio">✦ 送入工坊</button>');
     } else if (node.kind === 'ghost') {
@@ -299,6 +301,7 @@
     }
 
     panel.querySelector('#ktOpenPrimary')?.addEventListener('click', () => callbacks.onOpenNode(node));
+    panel.querySelector('#ktOpenInMindBraid')?.addEventListener('click', () => callbacks.onOpenInMindBraid?.(node));
     panel.querySelector('#ktImportGhost')?.addEventListener('click', () => callbacks.onOpenNode(node));
     panel.querySelector('#ktSetRoot')?.addEventListener('click', () => callbacks.onSetRoot(node.id));
     panel.querySelector('#ktSendStudio')?.addEventListener('click', () => callbacks.onSendStudio?.());

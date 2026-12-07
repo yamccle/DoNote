@@ -480,3 +480,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── Knowledge Tree 内嵌 MindBraid 专业导图全高容器 ── */
+.kt-mindbraid-mount {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.kt-mindbraid-mount[hidden],
+.kt-main[hidden],
+.kt-filterbar[hidden] {
+  display: none;
+}

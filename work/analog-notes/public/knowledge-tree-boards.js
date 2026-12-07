@@ -280,7 +280,7 @@
   function buildDialogMarkup() {
     return (
       '<div class="kt-shell"><header class="kt-topbar"><div class="kt-brand"><span class="kt-brand-badge" aria-hidden="true">脉</span><div class="kt-brand-copy"><h2 id="ktTitle">知识脉络 · 思维树</h2><span id="ktSubtitle" class="kt-sub">正在解析关联结构…</span></div></div>' +
-      '<div class="kt-controls"><div class="kt-segmented" role="tablist" aria-label="视图模式"><button type="button" id="ktModeTree" class="is-active" aria-selected="true">思维树</button><button type="button" id="ktModeGraph" aria-selected="false">关系图</button></div>' +
+      '<div class="kt-controls"><div class="kt-segmented" role="tablist" aria-label="视图模式"><button type="button" id="ktModeTree" class="is-active" aria-selected="true">思维树</button><button type="button" id="ktModeGraph" aria-selected="false">关系图</button><button type="button" id="ktModeMindBraid" aria-selected="false">MD 导图</button></div>' +
       '<button type="button" id="ktDirectionBtn" class="kt-pill" title="切换向右展开 / 左右平衡导图">向右导图</button>' +
       '<select id="ktRootSelect" class="kt-root-select" aria-label="选择思维导图、推荐枢纽或文件夹"></select>' +
       '<button type="button" id="ktNewMapBtn" class="kt-pill kt-pill-accent" title="新建自定义思维导图，自由拉入无关联文档">+ 新建导图</button>' +
@@ -300,6 +300,7 @@
       '<div id="ktEmpty" class="kt-empty" hidden></div><div id="ktMinimap" class="kt-minimap" hidden aria-label="画布迷你地图"></div>' +
       '<div class="kt-legend" aria-hidden="true"><span><i class="kt-leg-inline"></i>正文互链</span><span><i class="kt-leg-res"></i>关联文献 / 视频</span><span><i class="kt-leg-web"></i>自动聚合外链</span><span><i class="kt-leg-ghost"></i>待导入子文档</span></div></div>' +
       '<aside id="ktInspector" class="kt-inspector" aria-label="节点详情检查器"></aside></div>' +
+      '<div id="ktMindBraidMount" class="kt-mindbraid-mount" hidden></div>' +
       '<input type="file" id="ktImagePicker" class="kt-sr-file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple tabindex="-1"></div>'
     );
   }
@@ -423,6 +424,53 @@
     });
   }
 
+  let ktMindBraidCtrl = null;
+  function syncMindBraidMode(dialog, active, opts = {}) {
+    const crossDocSelectors = ['#ktDirectionBtn', '#ktRootSelect', '#ktNewMapBtn', '#ktDeleteMapBtn', '#ktSearch', '#ktToggleOrphans', '#ktFitView', '#ktSendStudioTop', '#ktExportBtn', '#ktShortcutsBtn'];
+    const alwaysShowWhenBack = new Set(['#ktRootSelect', '#ktNewMapBtn', '#ktSearch', '#ktFitView', '#ktSendStudioTop', '#ktExportBtn', '#ktShortcutsBtn']);
+    const filterBar = dialog.querySelector('.kt-filterbar');
+    const mainEl = dialog.querySelector('.kt-main');
+    const mountEl = dialog.querySelector('#ktMindBraidMount');
+    const mbBtn = dialog.querySelector('#ktModeMindBraid');
+    if (mbBtn) { mbBtn.classList.toggle('is-active', active); mbBtn.setAttribute('aria-selected', String(active)); }
+    if (filterBar) filterBar.hidden = active;
+    if (mainEl) mainEl.hidden = active;
+    if (mountEl) mountEl.hidden = !active;
+    for (const sel of crossDocSelectors) {
+      const el = dialog.querySelector(sel);
+      if (el && active) el.hidden = true;
+      else if (el && !active && alwaysShowWhenBack.has(sel)) el.hidden = false;
+    }
+    if (!active) return;
+    const titleEl = dialog.querySelector('#ktTitle'), subEl = dialog.querySelector('#ktSubtitle');
+    if (titleEl) titleEl.textContent = '知识脉络 · Markdown 专业导图';
+    if (subEl) subEl.textContent = 'MindBraid 引擎 · 双向同步 Markdown / 8 种布局 / 演说放映 / XMind 导入导出';
+    if (!window.DoNoteMindBraidUI || !mountEl) return;
+    const preferredSrc = opts.recordId ? window.DoNoteMindBraidHost?.resolveSourceForRecord(opts.recordId, opts.fileId) : null;
+    if (!ktMindBraidCtrl) {
+      ktMindBraidCtrl = window.DoNoteMindBraidUI.mount(mountEl, {
+        mode: 'knowledge-tree',
+        initialSource: preferredSrc,
+        onBackToTree: recId => opts.onBackToTree?.(recId),
+        onOpenInMdPreview: async src => {
+          if (!src?.fileId || typeof readBlob !== 'function' || typeof window.DoNoteMdPreview?.openAttachment !== 'function') return;
+          const rec = (typeof records !== 'undefined' ? records : []).find(r => r.id === src.recordId);
+          const att = rec?.attachments?.find(a => a.id === src.fileId);
+          if (!att) return;
+          const blob = await readBlob(att.id, appState.activeId, { fromSync: true });
+          if (blob) await window.DoNoteMdPreview.openAttachment(att, blob);
+        }
+      });
+    } else {
+      ktMindBraidCtrl.refreshSourceList(preferredSrc?.path);
+      if (preferredSrc) void ktMindBraidCtrl.openSource(preferredSrc);
+    }
+  }
+  function destroyMindBraidMode() {
+    try { ktMindBraidCtrl?.destroy?.(); } catch {}
+    ktMindBraidCtrl = null;
+  }
+
   window.DoNoteKnowledgeBoards = {
     ensureProfileBoards,
     isInternalCommit,
@@ -445,6 +493,8 @@
     populateRootSelect,
     renderKindPills,
     buildEdgesMarkup,
-    hydrateCardThumbnails
+    hydrateCardThumbnails,
+    syncMindBraidMode,
+    destroyMindBraidMode
   };
 })();
