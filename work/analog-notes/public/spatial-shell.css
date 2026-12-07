@@ -674,17 +674,13 @@
 
 /* ── Spatial 架构去重与侧栏收拢优化 ── */
 :root[data-ui-style="spatial"] .footer,
-:root[data-ui-style="spatial"].desktop-host #workspaceRail .rail-studio-btn,
 :root[data-ui-style="spatial"]:not(.spatial-rail-collapsed) #workspaceRailTip,
 :root[data-ui-style="spatial"]:not(.spatial-journal-expanded) #workspaceRail [data-spatial-journal-item="1"] { display: none !important; }
 
+:root[data-ui-style="spatial"] #workspaceRail .rail-notes-btn,
 :root[data-ui-style="spatial"] #workspaceRail .rail-studio-btn,
 :root[data-ui-style="spatial"] #workspaceRail .rail-tree-btn {
-  background: transparent; border: 1px solid transparent; color: var(--text-soft); box-shadow: none;
-}
-:root[data-ui-style="spatial"] #workspaceRail .rail-studio-btn:hover,
-:root[data-ui-style="spatial"] #workspaceRail .rail-tree-btn:hover {
-  background: var(--surface-soft); border-color: var(--line); color: var(--ink);
+  box-shadow: none;
 }
 :root[data-ui-style="spatial"].spatial-journal-expanded #workspaceRail [data-spatial-journal-item="1"] { padding-left: 26px; }
 

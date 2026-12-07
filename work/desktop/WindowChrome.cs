@@ -182,6 +182,7 @@ internal sealed partial class WorkspaceWindow
         chromeNew.Dock = DockStyle.Left;
         chromeStudio = CaptionButton("✦ 研究工坊", "课题研究工坊", async delegate { browser.Focus(); await RunMenuScript("window.DoNoteStudio&&window.DoNoteStudio.open()"); }, false);
         chromeStudio.Dock = DockStyle.Left;
+        chromeStudio.Visible = false;
         chromeAiBadge = new Panel { Dock = DockStyle.Left, Width = 42, BackColor = chromeBackground, Visible = false };
         chromeAiStatus = CaptionButton("AI", "AI 已连接，打开 AI 管理", async delegate { await InvokeWorkspaceControl("openAiManager"); }, false);
         chromeAiStatus.Dock = DockStyle.None;
@@ -238,7 +239,7 @@ internal sealed partial class WorkspaceWindow
                 chromeStudio.Text = compact ? (chromeEnglish ? "✦ Studio" : "✦ 工坊") : (chromeEnglish ? "✦ Research Studio" : "✦ 研究工坊");
                 chromeStudio.Width = TextRenderer.MeasureText(chromeStudio.Text, commandFont).Width + ScaleChrome(compact ? 16 : 22);
                 foreach (var button in new[] { minimize, maximizeButton, close }) button.Width = ScaleChrome(compact ? 34 : 46);
-                int leftWidth = brand.Width + settings.Width + chromeNew.Width + chromeStudio.Width + (chromeAiBadge.Visible ? chromeAiBadge.Width : 0);
+                int leftWidth = brand.Width + settings.Width + chromeNew.Width + (chromeStudio.Visible ? chromeStudio.Width : 0) + (chromeAiBadge.Visible ? chromeAiBadge.Width : 0);
                 int rightWidth = minimize.Width + maximizeButton.Width + close.Width;
                 int margin = ScaleChrome(6);
                 int width = Math.Min(ScaleChrome(260), Math.Max(0, available - leftWidth - rightWidth - margin * 2));
