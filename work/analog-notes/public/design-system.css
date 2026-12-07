@@ -618,3 +618,10 @@ main.is-switching :is(#records,.library-controls,.filterrow,.searchrow){content-
 :root[data-density="compact"] .searchrow :is(.searchbox, .secondary, .sort) {
   min-height: 32px !important;
 }
+/* 桌面 WebView2 宿主硬性单顶栏兜底：防止任何样式层或热更新导致 Web .topbar 与原生标题栏叠层 */
+:root.desktop-host {
+  --workspace-top: 0px !important;
+}
+:root.desktop-host .topbar {
+  display: none !important;
+}

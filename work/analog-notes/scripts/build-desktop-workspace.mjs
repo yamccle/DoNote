@@ -1,20 +1,40 @@
 /**
- * [INPUT]: 读取工作台模板、应用资源和本地的第三方库。
- * [OUTPUT]: 生成桌面工作台目录，脚本、样式与第三方 worker 按文件存放。
- * [POS]: 由桌面构建脚本调用，输出供 WebView2 同源加载。
+ * [INPUT]: 读取工作台模板、应用资源、本地第三方库，以及 work/desktop/ 桌面壳层资源（CSP、设置面板、启动画与桌面扩展脚本）。
+ * [OUTPUT]: 生成完整桌面 WebView2 工作台目录（默认注入完整桌面壳层，保证热更新与正式打包同源一致，绝不丢失 .desktop-host 单顶栏与设置面板）。
+ * [POS]: 桌面工作台单一真相构建入口，供 work/desktop/build.ps1、热更新脚本与自动化测试统一调用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mapWorkspaceAssets, publicDir, readAsset } from './workspace-assets.mjs';
 
-const target = process.argv[2];
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const desktopDir = path.resolve(__dirname, '../../desktop');
+
+const args = process.argv.slice(2);
+const target = args.find(arg => !arg.startsWith('--'));
 if (!target) throw new Error('Provide the destination workspace directory.');
+const webOnly = args.includes('--web-only');
+const versionIdx = args.indexOf('--version');
+let releaseVersion = versionIdx >= 0 && args[versionIdx + 1] ? args[versionIdx + 1] : '';
+
 const destination = path.resolve(target);
 mkdirSync(destination, { recursive: true });
 
+if (!releaseVersion) {
+  try {
+    const manifestPath = path.join(path.dirname(destination), 'release-manifest.json');
+    if (existsSync(manifestPath)) {
+      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      if (typeof parsed?.version === 'string' && parsed.version.trim()) releaseVersion = parsed.version.trim();
+    }
+  } catch {}
+}
+if (!releaseVersion) releaseVersion = 'dev';
+
 const files = new Set(['brand-logo.png', 'NotoSansSC.ttf', 'ppt-preview-engine.mjs', 'mindbraid-engine.mjs', 'mindbraid-engine.css']);
-const html = mapWorkspaceAssets(readAsset('notebook.html', 'utf8'), (name, type, element) => {
+let html = mapWorkspaceAssets(readAsset('notebook.html', 'utf8'), (name, type, element) => {
   if (name === 'pdf-assets.js' && type === 'script') return '';
   files.add(name);
   return element;
@@ -45,5 +65,46 @@ for (const [binding, filename] of [['PDFJS_SOURCE', 'pdf.mjs'], ['PDFJS_WORKER_S
   writeFileSync(path.join(destination, 'pdfjs', filename), source);
 }
 
+// ── 单一真相桌面壳层注入：确保热更新与正式打包永不剥离 desktop-settings.css / CSP / 桌面脚本 ──
+if (!webOnly && existsSync(path.join(desktopDir, 'desktop-settings.html'))) {
+  const cspMeta =
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'wasm-unsafe-eval\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob: data: https: http://127.0.0.1:* http://localhost:*; worker-src \'self\' blob:; frame-src \'self\' blob: data:; object-src \'none\'; base-uri \'none\'">';
+  const headInject = cspMeta + '<link rel="stylesheet" href="startup-splash.css"><link rel="stylesheet" href="desktop-settings.css">';
+  const settingsHtml = readFileSync(path.join(desktopDir, 'desktop-settings.html'), 'utf8').replaceAll('{{DONOTE_VERSION}}', releaseVersion);
+  const desktopScripts = [
+    'startup-wordmark.js',
+    'startup-splash.js',
+    'desktop-settings.js',
+    'desktop-translation.js',
+    'desktop-ai-hub.js',
+    'desktop-large-backup.js',
+    'desktop-cloud-backup.js',
+    'folder-sync-merge.js',
+    'folder-sync.js'
+  ];
+  const bodyInject = settingsHtml + desktopScripts.map(src => `<script src="${src}"></script>`).join('');
+  const headPos = html.indexOf('</head>');
+  if (headPos >= 0) html = html.slice(0, headPos) + headInject + html.slice(headPos);
+  const bodyPos = html.lastIndexOf('</body>');
+  if (bodyPos >= 0) html = html.slice(0, bodyPos) + bodyInject + html.slice(bodyPos);
+
+  const desktopFiles = [
+    'startup-splash.css',
+    'desktop-settings.css',
+    'analog-flashcard.png',
+    ...desktopScripts
+  ];
+  for (const name of desktopFiles) {
+    const srcPath = path.join(desktopDir, name);
+    if (existsSync(srcPath)) copyFileSync(srcPath, path.join(destination, name));
+  }
+  const aiFace = path.join(desktopDir, 'ai-face.gif');
+  if (existsSync(aiFace)) {
+    const assetsDir = path.join(destination, 'assets');
+    mkdirSync(assetsDir, { recursive: true });
+    copyFileSync(aiFace, path.join(assetsDir, 'ai-face.gif'));
+  }
+}
+
 writeFileSync(path.join(destination, 'index.html'), html);
-console.log('Desktop workspace created: ' + destination);
+console.log('Desktop workspace created: ' + destination + (webOnly ? ' (web-only)' : ' (desktop shell v' + releaseVersion + ')'));

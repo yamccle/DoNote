@@ -106,21 +106,9 @@ if (!$RuntimeArchive) {
 foreach ($file in 'JSZip-LICENSE.md','Marked-LICENSE.md','PDFJS-LICENSE.txt','ppt-preview-LICENSES.txt','Readability-LICENSE.md','pdf-lib-LICENSE.md','sha256-LICENSE.txt','MiniSearch-LICENSE.txt','CitationJS-LICENSES.txt','MarkdownIt-LICENSE.txt','MarkdownItFootnote-LICENSE.txt','MarkdownItTaskLists-LICENSE.txt','HighlightJS-LICENSE.txt') {
     Copy-Item -LiteralPath (Join-Path $project "public/$file") -Destination $legal
 }
-& $node (Join-Path $project 'scripts/build-desktop-workspace.mjs') $assets
-if ($LASTEXITCODE -ne 0) { throw 'Offline workspace build failed.' }
-$index = Join-Path $assets 'index.html'
-$settings = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'desktop-settings.html')).Replace('{{DONOTE_VERSION}}',$ReleaseVersion)
-$html = [IO.File]::ReadAllText($index)
-$cspMeta = '<meta http-equiv="Content-Security-Policy" content="default-src ''self''; script-src ''self'' ''wasm-unsafe-eval''; style-src ''self'' ''unsafe-inline''; img-src ''self'' data: blob: https:; media-src ''self'' blob:; font-src ''self'' data:; connect-src ''self'' blob: data: https: http://127.0.0.1:* http://localhost:*; worker-src ''self'' blob:; frame-src ''self'' blob: data:; object-src ''none''; base-uri ''none''">'
-$html = $html.Insert($html.IndexOf('</head>', [StringComparison]::Ordinal), $cspMeta + '<link rel="stylesheet" href="startup-splash.css"><link rel="stylesheet" href="desktop-settings.css">')
-$html = $html.Insert($html.LastIndexOf('</body>', [StringComparison]::Ordinal), $settings + '<script src="startup-wordmark.js"></script><script src="startup-splash.js"></script><script src="desktop-settings.js"></script><script src="desktop-translation.js"></script><script src="desktop-ai-hub.js"></script><script src="desktop-large-backup.js"></script><script src="desktop-cloud-backup.js"></script><script src="folder-sync-merge.js"></script><script src="folder-sync.js"></script>')
-[IO.File]::WriteAllText($index, $html)
-foreach ($file in 'startup-splash.css','startup-wordmark.js','startup-splash.js','desktop-settings.css','desktop-settings.js','desktop-translation.js','desktop-ai-hub.js','desktop-large-backup.js','desktop-cloud-backup.js','folder-sync-merge.js','folder-sync.js') {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $assets
-}
+& $node (Join-Path $project 'scripts/build-desktop-workspace.mjs') $assets --version $ReleaseVersion
+if ($LASTEXITCODE -ne 0) { throw 'Desktop workspace build failed.' }
 Copy-Item -LiteralPath (Join-Path $project 'public/NotoSansSC-OFL.txt') -Destination $legal
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'analog-flashcard.png') -Destination $assets
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ai-face.gif') -Destination $workspaceAssets
 if (!$RuntimeArchive) {
     $videoRuntime = Join-Path $PSScriptRoot '../video-runtime-build/runtime'
     if (!(Test-Path -LiteralPath (Join-Path $videoRuntime 'python.exe'))) { throw 'Video Python runtime missing.' }

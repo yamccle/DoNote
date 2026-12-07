@@ -399,8 +399,8 @@ button.settings-row:disabled {
   }
 }
 
-:root.desktop-host { --workspace-top: 0px; }
-.desktop-host .topbar { display: none; }
+:root.desktop-host { --workspace-top: 0px !important; }
+:root.desktop-host .topbar { display: none !important; }
 
 .about-donote {
   width: min(440px, calc(100vw - 28px));

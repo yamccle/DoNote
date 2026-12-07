@@ -6,6 +6,7 @@
  */
 (function(){
  'use strict';
+ if(location.origin==='https://yams-one.example'&&window.chrome?.webview)document.documentElement.classList.add('desktop-host');
  const key='analog-ui-theme',styleKey='donote-ui-style',paletteKey='donote-ui-palette',densityKey='donote-ui-density',system=matchMedia('(prefers-color-scheme: dark)');
  const styles={classic:'经典学术（默认）',spatial:'新一代空间工作台（多标签 · 分屏 · Bento · 液态玻璃）'};
  const palettes={default:'默认（经典）',warm:'暖灰',mist:'雾蓝',sage:'鼠尾草绿',sand:'柔沙棕'};
