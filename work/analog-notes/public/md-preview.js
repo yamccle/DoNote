@@ -635,7 +635,10 @@
         reader.close();
       }
     };
+    let mindBraidBridge = null;
     const cleanup = () => {
+      try { mindBraidBridge?.cleanup?.(); } catch {}
+      mindBraidBridge = null;
       clearTimeout(liveTimer);
       revokeContainerUrls(body);
       revokeContainerUrls(live);
@@ -748,6 +751,9 @@
         void save();
       }
     });
+    mindBraidBridge = window.DoNoteMindBraidUI?.attachToMdPreview?.({
+      panel, actions, body, edit, state, renderBody, save, info, sizeText, enterEdit, exitEdit, reader
+    }) || null;
   }
 
   async function openNestedMarkdown(file, anchor) {

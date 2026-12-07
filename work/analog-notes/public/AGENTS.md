@@ -16,7 +16,7 @@
 - `plans.js` 提供计划日期和周期字段，切换类型时由编辑器决定是否初始化日期。
 - `rich-text.js` 清洗安全富文本（放行安全站内记录链接与待补齐占位链接）、同步正文纯文本，并提供单行图标工具栏、Markdown 行首即时触发、`/` 斜杠快捷插入菜单与可勾选待办清单。
 - `record-editor.css` 布置类型选择器和记录编辑器。附件与关联资料集中于正文前。
-- `md-preview.js` 和 `md-preview.css` 提供 `.md` 附件全屏预览：markdown-it + 脚注/任务列表/代码高亮/KaTeX、文档自带目录锚点重映射、分栏编辑与保存回附件，以及本地图片按附件解析（同记录/同文件夹兄弟记录）与子 Markdown 内链跳转、锚点定位和返回栈（未随文档导入的图片显示可诊断占位）。
+- `md-preview.js` 和 `md-preview.css` 提供 `.md` 附件全屏预览：markdown-it + 脚注/任务列表/代码高亮/KaTeX、文档自带目录锚点重映射、分栏编辑与保存回附件、顶栏一键切换 MindBraid 专业思维导图并实时双向同步，以及本地图片按附件解析（同记录/同文件夹兄弟记录）与子 Markdown 内链跳转、锚点定位和返回栈（未随文档导入的图片显示可诊断占位）。
 - `library.js` 在展开关联资料时生成候选列表。已选择的资料在收起后继续保留。
 - `reliability.js` 暂存记录草稿、计划日期、归档文件夹和附件，并刷新备份恢复中心的规模健康指标、超限提示与实时进度横幅。
 - `notebook-v2.js` 存取工作台记录与附件，并为本机备份和云端快照生成同一恢复清单。画廊和索引使用本机附件。打开、单份下载和完整备份可以读取同步附件。
@@ -60,7 +60,8 @@
 - `ambient-media.js` 与 `media/manifest.json` 提供 `window.DoNoteAmbientMedia` 渐进增强微动效控制器：按清单为成就殿宇卡牌（悬停/预览播放、离开暂停）与总览/研究工坊/资料库空状态挂载轻量静音循环 `.webm` 动效，未放素材或系统开启 `prefers-reduced-motion` 时静默回退静态图且零 404。
 - `task-center.js` 在工作台标题动作栏和阅读器左下角（视频全屏时自动移至左上角，避开右侧 AI 发送按钮与底部播控栏）汇总后台进度。已完成的文件任务可打开原文档。视频字幕生成期间也可通过任务条返回原视频。
 - `file-drop-triage.js` 和 `file-drop-triage.css` 提供篮板式全局拖拽投递浮层与「投递归档分拣台」，支持过滤 `.venv`/`node_modules` 等噪声目录、自动折叠 Markdown 伴随配图、按本地子目录自动建文件夹、两阶段 Markdown 去重互链入库、一键清洗标题与套用研究标签。
-- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-boards.js`、`knowledge-tree-extras.js`、`knowledge-tree-preview.js`、`knowledge-tree-ui.js`、`knowledge-tree.css`、`knowledge-tree-extras.css` 和 `knowledge-tree-preview.css` 提供默认全屏的「知识脉络 · 思维树工作台」：含自定义思维导图 CRUD 与自由拉入无关联文档、净化推荐枢纽文档、当前视图范围动态分类胶囊、向右/左右平衡思维树与关系图双视图、`revision` 图谱缓存、空白取消选中全亮、节点拖拽与 30 步可见撤销/重做、防重绘竞态的 `appState` 画布持久化、拖线关联、右键新建/删除可索引文本框/图片夹与错位联动分组框、自定义快捷键录制、迷你地图、高清导出、一键送入研究工坊，以及可拖拽分栏的多格式无缝内置预览窗。
+- `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-boards.js`、`knowledge-tree-extras.js`、`knowledge-tree-preview.js`、`knowledge-tree-ui.js`、`knowledge-tree.css`、`knowledge-tree-extras.css` 和 `knowledge-tree-preview.css` 提供默认全屏的「知识脉络 · 思维树工作台」：含「思维树 / 关系图 / MD 导图（MindBraid）」三视图双引擎切换与检查器直达、自定义思维导图 CRUD 与自由拉入无关联文档、净化推荐枢纽文档、当前视图范围动态分类胶囊、向右/左右平衡思维树与关系图双视图、`revision` 图谱缓存、空白取消选中全亮、节点拖拽与 30 步可见撤销/重做、防重绘竞态的 `appState` 画布持久化、拖线关联、右键新建/删除可索引文本框/图片夹与错位联动分组框、自定义快捷键录制、迷你地图、高清导出、一键送入研究工坊，以及可拖拽分栏的多格式无缝内置预览窗。
+- `mindbraid-host.js`、`mindbraid-ui.js`、`mindbraid-host.css` 与懒加载离线产物 `mindbraid-engine.mjs` / `mindbraid-engine.css`（编译自 MIT 协议上游 `Soren-ac/MindBraid v0.1.12`）提供专业单篇 Markdown 思维导图与演说引擎：支持 8 种布局、13 风格 × 14 配色、键盘流编辑双向写回 `.md` 附件、富文本 `bodyHtml` 只读保护与一键生成关联 `.md` 副本、场景模板新建、`.xmind`/`.mmap`/`.mind`/`.md` 导入与多格式导出、快捷演说与保存 Deck 放映、站内双链跳回 DoNote、KaTeX 公式/代码高亮/本地图片渲染、Esc 分层防误关保护及 `profile.mindBraidStore` 备份恢复 UUID 重映射。
 - `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并（含同页幻灯片离线并发批注无损归并）及底层加解密协议原语（桌面 UI 当前暂未挂载口令面板）。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。
