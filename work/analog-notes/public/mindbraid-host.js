@@ -322,7 +322,7 @@
       updatedAt: now,
       attachments: [
         ...(rec.attachments || []),
-        { id: fileId, name: fileName, mime: 'text/markdown', size: blob.size, createdAt: now, updatedAt: now }
+        { id: fileId, name: fileName, mime: 'text/markdown', size: blob.size, addedAt: now, updatedAt: now }
       ]
     };
     internalCommitDepth++;
@@ -347,6 +347,8 @@
     const fileId = crypto.randomUUID();
     const fileName = cleanTitle + '.md';
     const now = new Date().toISOString();
+    const dateStr = typeof today === 'function' ? today() : now.slice(0, 10);
+    const defaultStatus = (typeof statusOptions !== 'undefined' && Array.isArray(statusOptions?.paper) && statusOptions.paper[0]) || '待整理';
     const mergedTags = Array.from(new Set(['思维导图', ...(Array.isArray(tags) ? tags : [])]));
 
     const newRec = {
@@ -354,10 +356,13 @@
       type: 'paper',
       title: cleanTitle,
       body: extractPlainOutline(mdText),
+      date: dateStr,
+      status: defaultStatus,
+      pinned: false,
       tags: mergedTags,
       folderId: folderId || undefined,
       attachments: [
-        { id: fileId, name: fileName, mime: 'text/markdown', size: blob.size, createdAt: now, updatedAt: now }
+        { id: fileId, name: fileName, mime: 'text/markdown', size: blob.size, addedAt: now, updatedAt: now }
       ],
       createdAt: now,
       updatedAt: now
@@ -652,6 +657,7 @@
     if (Object.keys(pathMap).length) {
       remapDictPaths(incoming.annotations?.documents, pathMap);
       remapDictPaths(incoming.documentAnnotations, pathMap);
+      remapDictPaths(incoming.deckStore?.documents, pathMap);
       remapDictPaths(incoming.slideshowDecks?.documents, pathMap);
       remapDictPaths(incoming.authoredDecks?.documents, pathMap);
     }
@@ -663,6 +669,10 @@
     if (incoming.annotations?.documents) {
       target.annotations = target.annotations || { version: incoming.annotations.version || 2, documents: {} };
       target.annotations.documents = { ...(target.annotations.documents || {}), ...incoming.annotations.documents };
+    }
+    if (incoming.deckStore?.documents) {
+      target.deckStore = target.deckStore || { version: incoming.deckStore.version || 1, documents: {} };
+      target.deckStore.documents = { ...(target.deckStore.documents || {}), ...incoming.deckStore.documents };
     }
     if (incoming.slideshowDecks?.documents) {
       target.slideshowDecks = target.slideshowDecks || { version: incoming.slideshowDecks.version || 1, documents: {} };

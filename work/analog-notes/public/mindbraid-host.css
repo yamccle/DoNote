@@ -20,12 +20,19 @@
   --interactive-accent: var(--strong, #365cc6);
   --text-normal: var(--ink, #111827);
   --text-muted: var(--muted, #586170);
-  --text-faint: color-mix(in srgb, var(--muted, #586170) 72%, transparent);
+  --text-faint: #8c95a3;
   --text-accent: var(--strong, #365cc6);
   --text-on-accent: var(--on-strong, #ffffff);
   --text-warning: var(--warn, #b4691e);
   --text-error: var(--danger-ink, #c5304a);
-  --color-yellow: #eab308;
+  --color-blue: #2563eb;
+  --color-cyan: #0891b2;
+  --color-green: #16a34a;
+  --color-orange: #ea580c;
+  --color-pink: #db2777;
+  --color-purple: #7c3aed;
+  --color-red: #dc2626;
+  --color-yellow: #ca8a04;
   --icon-color: var(--muted, #586170);
   --icon-color-hover: var(--ink, #111827);
   --icon-s: 16px;
@@ -74,6 +81,15 @@
 :root[data-theme="dark"] .donote-mindbraid-host {
   --background-modifier-box-shadow: rgba(0, 0, 0, 0.48);
   --shadow-s: 0 4px 16px rgba(0, 0, 0, 0.36);
+  --text-faint: #7b8494;
+  --color-blue: #60a5fa;
+  --color-cyan: #22d3ee;
+  --color-green: #4ade80;
+  --color-orange: #fb923c;
+  --color-pink: #f472b6;
+  --color-purple: #a78bfa;
+  --color-red: #f87171;
+  --color-yellow: #facc15;
 }
 
 /* ── DoNote 顶部轻量导图控制条 ── */

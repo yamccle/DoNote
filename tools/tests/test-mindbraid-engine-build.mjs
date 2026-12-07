@@ -87,7 +87,7 @@ const backupSource = {
   mindBraidStore: {
     version: 3,
     annotations: { version: 2, documents: { 'att:rec-a:old-uuid-1': { path: 'att:rec-a:old-uuid-1', collapsedNodeIds: ['n1'] } } },
-    slideshowDecks: { version: 1, documents: { 'att:rec-a:old-uuid-1': { revision: 1, decks: [{ id: 'd1', title: 'S1', slides: [] }] } } }
+    deckStore: { version: 1, documents: { 'att:rec-a:old-uuid-1': { revision: 1, decks: [{ id: 'd1', title: 'S1', slides: [] }] } } }
   }
 };
 sandbox.window.DoNoteMindBraidHost.mergeFromBackup(targetProfile, backupSource, [
@@ -95,6 +95,6 @@ sandbox.window.DoNoteMindBraidHost.mergeFromBackup(targetProfile, backupSource, 
 ]);
 assert.ok(targetProfile.mindBraidStore?.annotations?.documents?.['att:rec-a:new-uuid-9'], 'Backup remap must migrate annotations key');
 assert.equal(targetProfile.mindBraidStore?.annotations?.documents?.['att:rec-a:old-uuid-1'], undefined, 'Old annotations key must be removed');
-assert.ok(targetProfile.mindBraidStore?.slideshowDecks?.documents?.['att:rec-a:new-uuid-9'], 'Backup remap must migrate slideshowDecks key');
+assert.ok(targetProfile.mindBraidStore?.deckStore?.documents?.['att:rec-a:new-uuid-9'], 'Backup remap must migrate deckStore key');
 
 console.log('PASS test-mindbraid-engine-build: 5 exports, MIT banner, templates=' + templatesZh.length + ', import + store path migration + host backup remap verified');

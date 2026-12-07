@@ -13,6 +13,13 @@ export interface ShimRuntimeBridge {
 
 const activeBridges = new Set<ShimRuntimeBridge>();
 
+// Obsidian 全局窗口别名（MindBraid 定时器与焦点同步依赖 window.activeWindow）
+if (typeof window !== 'undefined') {
+  const g = window as unknown as Record<string, unknown>;
+  if (!g.activeWindow) g.activeWindow = window;
+  if (!g.activeDocument && typeof document !== 'undefined') g.activeDocument = document;
+}
+
 export function registerShimBridge(bridge: ShimRuntimeBridge): () => void {
   activeBridges.add(bridge);
   return () => {
@@ -117,8 +124,21 @@ const ICON_PATHS: Record<string, string[]> = {
   palette: ['M12 2a10 10 0 0 0 0 20 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h2a4 4 0 0 0 4-4 10 10 0 0 0-10-11Z'],
   sliders: ['M4 21v-7', 'M4 10V3', 'M12 21v-9', 'M12 8V3', 'M20 21v-5', 'M20 12V3', 'M1 14h6', 'M9 8h6', 'M17 16h6'],
   'sliders-horizontal': ['M21 4h-7', 'M10 4H3', 'M21 12h-9', 'M8 12H3', 'M21 20h-5', 'M12 20H3', 'M14 2v4', 'M8 10v4', 'M16 18v4'],
+  'maximize': ['M8 3H5a2 2 0 0 0-2 2v3', 'M21 8V5a2 2 0 0 0-2-2h-3', 'M3 16v3a2 2 0 0 0 2 2h3', 'M16 21h3a2 2 0 0 0 2-2v-3'],
+  'minimize': ['M8 3v3a2 2 0 0 1-2 2H3', 'M21 8h-3a2 2 0 0 1-2-2V3', 'M3 16h3a2 2 0 0 1 2 2v3', 'M16 21v-3a2 2 0 0 1 2-2h3'],
   'maximize-2': ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],
   'minimize-2': ['M4 14h6v6', 'M20 10h-6V4', 'M14 10l7-7', 'M3 21l7-7'],
+  'chevrons-up-down': ['m7 15 5 5 5-5', 'm7 9 5-5 5 5'],
+  'chevrons-down-up': ['m7 20 5-5 5 5', 'm7 4 5 5 5-5'],
+  'image': ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', 'M9 9a1.5 1.5 0 1 0 0 .01', 'm21 15-5-5L5 21'],
+  'arrow-left-right': ['M8 3 4 7l4 4', 'M4 7h16', 'm16 21 4-4-4-4', 'M20 17H4'],
+  'keyboard': ['M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z', 'M6 9h.01', 'M10 9h.01', 'M14 9h.01', 'M18 9h.01', 'M8 13h.01', 'M12 13h.01', 'M16 13h.01', 'M7 16h10'],
+  'panel-right': ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z', 'M15 3v18'],
+  'git-branch': ['M6 3v12', 'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', 'M18 9a9 9 0 0 1-9 9'],
+  'locate-fixed': ['M2 12h3', 'M19 12h3', 'M12 2v3', 'M12 19v3', 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
+  'rotate-ccw': ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5'],
+  'skip-back': ['M19 20 9 12l10-8v16Z', 'M5 19V5'],
+  'skip-forward': ['M5 4l10 8-10 8V4Z', 'M19 5v14'],
   'chevron-down': ['m6 9 6 6 6-6'],
   'chevron-right': ['m9 18 6-6-6-6'],
   'chevron-left': ['m15 18-6-6 6-6'],
@@ -138,6 +158,22 @@ export function removeIcon(id: string): void {
 
 export function setIcon(parent: HTMLElement, iconId: string): void {
   const doc = parent.ownerDocument;
+  const customSvg = registeredIcons.get(iconId);
+  if (customSvg) {
+    try {
+      const parsed = new DOMParser().parseFromString(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="16" height="16">' + customSvg + '</svg>',
+        'image/svg+xml'
+      );
+      const rootSvg = parsed.documentElement;
+      if (rootSvg && rootSvg.tagName.toLowerCase() === 'svg') {
+        rootSvg.classList.add('svg-icon', 'lucide-' + iconId);
+        rootSvg.setAttribute('aria-hidden', 'true');
+        parent.replaceChildren(doc.importNode(rootSvg, true));
+        return;
+      }
+    } catch {}
+  }
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', '16');
@@ -341,10 +377,18 @@ export class MarkdownRenderChild extends Component {
 
 export class Modal {
   public app: App;
+  public modalEl: HTMLElement;
+  public titleEl: HTMLElement;
   public contentEl: HTMLElement;
   public constructor(app: App) {
     this.app = app;
+    this.modalEl = enhanceObsidianElement(document.createElement('div'));
+    this.titleEl = enhanceObsidianElement(document.createElement('div'));
     this.contentEl = enhanceObsidianElement(document.createElement('div'));
+  }
+  public setTitle(title: string): this {
+    this.titleEl.textContent = title;
+    return this;
   }
   public open(): void {}
   public close(): void {}

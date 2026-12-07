@@ -360,6 +360,10 @@
             initialAnnotation: selectedTpl ? selectedTpl.initialAnnotation : undefined
           });
           popover.hidden = true;
+          if (selectedTpl) {
+            const s = await ensureSession();
+            if (s?.applyTemplateAnnotation) await s.applyTemplateAnnotation(created.path, selectedTpl.id);
+          }
           refreshSourceList(created.path);
           await openSource(created);
           if (typeof toast === 'function') toast('已创建专业思维导图：' + created.title);

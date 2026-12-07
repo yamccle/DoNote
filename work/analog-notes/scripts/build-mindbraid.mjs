@@ -15,6 +15,7 @@ const publicDir = path.join(appRoot, 'public');
 const vendorDir = path.join(appRoot, 'vendor', 'mindbraid');
 const entryFile = path.join(__dirname, 'mindbraid-build', 'donote-engine-entry.ts');
 const shimFile = path.join(__dirname, 'mindbraid-build', 'obsidian-browser-shim.ts');
+const fflateShimFile = path.join(__dirname, 'mindbraid-build', 'fflate-compat-shim.ts');
 const outJs = path.join(publicDir, 'mindbraid-engine.mjs');
 const outCss = path.join(publicDir, 'mindbraid-engine.css');
 
@@ -54,6 +55,17 @@ await esbuild.build({
   alias: {
     obsidian: shimFile,
   },
+  plugins: [
+    {
+      name: 'fflate-07-compat',
+      setup(build) {
+        build.onResolve({ filter: /^fflate$/ }, (args) => {
+          if (path.resolve(args.importer) === path.resolve(fflateShimFile)) return null;
+          return { path: fflateShimFile };
+        });
+      },
+    },
+  ],
   logLevel: 'info',
 });
 

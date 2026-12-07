@@ -9,12 +9,17 @@ import ObMindPlugin from '../../vendor/mindbraid/src/obsidian/main';
 import { MindMapView, VIEW_TYPE_MIND_MAP } from '../../vendor/mindbraid/src/obsidian/view';
 import { parseMarkdown } from '../../vendor/mindbraid/src/core/parser';
 import {
+  getMindMapScenarioTemplate,
   listMindMapScenarioTemplates,
   createTemplateInitialDocumentAnnotation,
 } from '../../vendor/mindbraid/src/application/templates';
 import { BUILT_IN_MIND_MAP_IMPORT_REGISTRY } from '../../vendor/mindbraid/src/import/built-in';
 import { createMindMapMarkdownImportPlan } from '../../vendor/mindbraid/src/import/markdown';
-import { migrateAnnotationStorePath } from '../../vendor/mindbraid/src/application/persistence/annotations';
+import {
+  migrateAnnotationStorePath,
+  upsertDocumentAnnotationRecord,
+} from '../../vendor/mindbraid/src/application/persistence/annotations';
+import { createObMindPluginData } from '../../vendor/mindbraid/src/application/persistence/plugin-data';
 import { migrateMindMapDeckStorePath } from '../../vendor/mindbraid/src/application/persistence/slideshow-persistence';
 import type { ObMindLanguage } from '../../vendor/mindbraid/src/i18n/i18n';
 import type { ObMindAppearanceMode } from '../../vendor/mindbraid/src/application/config';
@@ -59,6 +64,7 @@ export interface DoNoteMindBraidSessionOptions {
 export interface DoNoteMindBraidSession {
   openDocument(doc: DoNoteMindBraidDocumentInput): Promise<void>;
   refreshDocument(path: string, content: string): Promise<void>;
+  applyTemplateAnnotation(path: string, templateId: string): Promise<void>;
   setLanguage(lang: 'zh-CN' | 'en'): Promise<void>;
   setAppearanceMode(mode: 'light' | 'dark'): Promise<void>;
   getStoreSnapshot(): unknown;
@@ -147,6 +153,18 @@ class DoNoteObMindPlugin extends ObMindPlugin {
       return;
     }
     await super.navigateToSource(source as any);
+  }
+  public async applyTemplateAnnotationForPath(path: string, templateId: string): Promise<void> {
+    const template = getMindMapScenarioTemplate(templateId as any, this.settings.language);
+    const ann = createTemplateInitialDocumentAnnotation(path, template);
+    await (this as any).persistPluginDataMutation((data: any) =>
+      createObMindPluginData(
+        data.settings,
+        upsertDocumentAnnotationRecord(data.annotations, ann),
+        data.presentationLibrary,
+        { deckStore: data.deckStore }
+      )
+    );
   }
 }
 
@@ -298,18 +316,20 @@ export async function createMindBraidSession(
     },
   };
 
-  // 初始化默认 store 里的语言与主题，确保首次渲染即吻合 DoNote 当前状态
+  // 初始化默认 store 里的语言与主题，并避免首次加载弹出 Obsidian 演示引导弹窗
   const wantLang = normalizeLang(options.language);
   const wantAppearance: ObMindAppearanceMode =
     options.appearanceMode === 'dark' ? 'dark' : 'light';
-  if (storeRef.current && typeof storeRef.current === 'object') {
-    const rec = storeRef.current as Record<string, any>;
-    rec.settings = {
-      ...(rec.settings || {}),
-      language: wantLang,
-      appearanceMode: wantAppearance,
-    };
-  }
+  const baseStore =
+    storeRef.current && typeof storeRef.current === 'object'
+      ? (storeRef.current as Record<string, any>)
+      : { version: 3 };
+  baseStore.settings = {
+    ...(baseStore.settings || {}),
+    language: wantLang,
+    appearanceMode: wantAppearance,
+  };
+  storeRef.current = baseStore;
 
   const plugin = new DoNoteObMindPlugin(app, storeRef, options);
   await plugin.onload();
@@ -320,6 +340,7 @@ export async function createMindBraidSession(
     await plugin.setAppearanceMode(wantAppearance);
   }
   await leaf.setViewState({ type: VIEW_TYPE_MIND_MAP, active: true });
+  workspaceBus.trigger('active-leaf-change', leaf);
 
   // 键盘作用域路由：在容器内按键时交由 MindMapView.scope 处理，命中后阻断冒泡以防误关外层 dialog
   const docRef = hostEl.ownerDocument;
@@ -358,6 +379,10 @@ export async function createMindBraidSession(
       tfile.stat.mtime = Date.now();
       tfile.stat.size = content.length;
       vaultBus.trigger('modify', tfile);
+    },
+    async applyTemplateAnnotation(path: string, templateId: string): Promise<void> {
+      if (destroyed || !path || !templateId) return;
+      await plugin.applyTemplateAnnotationForPath(path, templateId);
     },
     async setLanguage(lang: 'zh-CN' | 'en'): Promise<void> {
       if (destroyed) return;
@@ -443,7 +468,7 @@ export function previewMindMapImportFile(filename: string, bytes: Uint8Array) {
     };
   }
   const workbook = BUILT_IN_MIND_MAP_IMPORT_REGISTRY.parse({
-    fileName: filename,
+    name: filename,
     bytes,
   });
   const firstSheet = workbook.sheets[0];
@@ -485,6 +510,9 @@ export function migrateMindBraidStorePaths(
         next.documentAnnotations[newPath] =
           rec && typeof rec === 'object' ? { ...rec, path: newPath } : rec;
       }
+    }
+    if (next.deckStore && typeof next.deckStore === 'object') {
+      next.deckStore = migrateMindMapDeckStorePath(next.deckStore, oldPath, newPath);
     }
     if (next.slideshowDecks && typeof next.slideshowDecks === 'object') {
       next.slideshowDecks = migrateMindMapDeckStorePath(next.slideshowDecks, oldPath, newPath);
