@@ -464,7 +464,13 @@
     } else {
       ktMindBraidCtrl.refreshSourceList(preferredSrc?.path);
       if (preferredSrc) void ktMindBraidCtrl.openSource(preferredSrc);
+      else void ktMindBraidCtrl.reloadActiveSource?.();
     }
+  }
+  function refreshMindBraidActiveSource() {
+    if (!ktMindBraidCtrl) return;
+    ktMindBraidCtrl.refreshSourceList();
+    void ktMindBraidCtrl.reloadActiveSource?.();
   }
   function destroyMindBraidMode() {
     try { ktMindBraidCtrl?.destroy?.(); } catch {}
@@ -495,6 +501,7 @@
     buildEdgesMarkup,
     hydrateCardThumbnails,
     syncMindBraidMode,
+    refreshMindBraidActiveSource,
     destroyMindBraidMode
   };
 })();

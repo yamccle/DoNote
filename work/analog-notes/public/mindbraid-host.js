@@ -286,8 +286,9 @@
         a.id === att.id ? { ...a, size: blob.size, mime: 'text/markdown', updatedAt: now } : a
       )
     };
-    // 仅当原记录没有富文本 bodyHtml 时，刷新纯文本大纲到 body 以支持全局 MiniSearch 检索
-    if (!rec.bodyHtml || !String(rec.bodyHtml).trim()) {
+    // 仅当原记录无富文本 bodyHtml 且为 MindBraid 专建导图记录（带「思维导图」标签且未手写独立长正文）时同步纯文本大纲供检索
+    const isMindMapOwned = typeof rec.bodyHtml !== 'string' && Array.isArray(rec.tags) && rec.tags.includes('思维导图');
+    if (isMindMapOwned) {
       updated.body = extractPlainOutline(content);
     }
     internalCommitDepth++;
@@ -419,10 +420,14 @@
     const baseTitle = sanitizeFileName(rawName.replace(MD_EXT_RE, ''), '提取分支');
     const parsedSource = parseLogicalPath(sourcePath);
     const sourceRec = parsedSource.recordId ? safeRecords().find(r => r.id === parsedSource.recordId) : null;
+    const safeFolderId =
+      sourceRec?.folderId && typeof scopedFolderId === 'function'
+        ? scopedFolderId('paper', sourceRec.folderId) || undefined
+        : undefined;
     const created = await createMarkdownNoteRecord({
       title: baseTitle,
       markdown: content,
-      folderId: sourceRec?.folderId,
+      folderId: safeFolderId,
       tags: ['思维导图', '分支提取']
     });
     if (sourceRec && typeof put === 'function') {
@@ -606,20 +611,22 @@
 
   function scheduleSaveStore(nextStore) {
     const live = safeProfile();
-    if (!live) return;
+    const targetProfileId = safeProfileId();
+    if (!live || !targetProfileId) return;
     live.mindBraidStore = nextStore ? structuredClone(nextStore) : null;
-    pendingStoreSnapshot = live.mindBraidStore;
+    pendingStoreSnapshot = { profileId: targetProfileId, store: live.mindBraidStore };
     clearTimeout(storeSaveTimer);
     storeSaveTimer = setTimeout(async () => {
       if (typeof appState === 'undefined' || typeof ready === 'undefined' || !ready || typeof commitState !== 'function') return;
       const snap = pendingStoreSnapshot;
       pendingStoreSnapshot = null;
+      if (!snap?.profileId) return;
       internalCommitDepth++;
       try {
         const next = structuredClone(appState);
-        const p = next.profiles.find(x => x.id === next.activeId);
+        const p = next.profiles.find(x => x.id === snap.profileId);
         if (p) {
-          p.mindBraidStore = snap ? structuredClone(snap) : null;
+          p.mindBraidStore = snap.store ? structuredClone(snap.store) : null;
           await commitState(next);
         }
       } catch {} finally {
@@ -628,58 +635,95 @@
     }, 400);
   }
 
-  // ── 同步备份恢复 UUID 路径重映射（不依赖懒加载 ESM 引擎，供 notebook-v2.js 直接调用） ──
-  function remapDictPaths(dict, pathMap) {
-    if (!dict || typeof dict !== 'object') return;
-    for (const [oldPath, newPath] of Object.entries(pathMap)) {
-      if (Object.prototype.hasOwnProperty.call(dict, oldPath)) {
-        const val = dict[oldPath];
-        delete dict[oldPath];
-        dict[newPath] = val && typeof val === 'object' && 'path' in val ? { ...val, path: newPath } : val;
+  // ── 同步备份恢复 UUID 路径重映射（严格按 stagedEntries 过滤跳过记录，合并自定义样式库与演说 Deck） ──
+  function filterAndRemapDict(dict, allowedRecIds, pathMap) {
+    if (!dict || typeof dict !== 'object') return null;
+    const out = {};
+    for (const [key, val] of Object.entries(dict)) {
+      const parsed = parseLogicalPath(key);
+      if (parsed.recordId && !allowedRecIds.has(parsed.recordId)) continue;
+      const mappedKey = Object.prototype.hasOwnProperty.call(pathMap, key) ? pathMap[key] : key;
+      out[mappedKey] = val && typeof val === 'object' && 'path' in val ? { ...val, path: mappedKey } : val;
+    }
+    return out;
+  }
+
+  function mergeLibraryItems(existing, incoming) {
+    const base = Array.isArray(existing) ? [...existing] : [];
+    const seen = new Set(base.map(item => item?.id).filter(Boolean));
+    for (const item of Array.isArray(incoming) ? incoming : []) {
+      if (item?.id && !seen.has(item.id)) {
+        seen.add(item.id);
+        base.push(item);
       }
     }
+    return base;
   }
 
   function mergeFromBackup(profile, source, stagedEntries) {
     if (!profile || !source?.mindBraidStore || typeof source.mindBraidStore !== 'object') return;
     const incoming = structuredClone(source.mindBraidStore);
+    const allowedRecIds = new Set();
     const pathMap = {};
     for (const entry of stagedEntries || []) {
       const recId = entry?.note?.id;
+      if (!recId) continue;
+      allowedRecIds.add(recId);
       const map = entry?.attachmentIds;
-      if (!recId || !map || typeof map.entries !== 'function') continue;
+      if (!map || typeof map.entries !== 'function') continue;
       for (const [oldId, newId] of map.entries()) {
         if (oldId && newId && oldId !== newId) {
           pathMap[makeAttachmentPath(recId, oldId)] = makeAttachmentPath(recId, newId);
         }
       }
     }
-    if (Object.keys(pathMap).length) {
-      remapDictPaths(incoming.annotations?.documents, pathMap);
-      remapDictPaths(incoming.documentAnnotations, pathMap);
-      remapDictPaths(incoming.deckStore?.documents, pathMap);
-      remapDictPaths(incoming.slideshowDecks?.documents, pathMap);
-      remapDictPaths(incoming.authoredDecks?.documents, pathMap);
-    }
+
+    const annDocs = filterAndRemapDict(incoming.annotations?.documents, allowedRecIds, pathMap);
+    const legacyAnnDocs = filterAndRemapDict(incoming.documentAnnotations, allowedRecIds, pathMap);
+    const deckDocs = filterAndRemapDict(incoming.deckStore?.documents, allowedRecIds, pathMap);
+    const slideDocs = filterAndRemapDict(incoming.slideshowDecks?.documents, allowedRecIds, pathMap);
+    const authoredDocs = filterAndRemapDict(incoming.authoredDecks?.documents, allowedRecIds, pathMap);
+
     if (!profile.mindBraidStore || typeof profile.mindBraidStore !== 'object') {
+      if (incoming.annotations?.documents && annDocs) incoming.annotations.documents = annDocs;
+      if (incoming.documentAnnotations && legacyAnnDocs) incoming.documentAnnotations = legacyAnnDocs;
+      if (incoming.deckStore?.documents && deckDocs) incoming.deckStore.documents = deckDocs;
+      if (incoming.slideshowDecks?.documents && slideDocs) incoming.slideshowDecks.documents = slideDocs;
+      if (incoming.authoredDecks?.documents && authoredDocs) incoming.authoredDecks.documents = authoredDocs;
       profile.mindBraidStore = incoming;
       return;
     }
+
     const target = profile.mindBraidStore;
-    if (incoming.annotations?.documents) {
-      target.annotations = target.annotations || { version: incoming.annotations.version || 2, documents: {} };
-      target.annotations.documents = { ...(target.annotations.documents || {}), ...incoming.annotations.documents };
+    if (annDocs && Object.keys(annDocs).length) {
+      target.annotations = target.annotations || { version: incoming.annotations?.version || 2, documents: {} };
+      target.annotations.documents = { ...(target.annotations.documents || {}), ...annDocs };
     }
-    if (incoming.deckStore?.documents) {
-      target.deckStore = target.deckStore || { version: incoming.deckStore.version || 1, documents: {} };
-      target.deckStore.documents = { ...(target.deckStore.documents || {}), ...incoming.deckStore.documents };
+    if (legacyAnnDocs && Object.keys(legacyAnnDocs).length) {
+      target.documentAnnotations = { ...(target.documentAnnotations || {}), ...legacyAnnDocs };
     }
-    if (incoming.slideshowDecks?.documents) {
-      target.slideshowDecks = target.slideshowDecks || { version: incoming.slideshowDecks.version || 1, documents: {} };
-      target.slideshowDecks.documents = { ...(target.slideshowDecks.documents || {}), ...incoming.slideshowDecks.documents };
+    if (deckDocs && Object.keys(deckDocs).length) {
+      target.deckStore = target.deckStore || { version: incoming.deckStore?.version || 1, documents: {} };
+      target.deckStore.documents = { ...(target.deckStore.documents || {}), ...deckDocs };
     }
-    if (incoming.presentationLibrary && !target.presentationLibrary) {
-      target.presentationLibrary = incoming.presentationLibrary;
+    if (slideDocs && Object.keys(slideDocs).length) {
+      target.slideshowDecks = target.slideshowDecks || { version: incoming.slideshowDecks?.version || 1, documents: {} };
+      target.slideshowDecks.documents = { ...(target.slideshowDecks.documents || {}), ...slideDocs };
+    }
+    if (authoredDocs && Object.keys(authoredDocs).length) {
+      target.authoredDecks = target.authoredDecks || { version: incoming.authoredDecks?.version || 1, documents: {} };
+      target.authoredDecks.documents = { ...(target.authoredDecks.documents || {}), ...authoredDocs };
+    }
+    if (incoming.presentationLibrary && typeof incoming.presentationLibrary === 'object') {
+      if (!target.presentationLibrary || typeof target.presentationLibrary !== 'object') {
+        target.presentationLibrary = incoming.presentationLibrary;
+      } else {
+        target.presentationLibrary = {
+          ...target.presentationLibrary,
+          styles: mergeLibraryItems(target.presentationLibrary.styles, incoming.presentationLibrary.styles),
+          palettes: mergeLibraryItems(target.presentationLibrary.palettes, incoming.presentationLibrary.palettes)
+        };
+      }
     }
   }
 

@@ -97,4 +97,49 @@ assert.ok(targetProfile.mindBraidStore?.annotations?.documents?.['att:rec-a:new-
 assert.equal(targetProfile.mindBraidStore?.annotations?.documents?.['att:rec-a:old-uuid-1'], undefined, 'Old annotations key must be removed');
 assert.ok(targetProfile.mindBraidStore?.deckStore?.documents?.['att:rec-a:new-uuid-9'], 'Backup remap must migrate deckStore key');
 
+// Review Fix #4 RED test: skip unmapped duplicate records and merge presentationLibrary + documentAnnotations
+const existingProfile = {
+  mindBraidStore: {
+    version: 3,
+    annotations: { version: 2, documents: { 'att:rec-dup:live-id': { path: 'att:rec-dup:live-id', collapsedNodeIds: ['keep-me'] } } },
+    presentationLibrary: { version: 1, styles: [{ id: 'custom-a', label: 'A' }], palettes: [] }
+  }
+};
+const secondBackup = {
+  mindBraidStore: {
+    version: 3,
+    annotations: {
+      version: 2,
+      documents: {
+        'att:rec-dup:live-id': { path: 'att:rec-dup:live-id', collapsedNodeIds: ['should-not-overwrite'] },
+        'att:rec-dup:stale-id': { path: 'att:rec-dup:stale-id', collapsedNodeIds: ['dangling'] },
+        'att:rec-new:old-new': { path: 'att:rec-new:old-new', collapsedNodeIds: ['n2'] }
+      }
+    },
+    presentationLibrary: { version: 1, styles: [{ id: 'custom-b', label: 'B' }], palettes: [{ id: 'pal-b', label: 'PB' }] }
+  }
+};
+sandbox.window.DoNoteMindBraidHost.mergeFromBackup(existingProfile, secondBackup, [
+  { note: { id: 'rec-new' }, attachmentIds: new Map([['old-new', 'new-uuid-2']]) }
+]);
+assert.deepEqual(
+  existingProfile.mindBraidStore.annotations.documents['att:rec-dup:live-id'].collapsedNodeIds,
+  ['keep-me'],
+  'Skipped duplicate record must NOT overwrite existing annotation'
+);
+assert.equal(
+  existingProfile.mindBraidStore.annotations.documents['att:rec-dup:stale-id'],
+  undefined,
+  'Skipped duplicate record must NOT leak dangling annotation key'
+);
+assert.ok(
+  existingProfile.mindBraidStore.annotations.documents['att:rec-new:new-uuid-2'],
+  'Newly imported record annotation must be migrated'
+);
+assert.equal(
+  existingProfile.mindBraidStore.presentationLibrary.styles.length,
+  2,
+  'Custom styles in presentationLibrary must merge when target already has presentationLibrary'
+);
+
 console.log('PASS test-mindbraid-engine-build: 5 exports, MIT banner, templates=' + templatesZh.length + ', import + store path migration + host backup remap verified');

@@ -265,8 +265,8 @@
   function bindDialogEvents() {
     dialog.querySelector('#ktCloseBtn').onclick = () => dialog.close();
     dialog.addEventListener('close', () => window.DoNoteKnowledgeBoards?.destroyMindBraidMode?.());
-    dialog.querySelector('#ktModeTree').onclick = () => { mode = 'tree'; renderAll(true); };
-    dialog.querySelector('#ktModeGraph').onclick = () => { mode = 'graph'; renderAll(true); };
+    dialog.querySelector('#ktModeTree').onclick = () => { mode = 'tree'; refresh(true); };
+    dialog.querySelector('#ktModeGraph').onclick = () => { mode = 'graph'; refresh(true); };
     dialog.querySelector('#ktModeMindBraid').onclick = () => { mode = 'mindbraid'; renderAll(false); };
     dialog.querySelector('#ktDirectionBtn').onclick = () => triggerAction('toggleDirection');
     dialog.querySelector('#ktToggleFullscreen').onclick = () => {
@@ -708,7 +708,13 @@
       const targetRecId = mbOpts.recordId || (graph.nodes.get(selectedId)?.record ? selectedId : (graph.nodes.get(rootId)?.record ? rootId : ''));
       window.DoNoteKnowledgeBoards?.syncMindBraidMode(dialog, true, {
         recordId: targetRecId, fileId: mbOpts.fileId || '',
-        onBackToTree: recId => { mode = 'tree'; if (recId) { selectedId = recId; } graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile()); renderAll(true); if (recId) centerOnNode(recId); }
+        onBackToTree: recId => {
+          mode = 'tree'; graph = window.DoNoteKnowledgeData.buildKnowledgeGraph(activeProfile());
+          if (recId) { selectedId = recId; }
+          renderAll(true);
+          if (recId && !currentLayout?.nodes?.some(n => n.id === recId)) { rootId = recId; renderAll(true); }
+          if (recId) centerOnNode(recId);
+        }
       });
       return;
     }
@@ -775,8 +781,9 @@
   }
 
   document.addEventListener('workspace-records-changed', () => {
-    if (!dialog?.open || mode === 'mindbraid') return;
+    if (!dialog?.open) return;
     if (window.DoNoteKnowledgeBoards?.isInternalCommit?.() || window.DoNoteMindBraidHost?.isInternalCommit?.()) return;
+    if (mode === 'mindbraid') { window.DoNoteKnowledgeBoards?.refreshMindBraidActiveSource?.(); return; }
     const active = document.activeElement;
     if (active && dialog.contains(active) && active.matches?.('input, textarea, [contenteditable="true"]')) {
       pendingExternalRefresh = true;

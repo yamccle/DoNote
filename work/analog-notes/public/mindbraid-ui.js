@@ -118,6 +118,7 @@
     emptyImportBtn.onclick = () => fileInput.click();
 
     let session = null;
+    let sessionPromise = null;
     let hostCallbacks = null;
     let engineMod = null;
     let sources = [];
@@ -192,65 +193,97 @@
 
     async function ensureSession() {
       if (session) return session;
+      if (sessionPromise) return sessionPromise;
       loadingEl.hidden = false;
-      try {
-        engineMod = await hostApi.ensureEngine();
-        if (destroyed) return null;
-        hostCallbacks = hostApi.createHostCallbacks({
-          onMarkdownMutated: (path, text) => {
-            if (statusPill) statusPill.textContent = '已同步保存 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
-            options.onMarkdownMutated?.(path, text);
-          },
-          onOpenAnotherSource: async targetSource => {
-            refreshSourceList(targetSource.path);
-            await openSource(targetSource);
-          },
-          onNavigateToSource: async source => {
-            if (currentSource) options.onOpenInMdPreview?.(currentSource, source?.line);
-          },
-          onImageReady: () => {
-            if (session && currentSource) {
-              void hostApi.readSourceContent(currentSource.path).then(loaded => {
-                if (loaded && session && !destroyed) void session.refreshDocument(loaded.path, loaded.content);
-              });
+      sessionPromise = (async () => {
+        try {
+          engineMod = await hostApi.ensureEngine();
+          if (destroyed) return null;
+          hostCallbacks = hostApi.createHostCallbacks({
+            onMarkdownMutated: (path, text) => {
+              if (statusPill) statusPill.textContent = '已同步保存 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+              options.onMarkdownMutated?.(path, text);
+            },
+            onOpenAnotherSource: async targetSource => {
+              if (typeof options.onOpenAnotherSource === 'function') {
+                await options.onOpenAnotherSource(targetSource);
+                return;
+              }
+              refreshSourceList(targetSource.path);
+              await openSource(targetSource);
+            },
+            onNavigateToSource: async source => {
+              if (currentSource) options.onOpenInMdPreview?.(currentSource, source?.line);
+            },
+            onImageReady: () => {
+              if (session && currentSource) {
+                void hostApi.readSourceContent(currentSource.path).then(loaded => {
+                  if (loaded && session && !destroyed) void session.refreshDocument(loaded.path, loaded.content);
+                });
+              }
             }
+          });
+          const created = await engineMod.createMindBraidSession({
+            container: engineHost,
+            language: currentLanguage(),
+            appearanceMode: currentAppearanceMode(),
+            ...hostCallbacks
+          });
+          if (destroyed) {
+            try { created.destroy(); } catch {}
+            return null;
           }
-        });
-        session = await engineMod.createMindBraidSession({
-          container: engineHost,
-          language: currentLanguage(),
-          appearanceMode: currentAppearanceMode(),
-          ...hostCallbacks
-        });
-        return session;
-      } finally {
-        loadingEl.hidden = true;
-      }
+          session = created;
+          return session;
+        } finally {
+          loadingEl.hidden = true;
+          sessionPromise = null;
+        }
+      })();
+      return sessionPromise;
     }
 
     async function openSource(source) {
-      if (destroyed) return;
+      if (destroyed) return false;
       popover.hidden = true;
       inlineModeDoc = null;
       if (!source) {
         currentSource = null;
         emptyEl.hidden = false;
         updateReadOnlyBanner();
-        return;
+        return false;
       }
       currentSource = source;
       emptyEl.hidden = true;
       updateReadOnlyBanner();
       if (docSelect) docSelect.value = source.path;
-      const loaded = await hostApi.readSourceContent(source.path);
-      if (!loaded || destroyed) {
-        emptyEl.hidden = false;
-        return;
+      try {
+        const loaded = await hostApi.readSourceContent(source.path);
+        if (!loaded || destroyed) {
+          emptyEl.hidden = false;
+          return false;
+        }
+        const s = await ensureSession();
+        if (!s || destroyed) {
+          emptyEl.hidden = false;
+          return false;
+        }
+        await s.openDocument(loaded);
+        if (statusPill) statusPill.textContent = source.hasMdAttachment ? '双向同步中 · Markdown' : '只读预览模式';
+        return true;
+      } catch (err) {
+        if (!destroyed) emptyEl.hidden = false;
+        if (options.rethrowErrors) throw err;
+        return false;
       }
-      const s = await ensureSession();
-      if (!s || destroyed) return;
-      await s.openDocument(loaded);
-      if (statusPill) statusPill.textContent = source.hasMdAttachment ? '双向同步中 · Markdown' : '只读预览模式';
+    }
+
+    async function reloadActiveSource() {
+      if (destroyed || !currentSource || !session) return;
+      try {
+        const loaded = await hostApi.readSourceContent(currentSource.path);
+        if (loaded && session && !destroyed) await session.refreshDocument(loaded.path, loaded.content);
+      } catch {}
     }
 
     async function openInlineMarkdown({ path, title, markdown, editable = false, onWrite }) {
@@ -297,7 +330,14 @@
         popover.hidden = true;
         return;
       }
-      const mod = engineMod || (await hostApi.ensureEngine());
+      let mod = engineMod;
+      if (!mod) {
+        try {
+          mod = await hostApi.ensureEngine();
+        } catch {
+          return;
+        }
+      }
       engineMod = mod;
       const lang = currentLanguage();
       const templates = mod.listMindBraidTemplates(lang);
@@ -429,25 +469,29 @@
         foot.append(cancelBtn, confirmBtn);
         popover.append(head, summary, titleInput, foot);
         popover.hidden = false;
+        titleInput.focus();
       } catch (err) {
         if (typeof toast === 'function') toast(err?.message || '无法解析所选导图文件');
       }
     };
 
-    // ── Esc 分层隔离：仅退出 MindBraid 内部弹层/编辑/放映，绝不误关外层 dialog ──
+    // ── Esc 分层隔离（捕获阶段优先关闭浮层，阻断冒泡以防误关外层 dialog） ──
     const onEscapeGuard = event => {
       if (event.key !== 'Escape' || destroyed || !root.isConnected) return;
+      const modals = [...document.querySelectorAll('dialog:modal')];
+      const topModal = modals.length ? modals[modals.length - 1] : null;
+      if (topModal && !topModal.contains(root)) return;
       if (!popover.hidden) {
         popover.hidden = true;
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         return;
       }
       if (root.contains(event.target) || session?.hasActiveModalOrEdit?.()) {
         event.stopPropagation();
       }
     };
-    root.addEventListener('keydown', onEscapeGuard, false);
+    document.addEventListener('keydown', onEscapeGuard, true);
 
     // ── 实时监听 DoNote 暗黑主题与中英文切换 ──
     let lastAppearance = currentAppearanceMode();
@@ -476,6 +520,7 @@
         await openSource(resolved);
       },
       openInlineMarkdown,
+      reloadActiveSource,
       refreshSourceList,
       syncThemeAndLang,
       getCurrentSource: () => currentSource,
@@ -484,7 +529,7 @@
         if (destroyed) return;
         destroyed = true;
         observer.disconnect();
-        root.removeEventListener('keydown', onEscapeGuard, false);
+        document.removeEventListener('keydown', onEscapeGuard, true);
         try { session?.destroy?.(); } catch {}
         try { hostCallbacks?.disposeImages?.(); } catch {}
         session = null;
@@ -504,7 +549,7 @@
 
   // ── 供 md-preview.js 单行接入的「思维导图」一键往返切换桥接 ──
   function attachToMdPreview(ctx) {
-    const { panel, actions, body, edit, state, renderBody, save, info, sizeText, exitEdit, reader } = ctx || {};
+    const { panel, actions, body, edit, state, renderBody, save, info, sizeText, exitEdit, reader, onBlobSynced, onNavigateFile } = ctx || {};
     const hostApi = window.DoNoteMindBraidHost;
     if (!panel || !actions || !hostApi) return { cleanup() {} };
 
@@ -523,6 +568,7 @@
 
     let active = false;
     let ctrl = null;
+    let boundSourcePath = '';
 
     const findOwningRecord = () => {
       if (!state?.file?.id) return null;
@@ -551,30 +597,49 @@
       edit.hidden = true;
       mapPane.hidden = false;
 
+      const owner = findOwningRecord();
+      boundSourcePath = owner && state.file?.id ? hostApi.makeAttachmentPath(owner.id, state.file.id) : '';
+
       if (!ctrl) {
         ctrl = mount(mapPane, {
           mode: 'md-preview',
-          onMarkdownMutated: (_path, text) => {
+          rethrowErrors: true,
+          onMarkdownMutated: (mutatedPath, text) => {
+            // 严格校验路径归属，杜绝跨文档链接误覆写原 Markdown
+            if (boundSourcePath && mutatedPath !== boundSourcePath) return;
             state.text = text;
             state.blob = new Blob([text], { type: 'text/markdown' });
             if (state.file) state.file.size = state.blob.size;
+            onBlobSynced?.(state.blob);
             if (info && typeof sizeText === 'function') {
               info.textContent = sizeText(state.blob) + ' · 导图已同步';
+            }
+          },
+          onOpenAnotherSource: async targetSource => {
+            if (!targetSource?.fileId) return;
+            const targetRec = (typeof records !== 'undefined' ? records : []).find(r => r.id === targetSource.recordId);
+            const targetAtt = targetRec?.attachments?.find(a => a.id === targetSource.fileId);
+            if (targetAtt && typeof onNavigateFile === 'function') {
+              await onNavigateFile(targetAtt);
             }
           }
         });
       }
-      const owner = findOwningRecord();
-      if (owner && state.file?.id) {
-        const src = hostApi.resolveSourceForRecord(owner.id, state.file.id);
-        await ctrl.openSource(src);
-      } else {
-        await ctrl.openInlineMarkdown({
-          path: 'mem:' + (state.file?.name || 'preview.md'),
-          title: state.file?.name || 'Markdown.md',
-          markdown: state.text || '',
-          editable: false
-        });
+      try {
+        if (owner && state.file?.id) {
+          const src = hostApi.resolveSourceForRecord(owner.id, state.file.id);
+          const ok = await ctrl.openSource(src);
+          if (!ok) exitMap();
+        } else {
+          await ctrl.openInlineMarkdown({
+            path: 'mem:' + (state.file?.name || 'preview.md'),
+            title: state.file?.name || 'Markdown.md',
+            markdown: state.text || '',
+            editable: false
+          });
+        }
+      } catch {
+        exitMap();
       }
     };
 

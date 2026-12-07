@@ -342,10 +342,13 @@ export async function createMindBraidSession(
   await leaf.setViewState({ type: VIEW_TYPE_MIND_MAP, active: true });
   workspaceBus.trigger('active-leaf-change', leaf);
 
-  // 键盘作用域路由：在容器内按键时交由 MindMapView.scope 处理，命中后阻断冒泡以防误关外层 dialog
+  // 键盘作用域路由：检查顶层 modal 归属，防止叠层弹窗误抢快捷键，且放映态允许焦点在 dialog 时 Esc 退出
   const docRef = hostEl.ownerDocument;
   const onDocKeyDown = (event: KeyboardEvent) => {
     if (destroyed || !mindMapView?.scope || !hostEl.isConnected) return;
+    const modals = [...docRef.querySelectorAll('dialog:modal')];
+    const topModal = modals.length ? modals[modals.length - 1] : null;
+    if (topModal && !topModal.contains(hostEl)) return;
     const rect = hostEl.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return;
     const target = event.target as Node | null;
@@ -353,8 +356,16 @@ export async function createMindBraidSession(
     const slideshowActive = Boolean(
       hostEl.querySelector('.obmind-presenter-stage, .obmind-slideshow-bar, [data-obmind-slideshow="true"]')
     );
-    const neutralBody = target === docRef.body || target === docRef.documentElement;
-    if (!inHost && !(slideshowActive && neutralBody)) return;
+    const isExternalControl = Boolean(
+      target instanceof HTMLElement &&
+      !inHost &&
+      target.closest('input, textarea, select, [contenteditable="true"]')
+    );
+    const neutralSurface =
+      target === docRef.body ||
+      target === docRef.documentElement ||
+      (topModal !== null && target === topModal);
+    if (!inHost && !(slideshowActive && neutralSurface && !isExternalControl)) return;
     mindMapView.scope.dispatch(event);
   };
   docRef.addEventListener('keydown', onDocKeyDown, true);
@@ -412,6 +423,9 @@ export async function createMindBraidSession(
       docRef.removeEventListener('keydown', onDocKeyDown, true);
       try {
         void mindMapView?.onClose();
+      } catch {}
+      try {
+        mindMapView?.unload();
       } catch {}
       try {
         plugin.unload();

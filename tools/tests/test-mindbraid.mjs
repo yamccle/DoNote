@@ -133,7 +133,7 @@ try {
     const mdText = '# 模拟电路精读\n\n## 运放增益\n- 共源共栅结构\n- 增益自举\n\n## 噪声分析\n- 热噪声 $4kTR$\n';
     const mdBlob = new Blob([mdText], { type: 'text/markdown' });
     await put({
-      id: mdRecId, type: 'paper', title: '模拟电路精读', body: '模拟电路精读',
+      id: mdRecId, type: 'paper', title: '模拟电路精读', body: '独立手写纯文本摘要必须保留',
       date: today(), status: statusOptions.paper[0], pinned: false, tags: ['MD'],
       attachments: [{ id: mdFileId, name: 'analog.md', mime: 'text/markdown', size: mdBlob.size, addedAt: now }]
     }, [{ key: fileKey(pid, mdFileId), blob: mdBlob }]);
@@ -229,6 +229,14 @@ try {
     { timeout: 8000 }
   );
 
+  // 7B. 切回思维树验证图谱已实时刷新（包含新建的 PLL 设计导图）
+  await page.locator('#ktModeTree').click();
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('#ktRootSelect option')].some(o => (o.textContent || '').includes('PLL 设计导图')),
+    null,
+    { timeout: 6000 }
+  );
+
   // 关闭知识脉络
   await page.locator('#ktCloseBtn').click();
   await page.waitForFunction(() => !document.getElementById('knowledgeTreeDialog')?.open);
@@ -257,11 +265,25 @@ try {
     await page.screenshot({ path: join(screenshotDir, 'verify-mindbraid-reader.png'), fullPage: false });
   }
 
-  // 返回阅读模式验证 DOM 包含新同步主题
+  // 返回阅读模式验证 DOM 包含新同步主题，且独立纯文本 body 未被覆盖
   await page.locator('#mdPreviewMindBraidBtn').click();
   await page.locator('.md-preview-body .md-body').waitFor({ state: 'visible', timeout: 6000 });
   const readerBodyText = await page.locator('.md-preview-body .md-body').textContent();
   assert.ok(readerBodyText.includes('阅读器双向同步节点'), 'Switching back from MindBraid must display updated Markdown immediately');
+  const preservedBody = await page.evaluate(id => records.find(r => r.id === id)?.body || '', seeded.mdRecId);
+  assert.equal(preservedBody, '独立手写纯文本摘要必须保留', 'Editing .md attachment on non-mindmap-owned plain note must preserve independent body');
+
+  // 验证 goBackMarkdown 历史栈保留 MindBraid 更新后的新 blob
+  await page.evaluate(async () => {
+    const rec = (records || []).find(r => r.title === 'PLL 设计导图');
+    const att = rec?.attachments?.[0];
+    const blob = await readBlob(att.id, appState.activeId);
+    await window.DoNoteMdPreview.openAttachment(att, blob, { viaNavigation: true });
+  });
+  await page.locator('.md-preview-actions button', { hasText: '上一文档' }).click();
+  await page.locator('.md-preview-body .md-body').waitFor({ state: 'visible', timeout: 6000 });
+  const backBodyText = await page.locator('.md-preview-body .md-body').textContent();
+  assert.ok(backBodyText.includes('阅读器双向同步节点'), 'goBackMarkdown must restore updated blob after MindBraid edit');
 
   // 9. 切换 spatial 模式 + 暗黑模式截一张视觉验收图
   await page.evaluate(() => {
@@ -277,7 +299,7 @@ try {
   }
 
   assert.deepEqual(pageErrors, [], 'Expected zero page/console errors, got: ' + pageErrors.join('; '));
-  console.log('PASS test-mindbraid: ALL 9 E2E checks passed with 0 page errors!');
+  console.log('PASS test-mindbraid: ALL 12 E2E checks passed with 0 page errors!');
 } finally {
   await browser.close();
   if (tempWorkspace) await rm(tempWorkspace, { recursive: true, force: true });

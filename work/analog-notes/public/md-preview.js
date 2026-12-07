@@ -752,7 +752,9 @@
       }
     });
     mindBraidBridge = window.DoNoteMindBraidUI?.attachToMdPreview?.({
-      panel, actions, body, edit, state, renderBody, save, info, sizeText, enterEdit, exitEdit, reader
+      panel, actions, body, edit, state, renderBody, save, info, sizeText, enterEdit, exitEdit, reader,
+      onBlobSynced: nextBlob => { if (activePreview && activePreview.file?.id === state.file.id) activePreview.blob = nextBlob; },
+      onNavigateFile: targetFile => openNestedMarkdown(targetFile)
     }) || null;
   }
 
