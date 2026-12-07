@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 读取本地更新 ZIP 或经桌面宿主校验的更新顺序。
- * [OUTPUT]: 逐包安装、回退失败步骤，并在整次更新结束后启动 DoNote。
+ * [OUTPUT]: 逐包安装（抗文件锁重试、自动清除只读、安全备份降级、共享链备份与日志落盘）、回退失败步骤，并在整次更新结束后启动 DoNote。
  * [POS]: 独立更新进程。持有单实例锁，保护每一步的程序和资料边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,8 @@ using System.Windows.Forms;
 
 internal static class UpdateHost
 {
+    private static readonly int[] FileRetryDelaysMs = { 150, 250, 400, 600, 800, 1000 };
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -28,7 +30,7 @@ internal static class UpdateHost
         if ((!chain && args.Length != 4) || !int.TryParse(args[3], out parentId)) return;
         var window = new Form
         {
-            Text = "DoNote · 正在更新", Width = 450, Height = 145, StartPosition = FormStartPosition.CenterScreen,
+            Text = "DoNote · 正在更新", Width = 460, Height = 155, StartPosition = FormStartPosition.CenterScreen,
             FormBorderStyle = FormBorderStyle.FixedDialog, ControlBox = false,
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
         };
@@ -49,6 +51,8 @@ internal static class UpdateHost
                 {
                     try { using (var parent = Process.GetProcessById(parentId)) if (!parent.WaitForExit(60000)) throw new IOException("DoNote 未能在 60 秒内退出。"); }
                     catch (ArgumentException) { }
+                    // 给 WebView2 / ai-bridge 子进程留出短暂句柄释放窗口
+                    Thread.Sleep(350);
                     bool reserved;
                     // Share DoNote's single-instance mutex to prevent a restart during installation.
                     using (var instance = new Mutex(true, "Local\\YamsOne.Desktop", out reserved))
@@ -58,6 +62,7 @@ internal static class UpdateHost
                             : Install(args[0], args[1], args[2], report: progress.Report);
                     }
                 });
+                AppendUpdaterLog("SUCCESS backup=" + (backup ?? ""));
                 var message = Directory.Exists(Path.Combine(backup, "Data"))
                     ? "更新完成。旧版程序和资料备份位于：\n" + backup
                     : "更新完成。旧版程序备份位于：\n" + backup + "\n资料目录保持原位。";
@@ -70,6 +75,7 @@ internal static class UpdateHost
             }
             catch (Exception error)
             {
+                AppendUpdaterLog("ERROR " + error.Message);
                 MessageBox.Show(window, "更新未完成。请查看下方恢复结果。\n\n" + error.Message + (backup == null ? "" : "\n备份：" + backup), "DoNote 更新失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -96,22 +102,29 @@ internal static class UpdateHost
             UpdatePackage.CheckVersionFrom(manifest, current);
             versions[index] = current = manifest.version;
         }
+        AppendUpdaterLog("CHAIN_START from=" + installed + " steps=" + packages.Length + " target=" + versions[versions.Length - 1]);
 
-        string backup = null;
+        var backupBase = ResolveBackupRoot(Path.GetFullPath(installDirectory), Path.GetFullPath(dataDirectory));
+        var chainBackupRoot = Path.Combine(backupBase, "chain-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+        string backup = chainBackupRoot;
         for (var index = 0; index < packages.Length; index++)
         {
             var label = "步骤 " + (index + 1) + " / " + packages.Length + " · " + versions[index] + "\n";
+            var stepBackup = Path.Combine(chainBackupRoot, "step-" + (index + 1).ToString("D2") + "-" + versions[index]);
             try
             {
-                backup = Install(packages[index], installDirectory, dataDirectory, report: status => Report(report, label + status));
+                backup = Install(packages[index], installDirectory, dataDirectory, report: status => Report(report, label + status), customBackupDir: stepBackup);
                 installed = versions[index];
+                AppendUpdaterLog("CHAIN_STEP_OK step=" + (index + 1) + "/" + packages.Length + " version=" + installed);
             }
             catch (Exception error)
             {
+                AppendUpdaterLog("CHAIN_STEP_FAIL step=" + (index + 1) + "/" + packages.Length + " installed=" + installed + " error=" + error.Message);
                 throw new IOException(label + error.Message + "\n最后成功安装的版本：" + installed, error);
             }
         }
-        return backup;
+        PruneOldBackups(backupBase, 5);
+        return chainBackupRoot;
     }
 
     private static string[] ReadChainPackages(string plan)
@@ -136,12 +149,14 @@ internal static class UpdateHost
         catch { }
     }
 
-    internal static string Install(string package, string installDirectory, string dataDirectory, int failAfter = -1, Action<string> report = null)
+    internal static string Install(string package, string installDirectory, string dataDirectory, int failAfter = -1, Action<string> report = null, string customBackupDir = null)
     {
         installDirectory = Path.GetFullPath(installDirectory);
         dataDirectory = Path.GetFullPath(dataDirectory);
-        var backupRoot = Path.Combine(Path.GetDirectoryName(installDirectory), "DoNote-Backups");
-        var backup = Path.Combine(backupRoot, "update-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+        var backupRoot = ResolveBackupRoot(installDirectory, dataDirectory);
+        var backup = string.IsNullOrWhiteSpace(customBackupDir)
+            ? Path.Combine(backupRoot, "update-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6))
+            : Path.GetFullPath(customBackupDir);
         if (Inside(dataDirectory, backup)) throw new IOException("备份目录不能位于资料目录内。");
         var extracted = Path.Combine(installDirectory, ".update-" + Guid.NewGuid().ToString("N"));
         if (Inside(dataDirectory, extracted)) throw new IOException("更新临时目录不能位于资料目录内。");
@@ -204,13 +219,13 @@ internal static class UpdateHost
                 {
                     var saved = Path.Combine(backup, "Program", relative);
                     Directory.CreateDirectory(Path.GetDirectoryName(saved));
-                    File.Copy(target, saved);
+                    RetryFileOp(() => File.Copy(target, saved, true));
                 }
             }
             if (File.Exists(oldManifest))
             {
                 Directory.CreateDirectory(Path.Combine(backup, "Program"));
-                File.Copy(oldManifest, Path.Combine(backup, "Program", "release-manifest.json"));
+                RetryFileOp(() => File.Copy(oldManifest, Path.Combine(backup, "Program", "release-manifest.json"), true));
             }
             try
             {
@@ -237,16 +252,32 @@ internal static class UpdateHost
                         if (item.Item2)
                         {
                             var saved = Path.Combine(backup, "Program", item.Item1);
-                            if (!FilesEqual(target, saved)) File.Copy(saved, target, true);
+                            if (!FilesEqual(target, saved))
+                            {
+                                ClearReadOnly(target);
+                                RetryFileOp(() => File.Copy(saved, target, true));
+                            }
                         }
-                        else if (File.Exists(target)) File.Delete(target);
+                        else if (File.Exists(target))
+                        {
+                            ClearReadOnly(target);
+                            RetryFileOp(() => File.Delete(target));
+                        }
                     }
                     catch (Exception error) { rollbackErrors.Add(item.Item1 + ": " + error.Message); }
                 try
                 {
                     var saved = Path.Combine(backup, "Program", "release-manifest.json");
-                    if (File.Exists(saved)) File.Copy(saved, oldManifest, true);
-                    else if (File.Exists(oldManifest)) File.Delete(oldManifest);
+                    if (File.Exists(saved))
+                    {
+                        ClearReadOnly(oldManifest);
+                        RetryFileOp(() => File.Copy(saved, oldManifest, true));
+                    }
+                    else if (File.Exists(oldManifest))
+                    {
+                        ClearReadOnly(oldManifest);
+                        RetryFileOp(() => File.Delete(oldManifest));
+                    }
                 }
                 catch (Exception error) { rollbackErrors.Add("版本清单：" + error.Message); }
                 throw new IOException("安装失败：" + installError.Message + (rollbackErrors.Count == 0 ? "；原程序已恢复。" : "；部分回退失败，请使用备份恢复：" + string.Join("；", rollbackErrors)) + "\n备份位置：" + backup, installError);
@@ -256,15 +287,109 @@ internal static class UpdateHost
         finally { try { if (Inside(installDirectory, extracted) && Directory.Exists(extracted)) Directory.Delete(extracted, true); } catch { } }
     }
 
+    private static string ResolveBackupRoot(string installDirectory, string dataDirectory)
+    {
+        var parent = Path.GetDirectoryName(installDirectory);
+        if (!string.IsNullOrWhiteSpace(parent))
+        {
+            var preferred = Path.Combine(parent, "DoNote-Backups");
+            if (!Inside(dataDirectory, preferred) && CanWriteDirectory(preferred)) return preferred;
+        }
+        var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DoNote", "Backups");
+        if (!Inside(dataDirectory, fallback)) return fallback;
+        throw new IOException("无法定位安全的程序备份目录。");
+    }
+
+    private static bool CanWriteDirectory(string directory)
+    {
+        var probe = Path.Combine(directory, ".probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
+        finally { try { if (File.Exists(probe)) File.Delete(probe); } catch { } }
+    }
+
+    private static void PruneOldBackups(string backupRoot, int keepCount)
+    {
+        try
+        {
+            if (!Directory.Exists(backupRoot)) return;
+            var dirs = new DirectoryInfo(backupRoot).GetDirectories()
+                .Where(d => d.Name.StartsWith("update-", StringComparison.OrdinalIgnoreCase) || d.Name.StartsWith("chain-", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(d => d.CreationTimeUtc)
+                .Skip(keepCount)
+                .ToList();
+            foreach (var dir in dirs)
+            {
+                try { dir.Delete(true); } catch { }
+            }
+        }
+        catch { }
+    }
+
+    private static void AppendUpdaterLog(string message)
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DoNote", "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "update.log"),
+                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [DoNoteUpdater] " + message + Environment.NewLine);
+        }
+        catch { }
+    }
+
     private static void Report(Action<string> report, string message)
     {
         if (report != null) report(message);
     }
 
+    private static void ClearReadOnly(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+        }
+        catch { }
+    }
+
+    private static void RetryFileOp(Action action)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (IOException)
+            {
+                if (attempt >= FileRetryDelaysMs.Length) throw;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (attempt >= FileRetryDelaysMs.Length) throw;
+            }
+            Thread.Sleep(FileRetryDelaysMs[attempt]);
+        }
+    }
+
     private static void InstallFile(string staged, string target, bool existed)
     {
-        if (existed) File.Replace(staged, target, null, true);
-        else File.Move(staged, target);
+        if (existed) ClearReadOnly(target);
+        RetryFileOp(() =>
+        {
+            if (File.Exists(target)) File.Replace(staged, target, null, true);
+            else File.Move(staged, target);
+        });
     }
 
     private static void EnsureNoReparsePoint(string path)
@@ -303,6 +428,7 @@ internal static class UpdateHost
         parent = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return Path.GetFullPath(path).StartsWith(parent, StringComparison.OrdinalIgnoreCase);
     }
+
     private static void CopyDirectory(string source, string destination)
     {
         if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) throw new IOException("资料目录不能是符号链接。");

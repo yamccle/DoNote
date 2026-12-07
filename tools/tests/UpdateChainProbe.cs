@@ -82,11 +82,17 @@ internal static class UpdateChainProbe
         File.Delete(Path.Combine(root, "001.zip"));
         File.Move(Path.Combine(root, "002.zip"), Path.Combine(root, "001.zip"));
         File.WriteAllText(plan, "[\"001.zip\"]");
-        UpdateHost.InstallChain(plan, install, data);
+        // 验证只读属性文件可自动清除只读并正常覆盖
+        File.SetAttributes(exe, FileAttributes.ReadOnly);
+        // 验证短暂文件锁（模拟 Defender / WebView2 子进程滞后 350ms 释放）由抗锁重试自动通过
+        var transientLock = File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read);
+        System.Threading.Tasks.Task.Run(() => { System.Threading.Thread.Sleep(350); transientLock.Dispose(); });
+        var chainBackup = UpdateHost.InstallChain(plan, install, data);
+        Require(Directory.Exists(chainBackup), "应生成共享链备份目录");
         Require(UpdatePackage.InstalledVersion(install) == "26.1103.0004" && File.ReadAllText(exe) == "v3", "应从最后成功的版本继续更新");
         Require(File.ReadAllText(Path.Combine(data, "note.txt")) == "资料" &&
             File.ReadAllText(Path.Combine(models, "model.bin")) == "模型", "资料和模型应保留");
-        Console.WriteLine("PASS 连续安装：错误基础版本预检、第二步失败回退、从已完成版本继续与资料保护。");
+        Console.WriteLine("PASS 连续安装：错误基础版本预检、第二步失败回退、只读覆盖、短暂锁抗重试、共享备份与资料保护。");
     }
 
     private static GitHubUpdateAsset Asset(string name, long size)

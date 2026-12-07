@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 接收本地 ZIP 更新请求或 WebView2 在线检查/下载 GitHub Releases 消息。
- * [OUTPUT]: 规划到最新版的更新路径。下载并校验每个 ZIP 后交给更新器。
+ * [OUTPUT]: 并发重试校验签名并规划最优更新路径；支持 Range 断点续传、磁盘空间与写权限预检，校验后交给更新器。
  * [POS]: 桌面端本地与在线自动更新入口，严格保护用户 Data/ 与 models/ 目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -23,6 +24,12 @@ internal sealed partial class WorkspaceWindow
 {
     private const string DefaultReleaseApiUrl = "https://api.github.com/repos/yamccle/DoNote/releases/latest";
     private const string AllowedDownloadPrefix = "https://github.com/yamccle/DoNote/releases/download/";
+    private const int MetadataMaxConcurrency = 4;
+    private const int MetadataMaxAttempts = 4;
+    private const int DownloadMaxAttempts = 5;
+    private static readonly TimeSpan MetadataRequestTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan DownloadStallTimeout = TimeSpan.FromSeconds(45);
+
     private bool updateChecking;
     private CancellationTokenSource onlineUpdateCancel;
     private string offeredUpdateId, downloadingUpdateId;
@@ -42,6 +49,75 @@ internal sealed partial class WorkspaceWindow
         catch { return "26.1105.0001"; }
     }
 
+    private static void EnsureInstallDirectoryWritable(string installDirectory)
+    {
+        var probe = Path.Combine(installDirectory, ".donote-write-probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new IOException("安装目录没有写入权限：" + installDirectory + "。请右键以管理员身份运行 DoNote，或下载安装器覆盖安装（自动保留资料）。");
+        }
+        catch (IOException ex)
+        {
+            throw new IOException("无法写入安装目录（" + installDirectory + "）：" + ex.Message, ex);
+        }
+        finally
+        {
+            try { if (File.Exists(probe)) File.Delete(probe); } catch { }
+        }
+    }
+
+    private static string CreateDownloadRootWithSpaceCheck(string installDirectory, long requiredBytes)
+    {
+        long needed = Math.Max(requiredBytes * 2L + 256L * 1024L * 1024L, 128L * 1024L * 1024L);
+        var candidates = new List<string>();
+        var tempRoot = Path.GetTempPath();
+        if (!string.IsNullOrWhiteSpace(tempRoot)) candidates.Add(tempRoot);
+        var installParent = Path.GetDirectoryName(installDirectory);
+        if (!string.IsNullOrWhiteSpace(installParent)) candidates.Add(installParent);
+        var localApp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DoNote");
+        if (!string.IsNullOrWhiteSpace(localApp)) candidates.Add(localApp);
+
+        string bestFallback = null;
+        long bestAvailable = -1;
+        foreach (var baseDir in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var rootPath = Path.GetPathRoot(Path.GetFullPath(baseDir));
+                if (string.IsNullOrEmpty(rootPath)) continue;
+                var drive = new DriveInfo(rootPath);
+                if (!drive.IsReady) continue;
+                long avail = drive.AvailableFreeSpace;
+                if (avail > bestAvailable)
+                {
+                    bestAvailable = avail;
+                    bestFallback = baseDir;
+                }
+                if (avail >= needed)
+                {
+                    var dir = Path.Combine(baseDir, "DoNote-Update-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(dir);
+                    return dir;
+                }
+            }
+            catch { }
+        }
+        if (bestFallback != null && bestAvailable >= 0)
+        {
+            throw new IOException("磁盘剩余空间不足，无法下载并解压更新包。需要约 " +
+                Math.Ceiling(needed / 1048576.0) + " MB，当前可用仅 " +
+                Math.Floor(bestAvailable / 1048576.0) + " MB。请清理磁盘空间后重试。");
+        }
+        var fallback = Path.Combine(Path.GetTempPath(), "DoNote-Update-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(fallback);
+        return fallback;
+    }
+
     private void LaunchUpdaterAndExit(string package, string installDirectory, bool chain = false)
     {
         var helper = Path.Combine(installDirectory, "DoNoteUpdater.exe");
@@ -49,7 +125,7 @@ internal sealed partial class WorkspaceWindow
         var temporary = chain ? Path.GetDirectoryName(package) : Path.Combine(Path.GetTempPath(), "DoNote-Update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temporary);
         var copiedHelper = Path.Combine(temporary, "DoNoteUpdater.exe");
-        File.Copy(helper, copiedHelper);
+        File.Copy(helper, copiedHelper, true);
         Process.Start(new ProcessStartInfo(copiedHelper)
         {
             Arguments = Quote(package) + " " + Quote(installDirectory) + " " + Quote(dataRoot) + " " + Process.GetCurrentProcess().Id + (chain ? " --chain" : ""),
@@ -72,6 +148,7 @@ internal sealed partial class WorkspaceWindow
                 package = picker.FileName;
             }
             var installDirectory = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            EnsureInstallDirectoryWritable(installDirectory);
             var preflight = await Task.Run(() =>
             {
                 var manifest = UpdatePackage.Read(package, false);
@@ -102,18 +179,58 @@ internal sealed partial class WorkspaceWindow
         if (cts != null)
         {
             try { cts.Cancel(); } catch { }
-
         }
     }
 
     private static HttpClient CreateUpdateHttpClient(TimeSpan timeout)
     {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        if (ServicePointManager.DefaultConnectionLimit < 8) ServicePointManager.DefaultConnectionLimit = 8;
         var handler = new HttpClientHandler { AllowAutoRedirect = true };
         var client = new HttpClient(handler) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("DoNote-Desktop-Updater/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
+    }
+
+    private static async Task<string> GetStringWithRetryAsync(HttpClient client, string url, CancellationToken outerToken, int maxAttempts = MetadataMaxAttempts)
+    {
+        Exception lastError = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            outerToken.ThrowIfCancellationRequested();
+            using (var linked = CancellationTokenSource.CreateLinkedTokenSource(outerToken))
+            {
+                linked.CancelAfter(MetadataRequestTimeout);
+                try
+                {
+                    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseContentRead, linked.Token))
+                    {
+                        if ((int)response.StatusCode == 404)
+                            throw new HttpRequestException("HTTP 404 Not Found");
+                        response.EnsureSuccessStatusCode();
+                        return await response.Content.ReadAsStringAsync();
+                    }
+                }
+                catch (OperationCanceledException ex)
+                {
+                    if (outerToken.IsCancellationRequested) throw;
+                    lastError = new TimeoutException("请求超时（超过 " + (int)MetadataRequestTimeout.TotalSeconds + " 秒）", ex);
+                }
+                catch (HttpRequestException ex)
+                {
+                    if (ex.Message.IndexOf("404", StringComparison.Ordinal) >= 0) throw;
+                    lastError = ex;
+                }
+                catch (IOException ex)
+                {
+                    lastError = ex;
+                }
+            }
+            if (attempt < maxAttempts)
+                await Task.Delay(attempt == 1 ? 600 : (attempt == 2 ? 1500 : 3000), outerToken);
+        }
+        throw new IOException("网络不稳定，读取更新元数据失败：" + (lastError != null ? lastError.Message : "未知网络错误"), lastError);
     }
 
     private static bool IsAllowedUpdateUrl(string url)
@@ -147,6 +264,7 @@ internal sealed partial class WorkspaceWindow
             try { await OfferOnlineUpdate(web, id, installDirectory, silent); }
             catch (Exception error)
             {
+                DesktopDiagnostics.AppendAuditLog("update.log", "CHECK_ERROR id=" + id + " error=" + error.Message);
                 PostWorkspaceMessage(web, new { type = "online-update-result", id, error = "检查更新失败：" + error.Message });
             }
         }
@@ -173,9 +291,9 @@ internal sealed partial class WorkspaceWindow
         var official = String.IsNullOrWhiteSpace(feedUrl) || String.Equals(feedUrl, DefaultReleaseApiUrl, StringComparison.OrdinalIgnoreCase);
         if (official) feedUrl = DefaultReleaseApiUrl;
         var serializer = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
-        using (var client = CreateUpdateHttpClient(TimeSpan.FromSeconds(25)))
+        using (var client = CreateUpdateHttpClient(Timeout.InfiniteTimeSpan))
         {
-            var payload = await client.GetStringAsync(feedUrl);
+            var payload = await GetStringWithRetryAsync(client, feedUrl, CancellationToken.None, 3);
             var releases = payload.TrimStart().StartsWith("[", StringComparison.Ordinal)
                 ? new List<GitHubUpdateRelease>(serializer.Deserialize<GitHubUpdateRelease[]>(payload))
                 : new List<GitHubUpdateRelease> { serializer.Deserialize<GitHubUpdateRelease>(payload) };
@@ -197,7 +315,7 @@ internal sealed partial class WorkspaceWindow
                 for (int page = 1; ; page++)
                 {
                     var listUrl = "https://api.github.com/repos/yamccle/DoNote/releases?per_page=100&page=" + page;
-                    var batch = serializer.Deserialize<GitHubUpdateRelease[]>(await client.GetStringAsync(listUrl));
+                    var batch = serializer.Deserialize<GitHubUpdateRelease[]>(await GetStringWithRetryAsync(client, listUrl, CancellationToken.None, 3));
                     releases.AddRange(batch.Where(release => release != null && release.tag_name != latest.tag_name));
                     if (batch.Length < 100) break;
                 }
@@ -211,9 +329,10 @@ internal sealed partial class WorkspaceWindow
                     asset => IsAllowedUpdateUrl(asset.browser_download_url) && !rejected.Contains(asset));
                 if (plan == null)
                     throw new InvalidOperationException("找不到可校验且能升级到 " + latest.VersionText() + " 的更新路径。");
+                await PrefetchVerifiedChecksumsAsync(client, plan, checksums, CancellationToken.None);
                 foreach (var step in plan)
                 {
-                    step.Sha256 = await UpdateAssetHash(client, serializer, step, checksums);
+                    step.Sha256 = ResolveVerifiedAssetHash(step, checksums);
                     if (!Regex.IsMatch(step.Sha256, @"\A[0-9a-fA-F]{64}\z")) rejected.Add(step.Asset);
                 }
                 if (plan.All(step => !rejected.Contains(step.Asset))) break;
@@ -233,39 +352,81 @@ internal sealed partial class WorkspaceWindow
         }
     }
 
-    private async Task<string> UpdateAssetHash(HttpClient client, JavaScriptSerializer serializer, OnlineUpdateStep step,
+    private static async Task PrefetchVerifiedChecksumsAsync(HttpClient client, List<OnlineUpdateStep> plan,
+        Dictionary<GitHubUpdateRelease, Dictionary<string, string>> checksums, CancellationToken token)
+    {
+        var pending = plan.Select(step => step.Release).Distinct().Where(rel => !checksums.ContainsKey(rel)).ToList();
+        if (pending.Count == 0) return;
+        using (var gate = new SemaphoreSlim(MetadataMaxConcurrency))
+        {
+            var tasks = pending.Select(rel => FetchSingleReleaseManifestAsync(client, rel, gate, token)).ToArray();
+            var results = await Task.WhenAll(tasks);
+            foreach (var pair in results)
+            {
+                if (pair.Item3 != null)
+                    throw new IOException("拉取 " + (pair.Item1.tag_name ?? "?") + " 版本校验清单时网络异常，请检查网络或代理后重试：" + pair.Item3.Message, pair.Item3);
+                checksums[pair.Item1] = pair.Item2;
+            }
+        }
+    }
+
+    private static async Task<Tuple<GitHubUpdateRelease, Dictionary<string, string>, Exception>> FetchSingleReleaseManifestAsync(
+        HttpClient client, GitHubUpdateRelease release, SemaphoreSlim gate, CancellationToken token)
+    {
+        await gate.WaitAsync(token);
+        try
+        {
+            var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var meta = (release.assets ?? new GitHubUpdateAsset[0]).FirstOrDefault(asset => asset != null &&
+                String.Equals(asset.name, "DoNote-" + release.tag_name + "-release.json", StringComparison.OrdinalIgnoreCase));
+            if (meta == null || !IsAllowedUpdateUrl(meta.browser_download_url))
+            {
+                DesktopDiagnostics.AppendAuditLog("update.log",
+                    "REJECT release=" + (release.tag_name ?? "?") + " reason=missing DoNote-*-release.json");
+                return Tuple.Create(release, byName, (Exception)null);
+            }
+            string rawReport;
+            try
+            {
+                rawReport = await GetStringWithRetryAsync(client, meta.browser_download_url, token, MetadataMaxAttempts);
+            }
+            catch (HttpRequestException ex)
+            {
+                if (ex.Message.IndexOf("404", StringComparison.Ordinal) >= 0)
+                {
+                    DesktopDiagnostics.AppendAuditLog("update.log", "REJECT release=" + (release.tag_name ?? "?") + " reason=404");
+                    return Tuple.Create(release, byName, (Exception)null);
+                }
+                return Tuple.Create(release, byName, (Exception)ex);
+            }
+            catch (Exception netEx)
+            {
+                // 网络抖动绝不能被静默伪装成“签名失效”从而迫使用户回退 1GB 完整包
+                DesktopDiagnostics.AppendAuditLog("update.log",
+                    "NET_FAIL release=" + (release.tag_name ?? "?") + " reason=" + netEx.Message);
+                return Tuple.Create(release, byName, netEx);
+            }
+            try
+            {
+                var verified = UpdateSignature.VerifySignedReleaseReport(rawReport, release.tag_name, release.VersionText());
+                foreach (var pair in verified) byName[pair.Key] = pair.Value;
+            }
+            catch (Exception sigEx)
+            {
+                DesktopDiagnostics.AppendAuditLog("update.log",
+                    "REJECT release=" + (release.tag_name ?? "?") + " reason=" + sigEx.Message);
+            }
+            return Tuple.Create(release, byName, (Exception)null);
+        }
+        finally { gate.Release(); }
+    }
+
+    private static string ResolveVerifiedAssetHash(OnlineUpdateStep step,
         Dictionary<GitHubUpdateRelease, Dictionary<string, string>> checksums)
     {
         Dictionary<string, string> byName;
-        if (!checksums.TryGetValue(step.Release, out byName))
-        {
-            byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            checksums.Add(step.Release, byName);
-            var meta = (step.Release.assets ?? new GitHubUpdateAsset[0]).FirstOrDefault(asset => asset != null &&
-                String.Equals(asset.name, "DoNote-" + step.Release.tag_name + "-release.json", StringComparison.OrdinalIgnoreCase));
-            if (meta != null && IsAllowedUpdateUrl(meta.browser_download_url))
-            {
-                try
-                {
-                    var rawReport = await client.GetStringAsync(meta.browser_download_url);
-                    var verified = UpdateSignature.VerifySignedReleaseReport(rawReport, step.Release.tag_name, step.Release.VersionText());
-                    foreach (var pair in verified)
-                        byName[pair.Key] = pair.Value;
-                }
-                catch (Exception ex)
-                {
-                    DesktopDiagnostics.AppendAuditLog("update.log",
-                        "REJECT release=" + (step.Release.tag_name ?? "?") + " reason=" + ex.Message);
-                }
-            }
-            else
-            {
-                DesktopDiagnostics.AppendAuditLog("update.log",
-                    "REJECT release=" + (step.Release.tag_name ?? "?") + " reason=missing DoNote-*-release.json");
-            }
-        }
         string signedHash;
-        if (!byName.TryGetValue(step.Asset.name, out signedHash) || string.IsNullOrEmpty(signedHash))
+        if (!checksums.TryGetValue(step.Release, out byName) || !byName.TryGetValue(step.Asset.name, out signedHash) || string.IsNullOrEmpty(signedHash))
             return "";
         var digest = step.Asset.digest ?? "";
         if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
@@ -286,23 +447,25 @@ internal sealed partial class WorkspaceWindow
         var cts = new CancellationTokenSource();
         onlineUpdateCancel = cts;
         downloadingUpdateId = id;
-        var root = Path.Combine(Path.GetTempPath(), "DoNote-Update-" + Guid.NewGuid().ToString("N"));
+        string root = null;
         var handedOff = false;
         var total = plan.Sum(step => step.Asset.size);
         var progress = new Progress<Tuple<int, long>>(value =>
         {
             if (onlineUpdateCancel != cts || cts.IsCancellationRequested || IsDisposed || Disposing) return;
             var index = value.Item1;
+            var pct = total > 0 ? Math.Min(100, (int)(value.Item2 * 100.0 / total)) : 0;
             PostWorkspaceMessage(web, new
             {
                 type = "online-update-progress", id, step = index + 1, steps = plan.Count,
                 targetVersion = plan[index].Release.VersionText(),
-                received = value.Item2, total, percent = (int)(value.Item2 * 100.0 / total)
+                received = value.Item2, total, percent = pct
             });
         });
         try
         {
-            Directory.CreateDirectory(root);
+            EnsureInstallDirectoryWritable(installDirectory);
+            root = CreateDownloadRootWithSpaceCheck(installDirectory, total);
             var current = ReadInstalledVersion(installDirectory);
             await Task.Run(() => DownloadUpdatePlan(root, current, plan, progress, cts.Token));
             cts.Token.ThrowIfCancellationRequested();
@@ -313,6 +476,7 @@ internal sealed partial class WorkspaceWindow
         }
         catch (Exception error)
         {
+            DesktopDiagnostics.AppendAuditLog("update.log", "DOWNLOAD_ERROR id=" + id + " error=" + error.Message);
             if (cts.IsCancellationRequested)
                 PostWorkspaceMessage(web, new { type = "online-update-result", id, cancelled = true });
             else
@@ -323,7 +487,7 @@ internal sealed partial class WorkspaceWindow
             onlineUpdateCancel = null;
             downloadingUpdateId = null;
             cts.Dispose();
-            if (!handedOff)
+            if (!handedOff && !string.IsNullOrEmpty(root))
                 try { if (Directory.Exists(root)) Directory.Delete(root, true); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -351,7 +515,7 @@ internal sealed partial class WorkspaceWindow
     {
         long completed = 0;
         var names = new string[plan.Count];
-        using (var client = CreateUpdateHttpClient(TimeSpan.FromMinutes(30)))
+        using (var client = CreateUpdateHttpClient(Timeout.InfiniteTimeSpan))
         {
             for (var index = 0; index < plan.Count; index++)
             {
@@ -362,7 +526,7 @@ internal sealed partial class WorkspaceWindow
                 var zip = Path.Combine(root, names[index]);
                 progress.Report(Tuple.Create(index, completed));
                 var stepIndex = index;
-                await DownloadUpdateAsset(client, step, zip, received =>
+                await DownloadUpdateAssetWithResume(client, step, zip, received =>
                     progress.Report(Tuple.Create(stepIndex, completed + received)), token);
                 var manifest = UpdatePackage.Read(zip, false);
                 UpdatePackage.CheckVersionFrom(manifest, current);
@@ -376,38 +540,111 @@ internal sealed partial class WorkspaceWindow
         File.WriteAllText(Path.Combine(root, "chain.json"), new JavaScriptSerializer().Serialize(names));
     }
 
-    private static async Task DownloadUpdateAsset(HttpClient client, OnlineUpdateStep step, string path,
+    private static async Task DownloadUpdateAssetWithResume(HttpClient client, OnlineUpdateStep step, string path,
         Action<long> progress, CancellationToken token)
     {
-        using (var response = await client.GetAsync(step.Asset.browser_download_url, HttpCompletionOption.ResponseHeadersRead, token))
-        using (token.Register(response.Dispose))
+        Exception lastError = null;
+        for (int attempt = 1; attempt <= DownloadMaxAttempts; attempt++)
         {
-            response.EnsureSuccessStatusCode();
-            using (var input = await response.Content.ReadAsStreamAsync())
-            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536))
-            using (var sha = SHA256.Create())
+            token.ThrowIfCancellationRequested();
+            long existingSize = File.Exists(path) ? new FileInfo(path).Length : 0;
+            if (existingSize > step.Asset.size)
             {
-                var buffer = new byte[65536];
-                var clock = Stopwatch.StartNew();
-                long size = 0;
-                int read;
-                while ((read = await input.ReadAsync(buffer, 0, buffer.Length, token)) > 0)
+                try { File.Delete(path); } catch { }
+                existingSize = 0;
+            }
+            if (existingSize == step.Asset.size && VerifyDownloadedFileSha256(path, step.Sha256))
+            {
+                progress(existingSize);
+                return;
+            }
+            try
+            {
+                using (var req = new HttpRequestMessage(HttpMethod.Get, step.Asset.browser_download_url))
                 {
-                    size += read;
-                    if (size > step.Asset.size) throw new InvalidDataException("更新包超出声明大小。");
-                    output.Write(buffer, 0, read);
-                    sha.TransformBlock(buffer, 0, read, buffer, 0);
-                    if (clock.ElapsedMilliseconds >= 160 || size == step.Asset.size)
+                    if (existingSize > 0) req.Headers.Range = new RangeHeaderValue(existingSize, null);
+                    using (var headerTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
                     {
-                        progress(size);
-                        clock.Restart();
+                        headerTimeout.CancelAfter(DownloadStallTimeout);
+                        using (var response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerTimeout.Token))
+                        {
+                            if (existingSize > 0 && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                            {
+                                try { File.Delete(path); } catch { }
+                                existingSize = 0;
+                                continue;
+                            }
+                            response.EnsureSuccessStatusCode();
+                            bool resume = existingSize > 0 && response.StatusCode == HttpStatusCode.PartialContent;
+                            long size = resume ? existingSize : 0;
+                            var fileMode = resume ? FileMode.Append : FileMode.Create;
+                            using (var input = await response.Content.ReadAsStreamAsync())
+                            using (var output = new FileStream(path, fileMode, FileAccess.Write, FileShare.None, 65536))
+                            {
+                                var buffer = new byte[65536];
+                                var clock = Stopwatch.StartNew();
+                                while (true)
+                                {
+                                    int read;
+                                    using (var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
+                                    {
+                                        readTimeout.CancelAfter(DownloadStallTimeout);
+                                        using (readTimeout.Token.Register(() => { try { input.Dispose(); } catch { } }))
+                                        {
+                                            read = await input.ReadAsync(buffer, 0, buffer.Length, readTimeout.Token);
+                                        }
+                                    }
+                                    if (read <= 0) break;
+                                    size += read;
+                                    if (size > step.Asset.size) throw new InvalidDataException("更新包超出声明大小。");
+                                    output.Write(buffer, 0, read);
+                                    if (clock.ElapsedMilliseconds >= 160 || size == step.Asset.size)
+                                    {
+                                        progress(size);
+                                        clock.Restart();
+                                    }
+                                }
+                            }
+                            if (size != step.Asset.size)
+                                throw new IOException("连接提前断开（已收 " + size + " / " + step.Asset.size + " 字节）");
+                        }
                     }
                 }
-                sha.TransformFinalBlock(buffer, 0, 0);
-                var actual = BitConverter.ToString(sha.Hash).Replace("-", "");
-                if (size != step.Asset.size || !String.Equals(actual, step.Sha256, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("更新包大小或 SHA-256 校验未通过：" + step.Asset.name);
+                if (!VerifyDownloadedFileSha256(path, step.Sha256))
+                {
+                    try { File.Delete(path); } catch { }
+                    throw new InvalidDataException("更新包 SHA-256 校验未通过：" + step.Asset.name);
+                }
+                return;
             }
+            catch (OperationCanceledException ex)
+            {
+                if (token.IsCancellationRequested) throw;
+                lastError = new TimeoutException("下载 " + step.Asset.name + " 数据流停滞超时", ex);
+            }
+            catch (InvalidDataException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+            }
+            if (attempt < DownloadMaxAttempts)
+                await Task.Delay(attempt * 1200, token);
+        }
+        throw new IOException("下载 " + step.Asset.name + " 连续 " + DownloadMaxAttempts + " 次失败：" +
+            (lastError != null ? lastError.Message : "网络中断"), lastError);
+    }
+
+    private static bool VerifyDownloadedFileSha256(string path, string expectedSha256)
+    {
+        if (!File.Exists(path) || string.IsNullOrWhiteSpace(expectedSha256)) return false;
+        using (var input = File.OpenRead(path))
+        using (var sha = SHA256.Create())
+        {
+            var actual = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
+            return String.Equals(actual, expectedSha256, StringComparison.OrdinalIgnoreCase);
         }
     }
 
