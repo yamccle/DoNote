@@ -104,7 +104,7 @@ async function readBlob(id,profileId=appState.activeId,{fromSync=false}={}){
  throw new Error('附件文件缺失，请从完整备份恢复。');
 }
 function waitForReaderSaves(){
- return Promise.all([readingSaveQueue,annotationQueue,webReaderSaveQueue.catch(()=>{}),videoFrameSaveQueue.catch(()=>{})]);
+ return Promise.all([readingSaveQueue,annotationQueue,webReaderSaveQueue.catch(()=>{}),videoFrameSaveQueue.catch(()=>{}),window.DoNoteMdAnnotations?.waitForSave?.()]);
 }
 async function load(){
  try{
@@ -173,7 +173,7 @@ async function put(note,writes=[],deletions=[]){
  addCompletedPlanLog(p,saved);
  const unreferenced=deletions.filter(key=>!p.records.some(n=>n.attachments?.some(a=>fileKey(p.id,a.id)===key)));
  const orphanKeys=[...unreferenced,...unreferenced.map(key=>key.slice(0,key.lastIndexOf('/')+1)+'search:'+key.slice(key.lastIndexOf('/')+1))];
- const removedFrameNotes=unreferenced.map(key=>videoFrameNotesKey(p.id,key.slice(key.lastIndexOf('/')+1)));
+ const removedFrameNotes=unreferenced.flatMap(key=>{const fid=key.slice(key.lastIndexOf('/')+1);return [videoFrameNotesKey(p.id,fid),window.DoNoteMdAnnotations?.mdMarksKey?.(p.id,fid)].filter(Boolean)});
  await commitState(next,writes,orphanKeys,removedFrameNotes);return saved;
 }
 function ensureReady(){if(!ready){toast('存储未就绪，请重新打开页面。');return false}return true}
@@ -409,7 +409,7 @@ async function collectBackup(includeData,{large=false,onProgress}={}){
  let attachmentBytes=0;
  for(const note of p.records)for(const a of note.attachments||[])attachmentBytes+=includeData?Math.ceil(a.size/3)*4:a.size;
  if(!large&&attachmentBytes>MAX_BACKUP)throw new Error('当前附件总量（约 '+sizeLabel(attachmentBytes)+'）超过 500 MB 单文件上限，请直接使用上方推荐的「流式备份到文件夹」或「云端版本化备份」。');
- for(const note of p.records){for(const a of note.attachments||[]){const blob=await readBlob(a.id,p.id,{fromSync:true});if(blob.size!==a.size)throw new Error('附件大小异常：'+a.name);a.annotations=await fileAnnotations(p.id,a);if(fileIsPdf(a)&&typeof readPdfOcrPages==='function'){const ocr=await readPdfOcrPages(a.id,p.id);if(ocr?.pages&&Object.keys(ocr.pages).length)a.ocrPages=ocr.pages;else delete a.ocrPages}if(fileIsVideo(a)){const frames=await fileVideoFrameNotes(p.id,a);if(frames.length)a.videoFrameNotes=frames;else delete a.videoFrameNotes}a.sha256=await fileDigest(blob,(done,total)=>onProgress?.(a.name,done,total));a.path=attachmentPath(p,note,a);if(includeData)a.data=await blobToBase64(blob);files.push({path:a.path,blob})}}
+ for(const note of p.records){for(const a of note.attachments||[]){const blob=await readBlob(a.id,p.id,{fromSync:true});if(blob.size!==a.size)throw new Error('附件大小异常：'+a.name);a.annotations=await fileAnnotations(p.id,a);if(fileIsPdf(a)&&typeof readPdfOcrPages==='function'){const ocr=await readPdfOcrPages(a.id,p.id);if(ocr?.pages&&Object.keys(ocr.pages).length)a.ocrPages=ocr.pages;else delete a.ocrPages}if(fileIsVideo(a)){const frames=await fileVideoFrameNotes(p.id,a);if(frames.length)a.videoFrameNotes=frames;else delete a.videoFrameNotes}if(window.DoNoteMdPreview?.isMarkdown?.(a)&&window.DoNoteMdAnnotations?.fileMdAnnotations){const mdMarks=await window.DoNoteMdAnnotations.fileMdAnnotations(p.id,a);if(mdMarks.length)a.mdAnnotations=mdMarks;else delete a.mdAnnotations}a.sha256=await fileDigest(blob,(done,total)=>onProgress?.(a.name,done,total));a.path=attachmentPath(p,note,a);if(includeData)a.data=await blobToBase64(blob);files.push({path:a.path,blob})}}
  const usageExport=window.DoNoteUsage?.exportForBackup?.(p)||{};
  return {backup:{format:'analog-notes',version:2,exportedAt:new Date().toISOString(),profile:{name:p.name,role:p.role,topics:p.topics,categories:p.categories,journalLayoutVersion:p.journalLayoutVersion,planLayoutVersion:p.planLayoutVersion,navLabels:p.navLabels,navDescriptions:p.navDescriptions||{},reading:p.reading,reminders:p.reminders||[],readingLists:p.readingLists||[],folders:p.folders||[],knowledgeBoards:p.knowledgeBoards||{},mindBraidStore:p.mindBraidStore||null,dashboardWidgets:dashboardWidgetsFor(p),dashboardWidgetLayoutVersion:1,usageDays:usageExport.usageDays,focusMinutes:usageExport.focusMinutes},records:p.records},files};
 }
@@ -518,6 +518,7 @@ async function stageBackupRecords(sourceRecords,zip,profile,onProgress,allBackup
    if(attachment.annotations!==undefined)attachment.annotations=checkedAnnotations(attachment.annotations);
    if(attachment.ocrPages!==undefined)attachment.ocrPages=checkedPdfOcrPages(attachment.ocrPages);
    if(attachment.videoFrameNotes!==undefined)attachment.videoFrameNotes=checkedVideoFrameNotes(attachment.videoFrameNotes);
+   if(attachment.mdAnnotations!==undefined&&window.DoNoteMdAnnotations?.checkedMdAnnotations)attachment.mdAnnotations=window.DoNoteMdAnnotations.checkedMdAnnotations(attachment.mdAnnotations);
    const oldId=attachment.id;
    if(seenAttachments.has(oldId))throw new Error('附件编号重复。');
    seenAttachments.add(oldId);

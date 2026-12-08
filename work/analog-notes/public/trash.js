@@ -71,6 +71,7 @@ async function deleteTrashPermanently(ids){
  const workspaceKeys=[];
  for(const id of removedFiles){
   workspaceKeys.push(annotationKey(profileId,id),videoFrameNotesKey(profileId,id));
+  if(window.DoNoteMdAnnotations?.mdMarksKey)workspaceKeys.push(window.DoNoteMdAnnotations.mdMarksKey(profileId,id));
   workspaceKeys.push(keyPrefixRange(galleryThumbnailPrefix(profileId,id)),keyPrefixRange(pdfIndexPrefix(profileId,id)));
  }
  const readingIds=new Set([...wanted,...removedFiles]);
@@ -102,6 +103,7 @@ async function purgeExpiredTrash(){
    if(kept.has(id))continue;
    deletions.push(fileKey(p.id,id),fileKey(p.id,'search:'+id));
    workspaceKeys.push(annotationKey(p.id,id),videoFrameNotesKey(p.id,id),keyPrefixRange(galleryThumbnailPrefix(p.id,id)));
+   if(window.DoNoteMdAnnotations?.mdMarksKey)workspaceKeys.push(window.DoNoteMdAnnotations.mdMarksKey(p.id,id));
   }
  }
  await commitState(next,[],deletions,workspaceKeys);

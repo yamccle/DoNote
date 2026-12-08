@@ -635,13 +635,12 @@
         reader.close();
       }
     };
-    let mindBraidBridge = null;
-    let notesStudioBridge = null;
+    let mindBraidBridge = null, notesStudioBridge = null, annotationsBridge = null;
     const cleanup = () => {
       try { mindBraidBridge?.cleanup?.(); } catch {}
       try { notesStudioBridge?.cleanup?.(); } catch {}
-      mindBraidBridge = null;
-      notesStudioBridge = null;
+      try { annotationsBridge?.cleanup?.(); } catch {}
+      mindBraidBridge = notesStudioBridge = annotationsBridge = null;
       clearTimeout(liveTimer);
       revokeContainerUrls(body);
       revokeContainerUrls(live);
@@ -668,6 +667,7 @@
     const renderBody = () => {
       body.hidden = false;
       mount(body, state.text, { file: state.file, onNavigate: navigate });
+      annotationsBridge?.refresh?.();
     };
     renderBody();
     if (options.anchor) setTimeout(() => scrollToAnchor(body, options.anchor), 60);
@@ -761,6 +761,9 @@
     }) || null;
     notesStudioBridge = window.DoNoteNotesStudioUI?.attachToMdPreview?.({
       panel, actions, body, edit, source, saveButton, state, renderBody, save, enterEdit, exitEdit, reader
+    }) || null;
+    annotationsBridge = window.DoNoteMdAnnotations?.attachToMdPreview?.({
+      panel, actions, body, edit, state, reader
     }) || null;
   }
 

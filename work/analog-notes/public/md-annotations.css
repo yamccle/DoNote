@@ -1,0 +1,520 @@
+/**
+ * [INPUT]: 承接 design-system.css 与 md-preview.css 的莫兰迪纸面令牌、日夜主题属性及 >=12px 字号阶梯。
+ * [OUTPUT]: 定义 Markdown 阅读多色高亮标记、划词浮动色板气泡、正文高亮操作浮窗与右侧可折叠高亮批注侧栏样式。
+ * [POS]: Markdown 预览器高亮与批注专属样式层，独立于 md-preview.css 并零影响经典学术工作台主页。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+/* ── 阅读舞台：正文滚动区 + 可折叠右侧高亮批注侧栏 ── */
+.md-reading-stage {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.md-reading-stage[hidden] {
+  display: none !important;
+}
+.md-reading-stage > .md-preview-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── 6 色高亮令牌（日/夜双主题平衡对比度，确保 WCAG AA 可读） ── */
+.md-preview-panel {
+  --md-hl-yellow-bg: rgba(244, 208, 63, 0.36);
+  --md-hl-yellow-hover: rgba(244, 208, 63, 0.56);
+  --md-hl-yellow-line: #c9970c;
+  --md-hl-green-bg: rgba(119, 207, 160, 0.34);
+  --md-hl-green-hover: rgba(119, 207, 160, 0.54);
+  --md-hl-green-line: #288a5b;
+  --md-hl-blue-bg: rgba(126, 182, 243, 0.34);
+  --md-hl-blue-hover: rgba(126, 182, 243, 0.54);
+  --md-hl-blue-line: #2f70bd;
+  --md-hl-pink-bg: rgba(232, 160, 196, 0.36);
+  --md-hl-pink-hover: rgba(232, 160, 196, 0.56);
+  --md-hl-pink-line: #bd4c83;
+  --md-hl-orange-bg: rgba(243, 163, 92, 0.36);
+  --md-hl-orange-hover: rgba(243, 163, 92, 0.56);
+  --md-hl-orange-line: #c7691c;
+  --md-hl-purple-bg: rgba(189, 160, 237, 0.36);
+  --md-hl-purple-hover: rgba(189, 160, 237, 0.56);
+  --md-hl-purple-line: #764bc2;
+}
+:root[data-theme="dark"] .md-preview-panel {
+  --md-hl-yellow-bg: rgba(244, 208, 63, 0.25);
+  --md-hl-yellow-hover: rgba(244, 208, 63, 0.40);
+  --md-hl-yellow-line: #f4d03f;
+  --md-hl-green-bg: rgba(119, 207, 160, 0.24);
+  --md-hl-green-hover: rgba(119, 207, 160, 0.38);
+  --md-hl-green-line: #77cfa0;
+  --md-hl-blue-bg: rgba(126, 182, 243, 0.26);
+  --md-hl-blue-hover: rgba(126, 182, 243, 0.40);
+  --md-hl-blue-line: #7eb6f3;
+  --md-hl-pink-bg: rgba(232, 160, 196, 0.26);
+  --md-hl-pink-hover: rgba(232, 160, 196, 0.40);
+  --md-hl-pink-line: #e8a0c4;
+  --md-hl-orange-bg: rgba(243, 163, 92, 0.26);
+  --md-hl-orange-hover: rgba(243, 163, 92, 0.40);
+  --md-hl-orange-line: #f3a35c;
+  --md-hl-purple-bg: rgba(189, 160, 237, 0.26);
+  --md-hl-purple-hover: rgba(189, 160, 237, 0.40);
+  --md-hl-purple-line: #bda0ed;
+}
+
+/* ── 正文内高亮标记 ── */
+.md-body mark.md-hl {
+  background: var(--md-hl-bg, var(--md-hl-yellow-bg));
+  color: inherit;
+  padding: 1px 0;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 140ms ease, box-shadow 180ms ease;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.md-body mark.md-hl:hover,
+.md-body mark.md-hl.is-active {
+  background: var(--md-hl-hover, var(--md-hl-yellow-hover));
+}
+.md-body mark.md-hl.has-note {
+  border-bottom: 2px solid var(--md-hl-line, var(--md-hl-yellow-line));
+  border-radius: 3px 3px 0 0;
+}
+.md-body mark.md-hl.has-note.is-tail::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  vertical-align: super;
+  border-radius: 50%;
+  background: var(--md-hl-line, var(--md-hl-yellow-line));
+}
+.md-body .katex.md-hl-katex {
+  background: var(--md-hl-bg, var(--md-hl-yellow-bg));
+  border-radius: 4px;
+  padding: 0 3px;
+  cursor: pointer;
+}
+.md-body mark.md-hl[data-color="yellow"], .md-body .katex.md-hl-katex[data-color="yellow"] { --md-hl-bg: var(--md-hl-yellow-bg); --md-hl-hover: var(--md-hl-yellow-hover); --md-hl-line: var(--md-hl-yellow-line); }
+.md-body mark.md-hl[data-color="green"],  .md-body .katex.md-hl-katex[data-color="green"]  { --md-hl-bg: var(--md-hl-green-bg);  --md-hl-hover: var(--md-hl-green-hover);  --md-hl-line: var(--md-hl-green-line); }
+.md-body mark.md-hl[data-color="blue"],   .md-body .katex.md-hl-katex[data-color="blue"]   { --md-hl-bg: var(--md-hl-blue-bg);   --md-hl-hover: var(--md-hl-blue-hover);   --md-hl-line: var(--md-hl-blue-line); }
+.md-body mark.md-hl[data-color="pink"],   .md-body .katex.md-hl-katex[data-color="pink"]   { --md-hl-bg: var(--md-hl-pink-bg);   --md-hl-hover: var(--md-hl-pink-hover);   --md-hl-line: var(--md-hl-pink-line); }
+.md-body mark.md-hl[data-color="orange"], .md-body .katex.md-hl-katex[data-color="orange"] { --md-hl-bg: var(--md-hl-orange-bg); --md-hl-hover: var(--md-hl-orange-hover); --md-hl-line: var(--md-hl-orange-line); }
+.md-body mark.md-hl[data-color="purple"], .md-body .katex.md-hl-katex[data-color="purple"] { --md-hl-bg: var(--md-hl-purple-bg); --md-hl-hover: var(--md-hl-purple-hover); --md-hl-line: var(--md-hl-purple-line); }
+
+@keyframes mdHlFlash {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  30%, 70% { box-shadow: 0 0 0 3px var(--md-hl-line, var(--accent)); }
+}
+.md-body mark.md-hl.is-flash,
+.md-body .katex.md-hl-katex.is-flash {
+  animation: mdHlFlash 1.5s ease;
+}
+
+/* ── 顶栏批注开关按钮 ── */
+.md-preview-actions button.md-annot-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── 划词浮动色板条 & 已有高亮气泡 ── */
+.md-hl-popover {
+  position: fixed;
+  z-index: 30;
+  min-width: 248px;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 85%, var(--ink) 15%);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+:root[data-theme="dark"] .md-hl-popover {
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+.md-hl-popover[hidden] {
+  display: none !important;
+}
+.md-hl-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.md-hl-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.md-hl-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.md-hl-swatch:hover {
+  transform: scale(1.14);
+}
+.md-hl-swatch[aria-pressed="true"],
+.md-hl-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink);
+}
+.md-hl-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+  margin: 0 2px;
+  flex: none;
+}
+.md-hl-pop-btn {
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.md-hl-pop-btn:hover {
+  background: var(--surface-hover, var(--line));
+}
+.md-hl-pop-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.md-hl-pop-btn.is-danger {
+  color: var(--danger, #c43c39);
+}
+:root[data-theme="dark"] .md-hl-pop-btn.is-danger {
+  color: #f87171;
+}
+.md-hl-pop-btn.is-danger:hover {
+  background: color-mix(in srgb, var(--danger, #c43c39) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger, #c43c39) 40%, var(--line));
+}
+.md-hl-pop-editor {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.md-hl-pop-editor[hidden] {
+  display: none !important;
+}
+.md-hl-pop-quote {
+  margin: 0;
+  padding: 4px 8px;
+  border-left: 3px solid var(--swatch, var(--accent));
+  border-radius: 0 6px 6px 0;
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.md-hl-pop-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 68px;
+  max-height: 180px;
+  padding: 7px 9px;
+  border: 1px solid var(--field-border, var(--line));
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.md-hl-pop-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.md-hl-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.md-hl-pop-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+.md-hl-pop-foot-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* ── 右侧可折叠「高亮与批注」侧栏 ── */
+.md-annot-sidebar {
+  width: 332px;
+  flex: 0 0 332px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.md-annot-sidebar[hidden] {
+  display: none !important;
+}
+.md-annot-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.md-annot-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.md-annot-head-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.md-annot-side-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.md-annot-side-title h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.md-annot-side-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.md-annot-side-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+  flex-wrap: wrap;
+}
+.md-annot-color-filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.md-annot-filter-all,
+.md-annot-filter-noted {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.md-annot-filter-all[aria-pressed="true"],
+.md-annot-filter-noted[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent);
+  font-weight: 600;
+}
+.md-annot-filter-dot {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.md-annot-filter-dot[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--surface-soft), 0 0 0 3.5px var(--ink);
+}
+.md-annot-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.md-annot-empty {
+  margin: 18px 6px;
+  padding: 16px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+  text-align: center;
+}
+.md-annot-card {
+  border: 1px solid var(--line);
+  border-left: 3.5px solid var(--card-swatch, #f4d03f);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.md-annot-card.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.md-annot-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.md-annot-card-heading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 190px;
+}
+.md-annot-orphan-tag {
+  font-size: 12px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--danger, #c43c39) 12%, var(--surface));
+  color: var(--danger, #c43c39);
+}
+.md-annot-quote-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.md-annot-quote-btn:hover {
+  color: var(--accent);
+}
+.md-annot-note-body {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.md-annot-note-body:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.md-annot-card-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.md-annot-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.md-annot-mini-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.md-annot-mini-dot {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.md-annot-mini-dot[aria-pressed="true"] {
+  box-shadow: 0 0 0 1.5px var(--surface-soft), 0 0 0 3px var(--ink);
+}
+.md-annot-card-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.md-annot-card-btns button {
+  min-height: 24px;
+  padding: 1px 7px;
+  font-size: 12px;
+}
+.md-annot-side-foot {
+  padding: 9px 14px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 44px;
+}
+.md-annot-side-status {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 195px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1040px) {
+  .md-annot-sidebar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 12;
+    width: min(332px, 90vw);
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.18);
+  }
+}

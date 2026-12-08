@@ -254,8 +254,77 @@ try {
   await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
   await rm(fixtureDir, { recursive: true, force: true });
 
+  // 多色高亮与批注：划词 6 色高亮、写批注、换色、筛选、持久重开、编辑后重锚定与内置删除确认
+  await page.evaluate(recId => showDetail(recId), seed.recId);
+  await page.locator('#detailFiles [data-open-attachment]').first().click();
+  await page.locator('.md-preview-body .md-body').waitFor({ timeout: 6000 });
+  const selectSnippet = async snippet => {
+    await page.evaluate(text => {
+      const article = document.querySelector('.md-preview-body .md-body');
+      const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const idx = node.data.indexOf(text);
+        if (idx >= 0) {
+          const range = document.createRange();
+          range.setStart(node, idx);
+          range.setEnd(node, idx + text.length);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          article.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+          return true;
+        }
+      }
+      return false;
+    }, snippet);
+    await page.locator('.md-hl-popover:not([hidden])').waitFor({ timeout: 4000 });
+  };
+  await selectSnippet('粗体');
+  assert.equal(await page.locator('.md-hl-popover .md-hl-swatch').count(), 6, 'Highlight popover must offer 6 colors');
+  await page.locator('.md-hl-popover .md-hl-swatch[data-md-color="green"]').click();
+  await page.locator('.md-preview-body mark.md-hl[data-color="green"]').waitFor({ timeout: 4000 });
+
+  await selectSnippet('行内代码');
+  await page.locator('.md-hl-popover .md-hl-pop-btn', { hasText: /^批注$/ }).click();
+  await page.locator('.md-hl-popover .md-hl-swatch[data-md-color="blue"]').click();
+  await page.locator('.md-hl-popover .md-hl-pop-textarea').fill('检查代码块的边界条件');
+  await page.locator('.md-hl-popover .md-hl-pop-btn', { hasText: /^保存批注$/ }).click();
+  await page.locator('.md-preview-body mark.md-hl.has-note[data-color="blue"]').waitFor({ timeout: 4000 });
+  assert.equal(await page.locator('.md-annot-sidebar:not([hidden]) .md-annot-card').count(), 2, 'Sidebar must open with 2 highlights');
+
+  // 点击正文高亮换色为紫色
+  await page.locator('.md-preview-body mark.md-hl[data-color="blue"]').first().click();
+  await page.locator('.md-hl-popover:not([hidden]) .md-hl-swatch[data-md-color="purple"]').click();
+  await page.locator('.md-preview-body mark.md-hl[data-color="purple"]').waitFor({ timeout: 4000 });
+  await page.keyboard.press('Escape');
+
+  // 侧栏颜色过滤与仅看批注过滤
+  await page.locator('.md-annot-sidebar [data-filter-color="purple"]').click();
+  assert.equal(await page.locator('.md-annot-sidebar .md-annot-card').count(), 1, 'Color filter must show only purple marks');
+  await page.locator('.md-annot-sidebar [data-filter-color="all"]').click();
+  await page.locator('.md-annot-sidebar [data-filter-noted]').click();
+  assert.equal(await page.locator('.md-annot-sidebar .md-annot-card').count(), 1, 'Noted-only filter must show only annotated marks');
+  await page.locator('.md-annot-sidebar [data-filter-noted]').click();
+
+  // 关闭后重新打开，验证持久化与重锚定
+  await page.evaluate(() => window.DoNoteMdAnnotations?.waitForSave?.());
+  await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
+  await page.waitForFunction(() => !document.getElementById('reader').open, null, { timeout: 6000 });
+  await page.locator('#detailFiles [data-open-attachment]').first().click();
+  await page.locator('.md-preview-body mark.md-hl[data-color="green"]').waitFor({ timeout: 6000 });
+  await page.locator('.md-preview-body mark.md-hl.has-note[data-color="purple"]').waitFor({ timeout: 6000 });
+
+  // 删除带批注高亮时走内置 #donoteConfirmDialog 确认弹窗
+  await page.locator('.md-preview-actions .md-annot-toggle').click();
+  await page.locator('.md-annot-sidebar .md-annot-card').nth(1).locator('button', { hasText: '删除' }).click();
+  await page.locator('#donoteConfirmDialog[open]').waitFor({ timeout: 4000 });
+  await page.locator('#donoteConfirmOk').click();
+  await page.waitForFunction(() => document.querySelectorAll('.md-preview-body mark.md-hl').length === 1, null, { timeout: 6000 });
+  await page.locator('.md-preview-actions button', { hasText: '✕' }).click();
+
   assert.deepEqual(errors, [], 'Zero page errors allowed');
-  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, single toolbar, scroll lock, edit & save, local images, nested md navigation');
+  console.log('PASS test-md-preview: preview, TOC, GFM table, hljs, tasks, footnotes, KaTeX, safe links, attachments on top, fullscreen, single toolbar, scroll lock, edit & save, local images, nested md navigation, multi-color highlights & annotations');
 } finally {
   await browser.close().catch(() => {});
 }
