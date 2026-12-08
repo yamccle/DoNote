@@ -70,6 +70,22 @@
       setPill('settingsSceneReader', s.summaries?.reader || '未配置');
       setPill('settingsSceneVision', s.summaries?.vision || '未配置');
       setPill('settingsSceneSubtitle', s.summaries?.subtitle || '未配置');
+      const p = s.portable || {};
+      const sBadge = el('settingsPortableBadge');
+      const sDesc = el('settingsPortableDesc');
+      const sBtn = el('settingsPortableActionBtn');
+      if (sBadge) {
+        sBadge.className = 'ai-hub-badge' + (p.enabled && !p.locked ? ' is-ok' : '');
+        sBadge.textContent = p.enabled
+          ? (p.locked ? '已锁定（需解锁）' : (p.remembered ? '便携主口令 · 本机已记住' : '便携主口令 · 已解锁'))
+          : '本机账户加密';
+      }
+      if (sDesc) {
+        sDesc.textContent = p.enabled
+          ? (p.hint ? `密码备注：${p.hint} · 忘记口令仅重置 AI 配置，不丢文献` : '已启用便携主口令加密；忘记口令仅重置 AI 配置，不丢文献')
+          : '默认仅绑定当前电脑 Windows 账号；开启便携主口令后，移动硬盘换电脑输一次口令即可解锁，忘记口令仅重置 API 不丢文献';
+      }
+      if (sBtn) sBtn.textContent = p.enabled ? (p.locked ? '立即解锁' : '管理口令') : '开启口令';
     }
 
     function populateProviderSelect(selectEl, inheritLabel, selectedId) {
@@ -514,6 +530,21 @@
     }
     if (el('aiHubPortableUnlockBtn')) {
       el('aiHubPortableUnlockBtn').onclick = () => openUnlockDialog();
+    }
+    if (el('settingsPortableActionBtn')) {
+      el('settingsPortableActionBtn').onclick = event => {
+        event.stopPropagation();
+        const settingsPanel = el('desktopSettings');
+        if (settingsPanel?.matches(':popover-open')) settingsPanel.hidePopover();
+        if (hubState?.portable?.enabled && hubState.portable.locked) {
+          openUnlockDialog();
+        } else {
+          void openHubDialog().then(() => {
+            const form = el('aiHubPortableForm');
+            if (form && form.hidden && !hubState?.portable?.enabled) el('aiHubPortableToggleBtn')?.click();
+          });
+        }
+      };
     }
     if (unlockDialog) {
       const closeUnlock = () => {

@@ -5,23 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
-.settings-search-input {
-  margin-left: auto;
-  margin-right: 8px;
-  width: min(280px, 38vw);
-  min-height: 34px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--field-border);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-}
-.settings-search-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-}
+/* 设置搜索框样式已统一归口至 desktop-settings.css (.settings-search-box) */
 
 .detail-quick-select {
   min-height: 26px;

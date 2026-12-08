@@ -37,7 +37,49 @@
       activateSettingsTab(tabs[next].dataset.settingsGroup, true);
     });
   }
-  activateSettingsTab('appearance');
+  activateSettingsTab('general');
+
+  function syncVisualChoices() {
+    const curStyle = document.documentElement.dataset.uiStyle || document.getElementById('desktopUiStyle')?.value || 'classic';
+    panel.querySelectorAll('[data-ui-style-choice]').forEach(card => {
+      const active = card.dataset.uiStyleChoice === curStyle;
+      card.setAttribute('aria-pressed', String(active));
+      card.classList.toggle('is-active', active);
+    });
+    panel.querySelectorAll('[data-seg-for]').forEach(group => {
+      const sel = document.getElementById(group.dataset.segFor);
+      if (!sel) return;
+      group.querySelectorAll('[data-seg-value]').forEach(btn => {
+        const active = btn.dataset.segValue === sel.value;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.toggle('is-active', active);
+      });
+    });
+  }
+
+  panel.querySelectorAll('[data-ui-style-choice]').forEach(card => {
+    card.addEventListener('click', event => {
+      event.stopPropagation();
+      const sel = document.getElementById('desktopUiStyle');
+      if (!sel || sel.value === card.dataset.uiStyleChoice) return;
+      sel.value = card.dataset.uiStyleChoice;
+      sel.dispatchEvent(new Event('change'));
+      syncVisualChoices();
+    });
+  });
+
+  panel.querySelectorAll('[data-seg-for]').forEach(group => {
+    group.querySelectorAll('[data-seg-value]').forEach(btn => {
+      btn.addEventListener('click', event => {
+        event.stopPropagation();
+        const sel = document.getElementById(group.dataset.segFor);
+        if (!sel || sel.value === btn.dataset.segValue) return;
+        sel.value = btn.dataset.segValue;
+        sel.dispatchEvent(new Event('change'));
+        syncVisualChoices();
+      });
+    });
+  });
 
   document.getElementById('desktopSettingsClose')?.addEventListener('click', () => {
     if (panel.matches(':popover-open')) panel.hidePopover();
@@ -45,9 +87,10 @@
 
   const mode = document.getElementById('desktopThemeMode');
   mode.value = document.documentElement.dataset.themeMode || 'system';
-  mode.onchange = () => window.DoNoteAppearance.applyTheme(mode.value, true);
+  mode.onchange = () => { window.DoNoteAppearance.applyTheme(mode.value, true); syncVisualChoices(); };
   window.addEventListener('donote-theme-change', () => {
     mode.value = document.documentElement.dataset.themeMode || 'system';
+    syncVisualChoices();
   });
 
   const uiStyle = document.getElementById('desktopUiStyle');
@@ -55,6 +98,7 @@
     uiStyle.value = document.documentElement.dataset.uiStyle || 'classic';
     uiStyle.onchange = () => {
       window.DoNoteAppearance.applyUiStyle(uiStyle.value, true);
+      syncVisualChoices();
       if (typeof toast === 'function') {
         const label = uiStyle.selectedOptions?.[0]?.textContent || uiStyle.value;
         toast(`界面风格已切换为：${label}`);
@@ -62,19 +106,21 @@
     };
     window.addEventListener('donote-ui-style-change', () => {
       uiStyle.value = document.documentElement.dataset.uiStyle || 'classic';
+      syncVisualChoices();
     });
   }
   const palette = document.getElementById('desktopPalette');
   if (palette && window.DoNoteAppearance) {
     palette.value = document.documentElement.dataset.palette || 'default';
-    palette.onchange = () => window.DoNoteAppearance.applyPalette(palette.value, true);
+    palette.onchange = () => { window.DoNoteAppearance.applyPalette(palette.value, true); syncVisualChoices(); };
   }
   const density = document.getElementById('desktopDensity');
   if (density && window.DoNoteAppearance?.applyDensity) {
     density.value = document.documentElement.dataset.density || 'comfortable';
-    density.onchange = () => window.DoNoteAppearance.applyDensity(density.value, true);
+    density.onchange = () => { window.DoNoteAppearance.applyDensity(density.value, true); syncVisualChoices(); };
     window.addEventListener('donote-density-change', () => {
       density.value = document.documentElement.dataset.density || 'comfortable';
+      syncVisualChoices();
     });
   }
 
@@ -102,12 +148,15 @@
     langSel.value = window.DoNoteI18n.getLang();
     langSel.addEventListener('change', () => {
       const next = window.DoNoteI18n.setLang(langSel.value);
+      syncVisualChoices();
       if (typeof toast === 'function') toast(next === 'en' ? 'Language switched to English' : '已切换为简体中文');
     });
     window.addEventListener('donote-lang-changed', () => {
       langSel.value = window.DoNoteI18n.getLang();
+      syncVisualChoices();
     });
   }
+  syncVisualChoices();
 
   const splashStyleSel = document.getElementById('desktopSplashStyle');
   const splashPreviewBtn = document.getElementById('desktopSplashPreviewBtn');
@@ -256,7 +305,8 @@
       if (panel.parentElement !== parent) parent.append(panel);
       focusBeforeSettings = document.activeElement;
       panel.showPopover();
-      panel.querySelector('[data-settings-group][aria-selected="true"]')?.focus({ preventScroll: true });
+      panel.setAttribute('tabindex', '-1');
+      panel.focus({ preventScroll: true });
     });
 
     panel.addEventListener('keydown', event => {
@@ -270,33 +320,58 @@
     });
 
     const searchInput = document.getElementById('desktopSettingsSearch');
+    const searchBanner = document.getElementById('desktopSettingsSearchBanner');
+    const searchTitle = document.getElementById('desktopSettingsSearchTitle');
+    const searchEmpty = document.getElementById('desktopSettingsSearchEmpty');
     let returnToSettings = false;
     const applySettingsSearch = () => {
       const q = (searchInput?.value || '').trim().toLowerCase();
       const panes = [...panel.querySelectorAll('.settings-pane')];
+      panel.classList.toggle('is-searching', !!q);
+      if (searchBanner) searchBanner.hidden = !q;
       if (!q) {
-        const activeGroup = panel.querySelector('[data-settings-group][aria-selected="true"]')?.dataset.settingsGroup || 'appearance';
+        const activeGroup = panel.querySelector('[data-settings-group][aria-selected="true"]')?.dataset.settingsGroup || 'general';
         for (const pane of panes) {
           pane.hidden = pane.dataset.settingsPage !== activeGroup;
+          for (const head of pane.querySelectorAll('.settings-page-head')) head.hidden = false;
+          for (const block of pane.querySelectorAll('.settings-group-block')) block.hidden = false;
+          for (const grid of pane.querySelectorAll('.settings-choice-grid')) grid.hidden = false;
           for (const card of pane.querySelectorAll('.settings-card')) card.hidden = false;
           for (const row of pane.querySelectorAll('.settings-row')) row.hidden = false;
         }
+        if (searchEmpty) searchEmpty.hidden = true;
         return;
       }
+      let totalHits = 0;
       for (const pane of panes) {
         let paneHits = 0;
-        for (const card of pane.querySelectorAll('.settings-card')) {
-          let cardHits = 0;
-          for (const row of card.querySelectorAll('.settings-row')) {
-            const match = (row.textContent || '').toLowerCase().includes(q);
-            row.hidden = !match;
-            if (match) cardHits++;
+        for (const block of pane.querySelectorAll('.settings-group-block')) {
+          let blockHits = 0;
+          const choiceGrid = block.querySelector('.settings-choice-grid');
+          if (choiceGrid) {
+            const matchChoice = (block.textContent || '').toLowerCase().includes(q);
+            choiceGrid.hidden = !matchChoice;
+            if (matchChoice) blockHits++;
           }
-          card.hidden = cardHits === 0;
-          paneHits += cardHits;
+          for (const card of block.querySelectorAll('.settings-card')) {
+            let cardHits = 0;
+            for (const row of card.querySelectorAll('.settings-row')) {
+              const match = (row.textContent || '').toLowerCase().includes(q);
+              row.hidden = !match;
+              if (match) cardHits++;
+            }
+            card.hidden = cardHits === 0;
+            blockHits += cardHits;
+          }
+          block.hidden = blockHits === 0;
+          paneHits += blockHits;
         }
+        for (const head of pane.querySelectorAll('.settings-page-head')) head.hidden = true;
         pane.hidden = paneHits === 0;
+        totalHits += paneHits;
       }
+      if (searchTitle) searchTitle.textContent = `搜索 “${searchInput.value.trim()}” 的结果（${totalHits} 项）`;
+      if (searchEmpty) searchEmpty.hidden = totalHits > 0;
     };
     searchInput?.addEventListener('input', applySettingsSearch);
     const subDialogIds = ['translationSettings', 'aiProviderHubDialog', 'videoCaptionSettings', 'aiManager', 'aboutDoNote', 'categoriesDialog', 'trashDialog', 'usersDialog'];

@@ -641,7 +641,7 @@ async function testPresentationSettingsAndFastWeb(page, closeReader) {
   // 2. 四栏自适应设置中心：单窗标签切换与内联语音模型 / 默认语向即时同步
   await page.evaluate(() => document.getElementById('desktopSettingsButton').click());
   await page.locator('#desktopSettings:popover-open').waitFor();
-  assert.equal(await page.locator('#desktopSettings [data-settings-group]').count(), 4);
+  assert.equal(await page.locator('#desktopSettings [data-settings-group]').count(), 6);
   await page.locator('#desktopSettings [data-settings-group="services"]').click();
   await page.locator('#settingsSpeechModelSelect').selectOption('large-v3-turbo');
   await page.locator('#settingsSourceLang').selectOption('de');

@@ -5,201 +5,341 @@
  [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <section id="desktopSettings" popover aria-labelledby="desktopSettingsTitle">
- <header class="settings-center-head">
-  <div>
-   <h2 id="desktopSettingsTitle">偏好设置</h2>
-   <p class="settings-center-sub">本机优先 · 自适应布局 · 修改即时生效</p>
-  </div>
-  <input type="search" id="desktopSettingsSearch" class="settings-search-input" placeholder="搜索设置项（如：翻译、字体、备份、语言）…" aria-label="搜索设置项" autocomplete="off">
-  <button type="button" class="icon-button settings-close-btn" id="desktopSettingsClose" aria-label="关闭设置">✕</button>
- </header>
- <div class="settings-center-body">
-  <nav class="settings-nav" role="tablist" aria-label="设置分类">
-   <button type="button" role="tab" data-settings-group="appearance" aria-selected="true" aria-controls="desktopSettingsPage-appearance">外观与阅读</button>
-   <button type="button" role="tab" data-settings-group="services" aria-selected="false" aria-controls="desktopSettingsPage-services">AI 与翻译</button>
-   <button type="button" role="tab" data-settings-group="sync" aria-selected="false" aria-controls="desktopSettingsPage-sync">多端协同</button>
-   <button type="button" role="tab" data-settings-group="storage" aria-selected="false" aria-controls="desktopSettingsPage-storage">资料与系统</button>
-  </nav>
-  <div class="settings-panes">
-   <section id="desktopSettingsPage-appearance" data-settings-page="appearance" role="tabpanel" class="settings-pane">
-    <div class="settings-card">
-     <h3>界面主题</h3>
-     <label class="settings-row" for="desktopLanguage">
-      <span class="settings-row-text"><strong>界面语言</strong><small>切换应用界面为简体中文或英文，即时生效且不影响已有笔记正文</small></span>
-      <select id="desktopLanguage" aria-label="界面语言" data-no-i18n><option value="zh-CN">简体中文</option><option value="en">English</option></select>
-     </label>
-     <label class="settings-row" for="desktopThemeMode">
-      <span class="settings-row-text"><strong>显示模式</strong><small>白天、夜间或跟随 Windows 系统</small></span>
-      <select id="desktopThemeMode" aria-label="显示模式"><option value="system">跟随系统</option><option value="light">白天</option><option value="dark">夜间</option></select>
-      <span id="desktopThemeValue" hidden></span>
-     </label>
-     <label class="settings-row" for="desktopUiStyle">
-      <span class="settings-row-text"><strong>界面风格与架构</strong><small>保留经典工作台，可随时无损切换为「新一代空间工作台（多标签 + 同屏分屏 + Bento 首页）」，即时生效</small></span>
-      <select id="desktopUiStyle" aria-label="界面风格与架构"><option value="classic">经典学术（默认）</option><option value="spatial">新一代空间工作台（多标签 · 分屏 · Bento）</option></select>
-     </label>
-     <label class="settings-row" for="desktopPalette">
-      <span class="settings-row-text"><strong>色彩方案</strong><small>切换工作台纸面与强调色</small></span>
-      <select id="desktopPalette" aria-label="色彩方案"><option value="default">默认（经典）</option><option value="warm">暖灰</option><option value="mist">雾蓝</option><option value="sage">鼠尾草绿</option><option value="sand">柔沙棕</option></select>
-     </label>
-     <label class="settings-row" for="desktopDensity">
-      <span class="settings-row-text"><strong>界面信息密度</strong><small>舒适模式留白舒展，紧凑模式提升大文献库同屏浏览量</small></span>
-      <select id="desktopDensity" aria-label="界面信息密度"><option value="comfortable">舒适（默认）</option><option value="compact">紧凑</option></select>
-     </label>
+ <h2 id="desktopSettingsTitle" class="sr-only">偏好设置</h2>
+ <div class="settings-shell">
+  <aside class="settings-sidebar" aria-label="设置侧栏">
+   <div class="settings-sidebar-top">
+    <label class="settings-search-box" for="desktopSettingsSearch">
+     <svg class="settings-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="M10.8 10.8L14 14" stroke-linecap="round"/></svg>
+     <input type="search" id="desktopSettingsSearch" class="settings-search-input" placeholder="搜索设置" aria-label="搜索设置项" autocomplete="off">
+    </label>
+   </div>
+   <nav class="settings-nav" role="tablist" aria-label="设置分类">
+    <div class="settings-nav-group">
+     <div class="settings-nav-label">设置</div>
+     <button type="button" role="tab" data-settings-group="general" aria-selected="true" aria-controls="desktopSettingsPage-general">通用</button>
+     <button type="button" role="tab" data-settings-group="appearance" aria-selected="false" aria-controls="desktopSettingsPage-appearance">阅读与外观</button>
     </div>
-    <div class="settings-card">
-     <h3>阅读、殿宇与动效</h3>
-     <button type="button" class="settings-row settings-switch-row" id="desktopPdfInvertToggle" data-command="toggle-pdf-invert" role="switch" aria-checked="false" disabled>
-      <span class="settings-row-text"><strong>夜间模式反转 PDF 纸面</strong><small>默认保持浅色纸面，开启后整页反色护眼</small></span>
-      <span class="desktop-switch" aria-hidden="true"></span>
-     </button>
-     <button type="button" class="settings-row settings-switch-row" id="desktopSplashToggle" data-command="toggle-startup" role="switch" aria-checked="false" disabled>
-      <span class="settings-row-text"><strong>启动时播放开场动画</strong><small>约 2.5–2.8 秒手写体 DoNote 签名光迹，按 Esc 可跳过</small></span>
-      <span class="desktop-switch" aria-hidden="true"></span>
-     </button>
-     <div class="settings-row">
-      <span class="settings-row-text"><strong>开场动画风格</strong><small>保留原版经典签名，新增三款圣诞节手写体 DoNote 氛围主题，可随时预览切换</small></span>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-       <select id="desktopSplashStyle" aria-label="开场动画风格">
-        <option value="classic">经典运笔签名（原版）</option>
-        <option value="christmas-study">圣诞冬夜 · 雪落书窗（松绿暖金）</option>
-        <option value="christmas-warm">圣诞安暖 · 初雪如约（酒红暖金）</option>
-        <option value="christmas-editorial">圣诞极简 · Winter Edition（冰蓝银雪）</option>
-       </select>
-       <button type="button" class="secondary settings-mini-btn" id="desktopSplashPreviewBtn">▶ 预览</button>
-      </div>
+    <div class="settings-nav-group">
+     <div class="settings-nav-label">AI 与智能</div>
+     <button type="button" role="tab" data-settings-group="models" aria-selected="false" aria-controls="desktopSettingsPage-models">AI 模型</button>
+     <button type="button" role="tab" data-settings-group="services" aria-selected="false" aria-controls="desktopSettingsPage-services">翻译与语音</button>
+    </div>
+    <div class="settings-nav-group">
+     <div class="settings-nav-label">数据与系统</div>
+     <button type="button" role="tab" data-settings-group="sync" aria-selected="false" aria-controls="desktopSettingsPage-sync">多端协同</button>
+     <button type="button" role="tab" data-settings-group="storage" aria-selected="false" aria-controls="desktopSettingsPage-storage">存储与更新</button>
+    </div>
+   </nav>
+   <div class="settings-sidebar-foot">
+    <button type="button" class="settings-foot-link" data-control="aboutDoNote">关于 DoNote</button>
+    <div class="settings-foot-brand">
+     <img src="brand-logo.png" alt="DoNote" width="28" height="28">
+     <div class="settings-foot-meta">
+      <strong>DoNote</strong>
+      <button type="button" id="aboutVersion" class="about-version" aria-label="版本 {{DONOTE_VERSION}}" title="连续点击可查看设计闪卡">v{{DONOTE_VERSION}}</button>
      </div>
-     <button type="button" class="settings-row settings-switch-row" id="desktopAchievementToggle" role="switch" aria-checked="true">
-      <span class="settings-row-text"><strong>显示成就殿宇与里程碑提示</strong><small>关闭后隐藏「置顶收藏 → 成就殿宇」入口与解锁提示，已获卡牌安全保留</small></span>
-      <span class="desktop-switch" aria-hidden="true"></span>
-     </button>
-     <button type="button" class="settings-row settings-link-row" data-control="openVideoCaptionSettings">
-      <span class="settings-row-text"><strong>视频双语字幕样式</strong><small id="settingsCaptionSummary">调整字幕字号、字体、颜色与不透明度</small></span>
-      <span class="settings-chevron" aria-hidden="true">›</span>
-     </button>
     </div>
-   </section>
+   </div>
+  </aside>
 
-   <section id="desktopSettingsPage-services" data-settings-page="services" role="tabpanel" class="settings-pane" hidden>
-    <div class="settings-card">
-     <h3>文献与划词翻译（独立配置）</h3>
-     <div class="settings-row">
-      <span class="settings-row-text"><strong>默认翻译语向</strong><small>PDF 选中即翻、整页对照与排版翻译默认语言对</small></span>
-      <div class="settings-inline-langs">
-       <select id="settingsSourceLang" aria-label="默认原文语言"><option value="en">英语</option><option value="zh">中文</option><option value="de">德语</option><option value="fr">法语</option></select>
-       <span aria-hidden="true">→</span>
-       <select id="settingsTargetLang" aria-label="默认译文语言"><option value="zh">中文</option><option value="en">英语</option></select>
-      </div>
-     </div>
-     <button type="button" class="settings-row settings-link-row" data-control="openTranslationSettings">
-      <span class="settings-row-text"><strong>翻译服务设置（百度 / 微软 API · 本地离线 · 大模型翻译）</strong><small id="settingsTranslationSummary">配置专用机器翻译 API、本地 Qwen3 离线模型，或一键复用下方已配 AI 大模型</small></span>
-      <span class="settings-chevron" aria-hidden="true">›</span>
-     </button>
+  <div class="settings-main">
+   <button type="button" class="icon-button settings-close-btn" id="desktopSettingsClose" aria-label="关闭设置">✕</button>
+   <div class="settings-panes">
+    <div id="desktopSettingsSearchBanner" class="settings-search-banner" hidden>
+     <strong id="desktopSettingsSearchTitle">搜索结果</strong>
+     <span id="desktopSettingsSearchEmpty" hidden>没有找到匹配的设置项，换个关键词试试。</span>
     </div>
-    <div class="settings-card">
-     <h3>AI 大模型服务商（精读问答 · 视频助教 · 字幕精译）</h3>
-     <button type="button" class="settings-row settings-link-row" data-control="openAiHubDialog">
-      <span class="settings-row-text"><strong>AI 大模型服务商中心（一次填 Key · 多场景分配）</strong><small id="settingsAiHubSummary">管理 DeepSeek、通义千问、OpenAI 或本机 Ollama 密钥，按 PDF 问答、视频视觉与字幕独立分配模型</small></span>
-      <span class="settings-chevron" aria-hidden="true">›</span>
-     </button>
-     <div class="settings-row settings-ai-pills-row" id="settingsAiHubPillsRow">
-      <div class="settings-ai-pills is-three-pills" id="settingsAiHubPills">
-       <button type="button" class="settings-ai-scene-pill" data-hub-scene="reader"><span>PDF 问答</span><strong id="settingsSceneReader">未配置</strong></button>
-       <button type="button" class="settings-ai-scene-pill" data-hub-scene="vision"><span>视频与视觉</span><strong id="settingsSceneVision">未配置</strong></button>
-       <button type="button" class="settings-ai-scene-pill" data-hub-scene="subtitle"><span>字幕精译</span><strong id="settingsSceneSubtitle">未配置</strong></button>
-      </div>
-     </div>
-    </div>
-    <div class="settings-card">
-     <h3>视频语音识别</h3>
-     <div class="settings-row">
-      <span class="settings-row-text"><strong>默认 Whisper 模型</strong><small id="settingsAsrPathHint">保存在 models\asr，未预置时自动走国内镜像下载</small></span>
-      <div class="settings-inline-actions">
-       <select id="settingsSpeechModelSelect" aria-label="默认语音识别模型">
-        <option value="base">base · 148MB</option>
-        <option value="small">small · 486MB</option>
-        <option value="large-v3-turbo">turbo · 1.62GB</option>
-        <option value="large-v3">large-v3 · 3.09GB</option>
-       </select>
-       <button type="button" class="secondary settings-mini-btn" id="settingsOpenAsrFolder">目录</button>
-      </div>
-     </div>
-    </div>
-    <div class="settings-card">
-     <h3>外部助手授权网关</h3>
-     <button type="button" class="settings-row settings-link-row" data-control="openAiManager">
-      <span class="settings-row-text"><strong>外部 AI 助手连接器（MCP）</strong><small>管理本机桥接令牌、权限范围与同步队列（撤销凭证即刻彻底清除）</small></span>
-      <span class="settings-chevron" aria-hidden="true">›</span>
-     </button>
-    </div>
-   </section>
 
-   <section id="desktopSettingsPage-sync" data-settings-page="sync" role="tabpanel" class="settings-pane" hidden>
-    <div class="settings-card" id="settingsFolderSyncCard">
-     <h3>云盘文件夹 <span class="settings-experimental-badge">实验性</span></h3>
-     <div class="settings-row settings-sync-endpoint-row">
-      <span class="settings-row-text"><strong>对齐已同步的文件夹</strong><small id="settingsFolderSyncStatus">实验性功能（首次启用前建议先在「资料与系统 → 备份与恢复」创建本地完整快照）。选择坚果云、Nextcloud 或 Google Drive 桌面版已经在同步的文件夹，目录自动对齐，附件在打开时再加载。</small></span>
-      <div class="settings-sync-field-grid">
-       <input id="settingsFolderSyncPath" class="settings-inline-input" readonly placeholder="尚未选择文件夹" aria-label="同步文件夹">
-      </div>
-      <div class="settings-sync-action-bar">
-       <button type="button" class="secondary settings-mini-btn" id="settingsFolderSyncChoose">选择文件夹</button>
-       <button type="button" class="primary settings-mini-btn" id="settingsFolderSyncNow">立即对齐</button>
-      </div>
-     </div>
-    </div>
-   </section>
+    <section id="desktopSettingsPage-general" data-settings-page="general" role="tabpanel" class="settings-pane">
+     <header class="settings-page-head">
+      <h3>通用</h3>
+      <p>设置工作台界面布局、显示语言、明暗模式与视觉信息密度，修改即时生效。</p>
+     </header>
 
-   <section id="desktopSettingsPage-storage" data-settings-page="storage" role="tabpanel" class="settings-pane" hidden>
-    <div class="settings-card">
-     <h3>备份、恢复与回收站</h3>
-     <button type="button" class="settings-row settings-link-row" data-control="backupBtn">
-      <span class="settings-row-text"><strong>备份与恢复（本地 / 云端）</strong><small>导出完整备份、流式大目录备份或配置 Google Drive / WebDAV 快照</small></span>
-      <span class="settings-chevron" aria-hidden="true">›</span>
-     </button>
-     <button type="button" class="settings-row settings-link-row" data-control="openTrash">
-      <span class="settings-row-text"><strong>回收站</strong><small>找回 30 天内删除的记录或彻底清理释放空间</small></span>
-      <span class="settings-chevron" aria-hidden="true">›</span>
-     </button>
-    </div>
-    <div class="settings-card">
-     <h3>存储目录与工作台</h3>
-     <div class="settings-row">
-      <span class="settings-row-text"><strong>本机资料目录</strong><small>存放所有工作台记录、文献附件与本地服务配置</small></span>
-      <div class="settings-inline-actions">
-       <button type="button" class="secondary settings-mini-btn" data-command="view-data-folder">打开目录</button>
-       <button type="button" class="secondary settings-mini-btn" data-command="choose-data-folder">迁移目录…</button>
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">界面布局</h4>
+      <div class="settings-choice-grid" role="radiogroup" aria-label="界面风格与架构">
+       <button type="button" class="settings-choice-card" data-ui-style-choice="classic" aria-pressed="true">
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 3.5v13"/></svg>
+        <strong>经典学术</strong>
+        <small>沉稳舒展的书房界面，适合专注阅读、批注与长期文献积累。</small>
+       </button>
+       <button type="button" class="settings-choice-card" data-ui-style-choice="spatial" aria-pressed="false">
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M6.5 3.5v13M13.5 3.5v13"/></svg>
+        <strong>新一代空间工作台</strong>
+        <small>多标签工作条、同屏分栏与 Bento 首页，适合高频多文档并行研究。</small>
+       </button>
+      </div>
+      <div class="settings-row sr-only-row">
+       <span class="settings-row-text"><strong>界面风格与架构</strong><small>经典学术或新一代空间工作台</small></span>
+       <select id="desktopUiStyle" aria-label="界面风格与架构"><option value="classic">经典学术（默认）</option><option value="spatial">新一代空间工作台（多标签 · 分屏 · Bento）</option></select>
       </div>
      </div>
-     <div class="settings-row">
-      <span class="settings-row-text"><strong>账户与栏目结构</strong><small>切换本地研究账户，或自定义左侧导航栏目名称与顺序</small></span>
-      <div class="settings-inline-actions">
-       <button type="button" class="secondary settings-mini-btn" data-control="usersBtn">切换账户</button>
-       <button type="button" class="secondary settings-mini-btn" data-control="categoriesBtn">管理栏目</button>
-      </div>
-     </div>
-    </div>
-    <div class="settings-card">
-     <h3>版本与在线更新</h3>
-     <button type="button" class="settings-row settings-switch-row" id="desktopSilentUpdateToggle" role="switch" aria-checked="true">
-      <span class="settings-row-text"><strong>启动后静默检查新版本</strong><small>发现 GitHub 新正式版时仅在「设置」入口亮起温和圆点，不弹窗打断工作</small></span>
-      <span class="desktop-switch" aria-hidden="true"></span>
-     </button>
-     <div class="settings-row settings-about-card">
-      <div class="settings-about-brand">
-       <img src="brand-logo.png" alt="DoNote" width="38" height="38">
-       <div>
-        <strong>DoNote</strong>
-        <button type="button" id="aboutVersion" class="about-version" aria-label="版本 {{DONOTE_VERSION}}" title="连续点击可查看设计闪卡">版本 {{DONOTE_VERSION}}</button>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">外观与语言</h4>
+      <div class="settings-card">
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>界面语言</strong><small>切换应用界面为简体中文或英文，不影响已有笔记正文</small></span>
+        <div class="settings-seg" data-seg-for="desktopLanguage" role="group" aria-label="界面语言">
+         <button type="button" class="settings-seg-btn" data-seg-value="zh-CN">简体中文</button>
+         <button type="button" class="settings-seg-btn" data-seg-value="en" data-no-i18n>English</button>
+        </div>
+        <select id="desktopLanguage" class="settings-native-sync" aria-label="界面语言" data-no-i18n tabindex="-1"><option value="zh-CN">简体中文</option><option value="en">English</option></select>
+       </div>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>显示模式</strong><small>白天、夜间或自动跟随 Windows 系统主题</small></span>
+        <div class="settings-seg" data-seg-for="desktopThemeMode" role="group" aria-label="显示模式">
+         <button type="button" class="settings-seg-btn" data-seg-value="system">跟随系统</button>
+         <button type="button" class="settings-seg-btn" data-seg-value="light">白天</button>
+         <button type="button" class="settings-seg-btn" data-seg-value="dark">夜间</button>
+        </div>
+        <select id="desktopThemeMode" class="settings-native-sync" aria-label="显示模式" tabindex="-1"><option value="system">跟随系统</option><option value="light">白天</option><option value="dark">夜间</option></select>
+        <span id="desktopThemeValue" hidden></span>
+       </div>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>界面信息密度</strong><small>舒适模式留白舒展，紧凑模式提升大文献库同屏浏览量</small></span>
+        <div class="settings-seg" data-seg-for="desktopDensity" role="group" aria-label="界面信息密度">
+         <button type="button" class="settings-seg-btn" data-seg-value="comfortable">舒适</button>
+         <button type="button" class="settings-seg-btn" data-seg-value="compact">紧凑</button>
+        </div>
+        <select id="desktopDensity" class="settings-native-sync" aria-label="界面信息密度" tabindex="-1"><option value="comfortable">舒适（默认）</option><option value="compact">紧凑</option></select>
+       </div>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>色彩方案</strong><small>切换工作台纸面色调与主题强调色</small></span>
+        <div class="settings-palette-pills" data-seg-for="desktopPalette" role="group" aria-label="色彩方案">
+         <button type="button" class="settings-palette-btn" data-seg-value="default"><i class="settings-swatch" style="background:#2c5e4f"></i>默认</button>
+         <button type="button" class="settings-palette-btn" data-seg-value="warm"><i class="settings-swatch" style="background:#6d665e"></i>暖灰</button>
+         <button type="button" class="settings-palette-btn" data-seg-value="mist"><i class="settings-swatch" style="background:#3b6998"></i>雾蓝</button>
+         <button type="button" class="settings-palette-btn" data-seg-value="sage"><i class="settings-swatch" style="background:#4f7a65"></i>鼠尾草</button>
+         <button type="button" class="settings-palette-btn" data-seg-value="sand"><i class="settings-swatch" style="background:#8a6b4e"></i>柔沙</button>
+        </div>
+        <select id="desktopPalette" class="settings-native-sync" aria-label="色彩方案" tabindex="-1"><option value="default">默认（经典）</option><option value="warm">暖灰</option><option value="mist">雾蓝</option><option value="sage">鼠尾草绿</option><option value="sand">柔沙棕</option></select>
        </div>
       </div>
-      <div class="settings-inline-actions">
-       <button type="button" class="primary settings-mini-btn" id="settingsCheckOnlineUpdate">检查在线更新</button>
-       <button type="button" class="secondary settings-mini-btn" data-command="install-update">本地更新包…</button>
-       <button type="button" class="secondary settings-mini-btn is-danger" data-command="exit-desktop">退出软件</button>
+     </div>
+    </section>
+
+    <section id="desktopSettingsPage-appearance" data-settings-page="appearance" role="tabpanel" class="settings-pane" hidden>
+     <header class="settings-page-head">
+      <h3>阅读与外观</h3>
+      <p>配置 PDF 护眼反色、视频字幕呈现、开场签名动画与成就殿宇显示。</p>
+     </header>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">阅读与媒体</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-switch-row" id="desktopPdfInvertToggle" data-command="toggle-pdf-invert" role="switch" aria-checked="false" disabled>
+        <span class="settings-row-text"><strong>夜间模式反转 PDF 纸面</strong><small>默认保持浅色纸面，开启后整页反色护眼</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-link-row" data-control="openVideoCaptionSettings">
+        <span class="settings-row-text"><strong>视频双语字幕样式</strong><small id="settingsCaptionSummary">调整字幕字号、字体、颜色与不透明度</small></span>
+        <span class="settings-pill-action">更改</span>
+       </button>
       </div>
      </div>
-    </div>
-   </section>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">开场动画与典藏</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-switch-row" id="desktopSplashToggle" data-command="toggle-startup" role="switch" aria-checked="false" disabled>
+        <span class="settings-row-text"><strong>启动时播放开场动画</strong><small>约 2.5–2.8 秒手写体 DoNote 签名光迹，按 Esc 可跳过</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>开场动画风格</strong><small>经典运笔签名或圣诞冬夜手写体氛围主题，支持随时预览</small></span>
+        <div class="settings-inline-actions">
+         <select id="desktopSplashStyle" class="settings-pill-select" aria-label="开场动画风格">
+          <option value="classic">经典运笔签名</option>
+          <option value="christmas-study">圣诞冬夜 · 雪落书窗</option>
+          <option value="christmas-warm">圣诞安暖 · 初雪如约</option>
+          <option value="christmas-editorial">圣诞极简 · Winter</option>
+         </select>
+         <button type="button" class="settings-pill-action" id="desktopSplashPreviewBtn">▶ 预览</button>
+        </div>
+       </div>
+       <button type="button" class="settings-row settings-switch-row" id="desktopAchievementToggle" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>显示成就殿宇与里程碑提示</strong><small>关闭后隐藏「置顶收藏 → 成就殿宇」入口与解锁提示，已获卡牌安全保留</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+      </div>
+     </div>
+    </section>
+
+    <section id="desktopSettingsPage-models" data-settings-page="models" role="tabpanel" class="settings-pane" hidden>
+     <header class="settings-page-head">
+      <h3>AI 模型</h3>
+      <p>统一管理大模型服务商密钥、移动硬盘跨电脑便携主口令与多场景模型分配。</p>
+     </header>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">跨电脑便携加密（移动硬盘推荐）</h4>
+      <div class="settings-card">
+       <div class="settings-row">
+        <span class="settings-row-text">
+         <strong>便携主口令 <span id="settingsPortableBadge" class="ai-hub-badge">本机账户加密</span></strong>
+         <small id="settingsPortableDesc">默认仅绑定当前电脑 Windows 账号；开启便携主口令后，移动硬盘换电脑输一次口令即可解锁，忘记口令仅重置 API 不丢文献</small>
+        </span>
+        <button type="button" class="settings-pill-action" id="settingsPortableActionBtn">管理口令</button>
+       </div>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">大模型服务商与场景路由</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-link-row" data-control="openAiHubDialog">
+        <span class="settings-row-text"><strong>AI 大模型服务商中心</strong><small id="settingsAiHubSummary">管理 DeepSeek、通义千问、OpenAI 或本机 Ollama 密钥，一次填 Key 供多场景共用</small></span>
+        <span class="settings-pill-action">配置</span>
+       </button>
+       <div class="settings-row settings-ai-pills-row" id="settingsAiHubPillsRow">
+        <div class="settings-ai-pills is-three-pills" id="settingsAiHubPills">
+         <button type="button" class="settings-ai-scene-pill" data-hub-scene="reader"><span>PDF 问答</span><strong id="settingsSceneReader">未配置</strong></button>
+         <button type="button" class="settings-ai-scene-pill" data-hub-scene="vision"><span>视频与视觉</span><strong id="settingsSceneVision">未配置</strong></button>
+         <button type="button" class="settings-ai-scene-pill" data-hub-scene="subtitle"><span>字幕精译</span><strong id="settingsSceneSubtitle">未配置</strong></button>
+        </div>
+       </div>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">外部助手授权</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-link-row" data-control="openAiManager">
+        <span class="settings-row-text"><strong>外部 AI 助手连接器（MCP）</strong><small>管理本机桥接令牌、细粒度权限范围与同步队列（撤销凭证即刻彻底清除）</small></span>
+        <span class="settings-pill-action">管理</span>
+       </button>
+      </div>
+     </div>
+    </section>
+
+    <section id="desktopSettingsPage-services" data-settings-page="services" role="tabpanel" class="settings-pane" hidden>
+     <header class="settings-page-head">
+      <h3>翻译与语音</h3>
+      <p>配置文献划词与整页对照翻译引擎、默认翻译语向及本地 Whisper 语音识别模型。</p>
+     </header>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">文献与划词翻译</h4>
+      <div class="settings-card">
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>默认翻译语向</strong><small>PDF 选中即翻、整页对照与排版翻译的默认语言对</small></span>
+        <div class="settings-inline-langs">
+         <select id="settingsSourceLang" class="settings-pill-select" aria-label="默认原文语言"><option value="en">英语</option><option value="zh">中文</option><option value="de">德语</option><option value="fr">法语</option></select>
+         <span aria-hidden="true">→</span>
+         <select id="settingsTargetLang" class="settings-pill-select" aria-label="默认译文语言"><option value="zh">中文</option><option value="en">英语</option></select>
+        </div>
+       </div>
+       <button type="button" class="settings-row settings-link-row" data-control="openTranslationSettings">
+        <span class="settings-row-text"><strong>翻译服务引擎</strong><small id="settingsTranslationSummary">配置百度 / 微软专用 API、本地 Qwen3 离线模型，或一键复用 AI 大模型</small></span>
+        <span class="settings-pill-action">配置</span>
+       </button>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">视频语音识别</h4>
+      <div class="settings-card">
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>默认 Whisper 模型</strong><small id="settingsAsrPathHint">保存在 models\asr，未预置时自动走国内镜像下载</small></span>
+        <div class="settings-inline-actions">
+         <select id="settingsSpeechModelSelect" class="settings-pill-select" aria-label="默认语音识别模型">
+          <option value="base">base · 148MB</option>
+          <option value="small">small · 486MB</option>
+          <option value="large-v3-turbo">turbo · 1.62GB</option>
+          <option value="large-v3">large-v3 · 3.09GB</option>
+         </select>
+         <button type="button" class="settings-pill-action" id="settingsOpenAsrFolder">打开目录</button>
+        </div>
+       </div>
+      </div>
+     </div>
+    </section>
+
+    <section id="desktopSettingsPage-sync" data-settings-page="sync" role="tabpanel" class="settings-pane" hidden>
+     <header class="settings-page-head">
+      <h3>多端协同</h3>
+      <p>绑定第三方云盘客户端已同步的文件夹，实现多设备资料目录对齐与按需加载。</p>
+     </header>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">云盘文件夹 <span class="settings-experimental-badge">实验性</span></h4>
+      <div class="settings-card" id="settingsFolderSyncCard">
+       <div class="settings-row settings-sync-endpoint-row">
+        <span class="settings-row-text"><strong>对齐已同步的文件夹</strong><small id="settingsFolderSyncStatus">实验性功能（首次启用前建议先在「存储与更新 → 备份与恢复」创建本地完整快照）。选择坚果云、Nextcloud 或 Google Drive 桌面版正在同步的文件夹，目录自动对齐，附件按需读取。</small></span>
+        <div class="settings-sync-field-grid">
+         <input id="settingsFolderSyncPath" class="settings-inline-input" readonly placeholder="尚未选择文件夹" aria-label="同步文件夹">
+        </div>
+        <div class="settings-sync-action-bar">
+         <button type="button" class="settings-pill-action" id="settingsFolderSyncChoose">选择文件夹</button>
+         <button type="button" class="primary settings-mini-btn" id="settingsFolderSyncNow">立即对齐</button>
+        </div>
+       </div>
+      </div>
+     </div>
+    </section>
+
+    <section id="desktopSettingsPage-storage" data-settings-page="storage" role="tabpanel" class="settings-pane" hidden>
+     <header class="settings-page-head">
+      <h3>存储与更新</h3>
+      <p>管理本地/云端容灾备份、本机资料目录、账户栏目及软件在线更新。</p>
+     </header>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">备份与回收</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-link-row" data-control="backupBtn">
+        <span class="settings-row-text"><strong>备份与恢复（本地 / 云端）</strong><small>导出完整备份、流式大目录备份或配置 Google Drive / WebDAV 版本化快照</small></span>
+        <span class="settings-pill-action">打开</span>
+       </button>
+       <button type="button" class="settings-row settings-link-row" data-control="openTrash">
+        <span class="settings-row-text"><strong>回收站</strong><small>找回 30 天内删除的记录或彻底清理释放磁盘空间</small></span>
+        <span class="settings-pill-action">查看</span>
+       </button>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">资料目录与工作台</h4>
+      <div class="settings-card">
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>本机资料目录</strong><small>存放所有工作台记录、文献附件与本地服务配置</small></span>
+        <div class="settings-inline-actions">
+         <button type="button" class="settings-pill-action" data-command="view-data-folder">打开目录</button>
+         <button type="button" class="settings-pill-action" data-command="choose-data-folder">迁移目录…</button>
+        </div>
+       </div>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>账户与栏目结构</strong><small>切换本地研究账户，或自定义左侧导航栏目名称与顺序</small></span>
+        <div class="settings-inline-actions">
+         <button type="button" class="settings-pill-action" data-control="usersBtn">切换账户</button>
+         <button type="button" class="settings-pill-action" data-control="categoriesBtn">管理栏目</button>
+        </div>
+       </div>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">版本与在线更新</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-switch-row" id="desktopSilentUpdateToggle" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>启动后静默检查新版本</strong><small>发现 GitHub 新正式版时仅在「设置」入口亮起温和圆点，不弹窗打断工作</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>软件版本（v{{DONOTE_VERSION}}）</strong><small>自动优选增量包与完整包，支持断点续传、SHA-256 校验与失败回滚</small></span>
+        <div class="settings-inline-actions">
+         <button type="button" class="primary settings-mini-btn" id="settingsCheckOnlineUpdate">检查在线更新</button>
+         <button type="button" class="settings-pill-action" data-command="install-update">本地 ZIP…</button>
+         <button type="button" class="settings-pill-action is-danger" data-command="exit-desktop">退出软件</button>
+        </div>
+       </div>
+      </div>
+     </div>
+    </section>
+   </div>
   </div>
  </div>
 </section>
