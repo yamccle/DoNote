@@ -9,9 +9,11 @@
    1. 侧边栏宁缺毋滥微层次 (#workspaceRail)
    ========================================================================== */
 #workspaceRail .rail-divider {
+  width: 22px;
   height: 1px;
-  margin: 6px 10px;
-  background: var(--line, rgba(15, 23, 42, 0.08));
+  margin: 4px 0;
+  align-self: center;
+  background: var(--line, rgba(15, 23, 42, 0.1));
   flex-shrink: 0;
 }
 
@@ -24,6 +26,11 @@
 }
 
 @media (min-width: 1120px) {
+  #workspaceRail .rail-divider {
+    width: auto;
+    align-self: stretch;
+    margin: 6px 10px;
+  }
   #workspaceRail .rail-section-label {
     display: block;
     padding: 4px 12px 2px;

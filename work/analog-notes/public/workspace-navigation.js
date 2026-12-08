@@ -123,12 +123,17 @@ function hideWorkspaceRailTip(){
  if(tip.anchor)tip.anchor.removeAttribute('aria-describedby');
  tip.anchor=null;tip.hidden=true;
 }
+function isRailIconOnly(){
+ const root=document.documentElement;
+ if(root.dataset.uiStyle==='spatial')return root.classList.contains('spatial-rail-collapsed')||window.innerWidth<960;
+ return window.innerWidth<1120;
+}
 function bindWorkspaceRailTip(button,id,count){
  button.onpointerenter=()=>{
-  if(document.documentElement.classList.contains('spatial-rail-collapsed'))showWorkspaceRailTip(button,id,count,240);
+  if(isRailIconOnly())showWorkspaceRailTip(button,id,count,240);
  };
  button.onpointerleave=button.onblur=hideWorkspaceRailTip;
- button.onfocus=()=>{if(button.matches(':focus-visible')&&document.documentElement.classList.contains('spatial-rail-collapsed'))showWorkspaceRailTip(button,id,count,0)};
+ button.onfocus=()=>{if(button.matches(':focus-visible')&&isRailIconOnly())showWorkspaceRailTip(button,id,count,0)};
 }
 function showWorkspaceRailTip(button,id,count,delay){
  hideWorkspaceRailTip();

@@ -108,12 +108,19 @@ main[data-view="plan"] .section-heading:not([hidden]) { display: flex; }
   font-size: var(--type-label);
 }
 
-/* 左侧主导航栏：消除圆角边框残留弧线，统一左侧指示条 */
-#workspaceRail { padding-block: 14px 10px; }
+/* 左侧主导航栏：消除圆角边框残留弧线，统一左侧指示条，矮屏自动紧凑零滚动条 */
+#workspaceRail { padding-block: 10px 8px; box-sizing: border-box; }
 #workspaceRail button {
   position: relative;
   border: 0;
   border-radius: 8px;
+  box-sizing: border-box;
+}
+@media (max-width: 1119px) and (max-height: 700px) {
+  #workspaceRail { gap: 3px; padding-block: 8px 6px; }
+  #workspaceRail button { height: 32px; }
+  #workspaceRail button.rail-avatar { height: 32px; }
+  #workspaceRail .rail-divider { margin: 3px 0; }
 }
 #workspaceRail button[aria-current] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));

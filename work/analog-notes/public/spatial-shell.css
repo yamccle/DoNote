@@ -528,7 +528,10 @@
 
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail {
   width: 56px !important; min-width: 56px !important; padding-left: 6px !important; padding-right: 6px !important;
-  align-items: center; overflow-x: hidden;
+  align-items: center; overflow-x: hidden; scrollbar-width: none;
+}
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-divider {
+  width: 22px; align-self: center; margin: 4px 0;
 }
 :root[data-ui-style="spatial"].spatial-rail-collapsed .shell { margin-left: 56px !important; }
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-label,

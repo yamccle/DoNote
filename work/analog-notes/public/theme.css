@@ -418,7 +418,8 @@ html:has(#reader.reader-video-expanded[open]){overflow:hidden;scrollbar-gutter:a
 .window-navigation button {display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:8px;font-size:18px}
 .window-navigation button:disabled {opacity:.35;cursor:default}
 .window-navigation svg {width:19px;height:19px}
-#workspaceRail {position:fixed;inset:var(--workspace-top) auto 0 0;z-index:7;width:var(--workspace-rail);display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 6px;overflow:auto;background:var(--surface-soft);border-right:1px solid var(--line)}
+#workspaceRail {position:fixed;inset:var(--workspace-top) auto 0 0;z-index:7;width:var(--workspace-rail);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:var(--surface-soft);border-right:1px solid var(--line)}
+#workspaceRail::-webkit-scrollbar {width:0;height:0;display:none}
 #workspaceRail button {display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:8px}
 #workspaceRail button[aria-current] {background:var(--surface-hover);color:var(--ink)}
 #workspaceRail svg {width:19px;height:19px}
