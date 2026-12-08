@@ -1,17 +1,28 @@
-# DoNote · 本地优先的知识精读与课题研究工作台
+# DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r168%20(26.1168.0114)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r168)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
-[![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-28785a?style=flat-square)](#系统架构与仓库导览)
-[![Folder Sync](https://img.shields.io/badge/Sync-Cloud%20folder-6d529e?style=flat-square)](#5-云盘文件夹多端协同)
+[![Latest Release](https://img.shields.io/badge/Release-r169%20(26.1169.0115)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r169)
+[![Base Installer](https://img.shields.io/badge/Full%20Installer-r167-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r167)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
+[![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
+[![Verification](https://img.shields.io/badge/QA%20Gates-9%2F9%20Passed%20%2B%20RSA--2048-6d529e?style=flat-square)](#从源码构建与发布校验)
 
-**DoNote** 是一款面向跨学科文献精读、课程学习与工程/科研课题攻关的 **Windows 桌面端知识工作台**。项目最初诞生于模拟与混合信号集成电路（IC）硬核论文推导与设计问题排查场景，现已全面演进为覆盖理工科研、方法学综述与专业研发的通用研究底座。
+**DoNote** 是一款面向跨学科文献精读、课程学习与工程科研攻关的 **Windows 桌面端本地优先知识工作台**。项目源于模拟与混合信号集成电路（IC）论文推导与设计问题排查场景，现已演进为覆盖理工科研、方法学综述、知识图谱构建与沉浸写作的通用研究平台。
 
-它将 **文献 PDF、课程讲义 PPT/PPTX、学术研讨视频与公开网页** 统一纳入本机自主可控的资料库，围绕 **「拖拽分拣入库 → 多模态精读与多引擎加速双语对照 → 公式级 AI 推导问答 → 关联课题问题与实验日志 → 原文选区双向回跳 → 云盘文件夹跨设备接力」** 这一完整研究闭环组织日常知识工作。
+它将 **PDF 论文、Markdown 文档、课程讲义 PPT/PPTX、学术研讨视频与离线网页** 统一纳入本机自主可控资料库，构建完整研究闭环：
 
-- **本地优先**。记录、原始附件和阅读进度默认保存在本机。支持离线 OCR、全文检索、本地语音识别和本地/云端加速翻译。程序安装、覆盖升级与默认卸载均完整保留用户资料与本地模型。
-- **云盘文件夹多端协同**。两台电脑选择同一个云盘同步文件夹，就能对齐资料目录。附件在打开时读取并核对 SHA-256。
-- **当前正式版**为 **[r168 · 26.1168.0114](https://github.com/yamccle/DoNote/releases/tag/r168)**（**增量补丁发布**，仅约 638 KB）：新增**AI 移动硬盘跨电脑便携/主口令加密模式**（`PBKDF2 + AES-256-CBC + HMAC-SHA256` 写入 `Data\ai-hub-portable.json`，支持密码备注、本机记住免重输与「仅清空 AI 凭证」不丢文献）、**Antigravity 风格双栏设置中心**（6 大分区、多分辨率适配与 Toast 避让），以及**新一代空间工作台全面重构优化**（浮层 `@` 速跳、Container-Query 响应式 3 卡 Neo-Bento、继续精读进度环与最近研究动态流、线性 SVG 多标签条）。GitHub 本次仅上传 `r167 → r168` 增量补丁，完整安装包与自动更新桥接请使用 [r167](https://github.com/yamccle/DoNote/releases/tag/r167)；构建源码见 [r168 标签](https://github.com/yamccle/DoNote/tree/r168)。
+> **拖拽分拣入库 → 多模态精读与多引擎公式保真翻译 → 6 色高亮批注与原文选区双向回跳 → 思维导图 / 知识脉络与沉浸式写作 → 实证驱动的 AI 课题研究工坊 → 加密备份与跨设备接力**
+
+---
+
+## 最新版本亮点：`r169`（`26.1169.0115`）
+
+> **[r169 · 26.1169.0115](https://github.com/yamccle/DoNote/releases/tag/r169)** 为轻量增量补丁发布（仅 **759 KB**，基于 `r168`），支持在软件内「设置 → 资料与系统 → 检查在线更新」经多步自动桥接直达最新；首次安装请先下载最新完整基线 **[r167](https://github.com/yamccle/DoNote/releases/tag/r167)**，安装后一键在线升至 `r169`。
+
+- **Markdown 精读 6 色高亮与批注系统**：在 `.md` 预览中划选正文即现毛玻璃 6 色浮动条（暖黄·重点 / 青绿·结论 / 湖蓝·概念 / 柔粉·疑问 / 琥珀·灵感 / 鸢紫·方法），支持原地批注、点击高亮换色与编辑、上下文指纹防编辑重锚定、KaTeX 公式保护、右侧可折叠按色/仅批注过滤侧栏、一键沉淀研究笔记与导出批注汇总 Markdown，并完整纳入备份恢复与回收站清理闭环。
+- **全站内置主题确认弹窗 & 宿主兜底拦截**：全站 18 处原生浏览器 `confirm()` 全部替换为贴合日/夜主题的内置 `<dialog id="donoteConfirmDialog">`，同时在桌面宿主新增 WebView2 `ScriptDialogOpening` 拦截，彻底告别 `yams-one.example 显示` 系统弹窗。
+- **无边框桌面窗口 8 方向自由拖拽缩放**：在常态提供 DPI 自适应隐形缩放热区与 `14px` 四角灵敏捕获区，四边与四角丝滑拖拽缩放并绘制 1px 主题细边；最大化时自动 `0px` 零边距贴边，兼顾 Fitts's Law 盲点关闭按钮。
+- **窄屏左侧栏与成就闪卡精修**：彻底消除窄窗经典模式下左侧导航栏双滚动条与分割线坍缩，补齐窄屏纯图标悬停浮窗提示；成就闪卡预览严格隔离未解锁卡牌，底栏升级为紧凑分页胶囊。
+- **延续 `r167–r168` 重磅升级**：离线 **Milkdown Crepe 所见即所得写作台**、**新一代空间工作台**（多标签条 + Container-Query 3 卡 Neo-Bento + `@` 联想 OmniBar + 停靠式 AG-UI Copilot，与经典学术模式无损切换）、**Antigravity 风格 6 分区双栏设置中心**、以及支持移动硬盘跨电脑携带的 **AI 凭证主口令加密保险箱**（`PBKDF2 + AES-256-CBC + HMAC-SHA256`）。
 
 ---
 
@@ -31,16 +42,15 @@
 
 | 能力域 | 关键特性摘要 |
 | --- | --- |
-| **总览与组织架构** | 低饱和莫兰迪四色继续阅读进度环（PDF / 视频 / PPT / 网页）、行动导向动态计数（仅统计**进行中计划 / 剩余未解决问题 / 近 7 天新增文献**）、每日打开即留痕活跃图、全栏目常驻 `快捷指令 Ctrl+K` 聚光灯检索、问题与计划多列拖拽看板。 |
-| **批量入库与治理** | 篮板式全局拖拽投递浮层与「投递归档分拣台」（一键清洗论文文件名冗余前后缀、即时建多级目录树、套用标签）、严格 `60px` 等高目录卡片、文献库默认按「最近打开 ↓」排序、研究方向自动拦截日期/课件文件名污染并支持一键无损收纳杂项。 |
-| **PDF 深度精读** | 多标签并行阅读、`1 GB+` 超长文档按区间流式读取、选中即翻与全模式直通的学科双语术语词库、MinerU 智能单栏重排与段落双语对照、PDFMathTranslate 整页公式保护对照（全面支持百度翻译 QPS 自适应与 `action=1` 词库、微软 Translator 批量接口、OpenAI 兼容并发大模型、以及轻模型级联 + GGUF 流式批译 + 可选 Vulkan GPU 加速）、扫描页框选离线 OCR 直入全文检索、六色紧凑批注与图表框选摘录、**「被引用 N」角标与双向选区回跳**、流式 KaTeX 公式 AI 问答。 |
-| **视频多模态学习** | 本地 `faster-whisper` 分段语音识别、「识别时同步离线翻译」边看边出双语字幕、画面原生双语字幕轨与可编辑时间轴、框选画面定格批注，以及 **「✦ AI 助教问答」多模态面板**（自动截取当前视频帧 + 附近/全片字幕上下文、KaTeX 公式推导、点击 `[MM:SS]` 时间码一键跳播与沉淀笔记）。 |
-| **PPT 讲义与网页收藏** | PPT / PPTX 胶片导航、网格总览、沉浸放映、原片讲义自动提取、逐页批注保存及一键导出双栏图文复习讲义（`.html` / `.md`）；单进程 8 路并发防 SSRF 极速收藏公开网页（支持极速纯正文模式）与原文摘录高亮回跳。 |
-| **Markdown 预览** | `.md` / `.markdown` 附件一键预览：GitHub 风格排版、标题锚点与自动目录、前置元信息、GFM 表格、highlight.js 代码高亮、任务列表、脚注与 KaTeX 行内/块公式；外链自动 `rel=noopener`，原始 HTML 不执行。 |
-| **多端协同** | 通过 Google Drive 桌面版、坚果云或 Nextcloud 同步文件夹对齐目录。按内容指纹保存附件，打开时读取和校验。 |
-| **AI 枢纽与任务中心** | **「AI 大模型服务商中心」**（一次加密保存 DeepSeek / 通义千问 / OpenAI / Ollama 密钥，按 PDF 问答、视频视觉、字幕精译独立分配模型，翻译服务亦可一键复用密钥）与独立 **「翻译服务设置」** 正交分离；内置 **MCP（Model Context Protocol）** 授权网关（8 项细粒度读写权限）；顶栏与阅读器浮标统一汇总更新、识别、翻译、备份与同步进度。 |
-| **课题研究工坊** | 多资料实证问答：**先提问后选源**（自动全库检索并推荐最多 4 份相关来源），证据只锚定文章原文（PDF / 视频 / PPT / 网页 / 批注），笔记仅作参考；三态引文核验（原文已核验 / 近似 / 推断）、点击 `[E#]` 直达原文并高亮命中句子、返回时清除；附带对比矩阵、张力图谱、审查官、简报与溯源闪卡、AI 草稿箱与「反哺为新来源」飞轮。 |
-| **系统体验与典藏** | 四栏自适应偏好设置中心（`外观与阅读 · AI 与翻译 · 多端协同 · 资料与系统`）、启动静默检查和一次确认的多步在线更新、十张里程碑卡牌「成就殿宇」（第 01 卡致敬模拟 IC 初心，支持在设置中自由隐藏）。 |
+| **双轨工作台与总览** | **经典学术模式（默认）** 与 **新一代空间工作台**（线性 SVG 多标签条、56px 可折叠极简侧栏、浮层 `@` 联想 OmniBar、Container-Query 响应式 3 卡 Bento、停靠式 AG-UI Copilot）无损切换；四色继续阅读进度环、行动导向指标、每日使用足迹、`Ctrl+K` 聚光灯检索与多列拖拽看板。 |
+| **批量入库与治理** | 篮板式全局拖拽投递与「投递归档分拣台」（一键清洗文件名冗余前后缀、自动折叠 Markdown 伴随配图、按本地子目录自动建多级文件夹、两阶段 Markdown 去重互链入库）；严格 `60px` 等高目录卡片与研究方向降噪治理。 |
+| **PDF 深度精读与翻译** | 多标签并行阅读、`1 GB+` 超长文档区间流式读取、MinerU 混合矢量护航智能单栏重排（ONNX `DocLayout-YOLO` + XY-Cut + 数学符号解码）、PDFMathTranslate 整页公式保护双语对照（支持百度标准/高级 QPS + 云端词库、微软 Azure 批量、OpenAI 并发、本地 Qwen3 GGUF 级联批译 + Vulkan GPU 加速）、离线扫描页框选 OCR、六色批注、**「被引用 N」反向穿梭角标** 与流式 KaTeX AI 问答。 |
+| **Markdown 精读、写作台与导图** | `.md` 附件全屏阅读（目录锚点重映射、GFM 表格、脚注、任务列表、代码高亮、KaTeX 公式、本地配图与子文档内链返回栈）、**6 色划词高亮与防编辑重锚定批注侧栏**；一键切换离线 **Milkdown Crepe 所见即所得写作台**（`/` 斜杠菜单、`[[` 多模态双链直达 PDF 页码/视频时间点）与 **MindBraid 专业思维导图**（8 布局、13 风格 × 14 配色、双向实时写回 `.md` 与演说放映）。 |
+| **知识脉络 · 思维树工作台** | 默认全屏三视图双引擎（思维树 / 关系图 / MindBraid 导图）、自定义导图 CRUD、30 步可见撤销/重做、拖线关联、联动分组框、可索引画布便签与图片夹、快捷键录制、迷你导航地图、高清 PNG/SVG 导出及可拖拽分栏内置多格式预览。 |
+| **视频多模态学习** | 本地 `faster-whisper` 分段语音识别与「识别时同步离线翻译」边看边出双语字幕、画面双语叠加与可编辑时间轴、框选定格批注，以及 **「✦ AI 助教问答」多模态面板**（当前视频帧 + 上下文双语字幕、KaTeX 推导、`[MM:SS]` 时间码跳播与一键沉淀笔记）。 |
+| **PPT 讲义与网页收藏** | PPT / PPTX 受控内联 SVG 舞台（支持内嵌视频原生 `<video>` 播放与音频切换、`slide:*` 跳页、选字与 `Ctrl+滚轮` 缩放、密码解锁、逐页批注、「AI 精读」侧栏与双栏图文讲义导出）；单进程 8 路并发防 SSRF 极速网页收藏与离线摘录回跳。 |
+| **课题研究工坊 & AG-UI** | 「先提问后选源」自动全库检索推荐（证据仅锚定原始资料）、三态确定性引文核验（原文已核验 / OCR 近似 / 推断）、点击 `[E#]` 直达原文高亮与 `Shift+点击` 同屏对照、对比矩阵 / 张力图谱 / 审查官 / 简报闪卡；内置 **AG-UI 1.0** 本地科研 Agent 协议运行时（HITL 审批卡片、RFC 6902 JSON Patch 与 20 步撤销栈）。 |
+| **AI 枢纽、MCP 与安全体系** | 统一 **「AI 大模型服务商中心」**（支持本机 DPAPI 或便携主口令 `PBKDF2 + AES-256-CBC + HMAC-SHA256` 跨电脑加密同步，按场景分配模型与快/均衡/深度思考强度档位）与独立「翻译服务设置」正交解耦；内置 **MCP** 外部助手授权网关（8 项细粒度权限与 4 项证据只读工具）；RSA-2048 强制验签更新链与全站无 `yams-one` 内置确认弹窗。 |
 
 ---
 
@@ -48,18 +58,17 @@
 
 ### 1. 莫兰迪 Bento 总览、行动导向指标与 `Ctrl+K` 快捷指令
 
-打开软件即进入克制舒展的学术纸感「总览」首屏：
-- **继续阅读（低饱和类型色相区分）**：按具体附件精确恢复最近一次未读完的 PDF 页码、视频时间码、PPT 幻灯片页或离线网页滚动位置，并以石板靛蓝（PDF）、松石鼠尾草（视频）、暖陶橙（PPT）与雾紫（网页）低饱和色彩柔和区分资料形态。
-- **行动导向指标与每日使用足迹**：摒弃焦虑的历史总计数——左侧边栏与总览指标卡中，**计划仅显示正在进行的项、问题仅显示剩余未解决的项、文献仅显示最近 7 天新增的资料**；右侧「记录的足迹」只要当日打开或使用软件即自动点亮足迹，真实记录每一天的科研与学习陪伴。
-- **顶栏常驻 `快捷指令 Ctrl+K` 与后台任务入口**：一键唤出全库聚光灯搜索（覆盖记录、PDF 正文/OCR、PPT 讲义与视频字幕）或实时查看后台识别、翻译与下载进度。
+打开软件即进入克制舒展的学术纸感「总览」首屏（也可在「设置 → 外观与阅读」随时切换至「新一代空间工作台」）：
+- **继续阅读（低饱和类型色相区分）**：精确恢复最近未读完的 PDF 页码、视频时间码、PPT 幻灯片页或离线网页位置，以低饱和莫兰迪色柔和区分资料形态。
+- **行动导向指标与每日使用足迹**：计划仅统计进行中项、问题仅统计未解决项、文献仅统计近 7 天新增；右侧足迹图自动记录每日活跃陪伴。
+- **顶栏常驻 `快捷指令 Ctrl+K` 与后台任务入口**：一键全库聚光灯检索（覆盖记录、PDF 正文/OCR、PPT 讲义与视频字幕）并统一追踪后台识别、翻译、备份与更新进度。
 
 ![总览首屏：低饱和莫兰迪继续阅读、行动导向指标与每日足迹](docs/screenshots/workspace.png)
 
 ### 2. PDF 深度精读、智能重排对照与双向选区回跳
 
-内置 PDF 阅读器专为长篇学术论文与工程手册打造，支持多标签与 PPT 并排切换及超 `1 GB` 文档按需区间读取：
-- **无嵌套顺向翻译与专业术语胶囊**：选中英文段落或对扫描页运行离线「框选识字」后，右侧栏按「原文 → 专业术语胶囊 → 译文」顺向呈现，支持本地离线模型或在线引擎一键互换语向；内置基于 MinerU 的「智能排版 / 排版翻译」与 PDFMathTranslate「整页对照翻译」，将双栏论文重排为单栏结构化双语对照视图。
-- **双向证据链与原出处选区回跳**：可将正文摘录、框选的电路/实验图表或 AI 推导解析保存为独立笔记，或直接 **「追加到已有记录」**（如设计问题、实验调研或日志）。记录详情底部「引用资料」点击即可跳回原 PDF 对应页并闪烁高亮原选区；阅读 PDF 时页面右上角同步显示 **「被引用 N」** 角标，侧栏「引用」页签支持反向穿梭核查。
+- **无嵌套顺向翻译与专业术语胶囊**：划选段落或对扫描页运行离线「框选识字」后，右侧按「原文 → 专业术语胶囊 → 译文」顺向呈现；支持 MinerU 混合矢量护航智能排版与 PDFMathTranslate 整页公式保护对照。
+- **双向证据链与原出处选区回跳**：摘录文字、框选图表或 AI 推导解析可直接 **「追加到已有记录」**；记录详情点击「引用资料」直达原 PDF 页并闪烁高亮选区，PDF 页面右上角同步显示 **「被引用 N」** 角标供反向穿梭。
 
 ![PDF 阅读器：多标签精读、术语胶囊翻译与追加到已有课题记录](docs/screenshots/pdf-reader.png)
 
@@ -69,9 +78,8 @@
 
 ### 3. 视频双语同步字幕与多模态 AI 助教问答
 
-将课程讲座或学术报告视频导入资料库后，可在学习工作台中实现音视频、双语字幕与视觉课件的深度联动：
-- **边识别边翻译的双语字幕流**：调用本地 `faster-whisper` 模型分段提取英文字幕，默认开启「识别时同步翻译」，每识别出一批字幕即并行调用内置离线翻译模型生成中文；即使关闭视频窗口，后台任务仍持续运行并在右上角「任务中心」实时汇报进度。生成中或完成后，点任务或「打开视频」即可返回原视频。
-- **「定格批注 | ✦ AI 助教问答」双页签面板**：遇到复杂课件推导时暂停视频，切换至 **「✦ AI 助教问答」**，系统自动截取**当前视频画面帧**并附带**附近 ±3 分钟（或全片）双语字幕时间轴**发送给多模态大模型；回答支持完整 Markdown 与 KaTeX 数学公式渲染，点击回答中的 `[MM:SS]` 时间码胶囊即可直接跳播对应讲解片段，并支持一键存为定格批注或研究笔记。
+- **边识别边翻译的双语字幕流**：本地 `faster-whisper` 分段提取英文字幕并同步调用内置离线翻译模型生成中文，后台任务持续运行并支持随时点任务条返回原视频。
+- **「定格批注 | ✦ AI 助教问答」双页签面板**：暂停视频提问时自动附带当前画面帧与附近双语字幕上下文，渲染 KaTeX 公式推导，点击 `[MM:SS]` 时间码胶囊一键跳播或沉淀笔记。
 
 ![视频多模态 AI 助教问答：当前画面帧解析、KaTeX 公式推导与时间码胶囊跳播](docs/screenshots/video-ai-qa.png)
 
@@ -79,65 +87,54 @@
 
 ### 4. 篮板式拖拽分拣、多级目录治理与网页离线收藏
 
-- **篮板式全局拖拽投递与分拣工作台**：将外部 PDF、PPTX、DOCX、Markdown 或音视频文件直接拖入窗口任意位置，即刻唤起柔和的篮板式投递提示与「投递归档分拣台」——支持入库前一键清洗论文文件名中的年份括号/版本号前后缀、选择目标栏目或合并为单条多附件记录、即时创建多级子文件夹（如 `2026 春季专题/因果推断`）并批量赋予研究标签。
-- **严格等高目录树与研究方向降噪治理**：资料库文件夹卡片锁定 `60px` 统一高度，默认按 **「最近打开 ↓」** 排序；「文件夹管理」默认折叠子层级并支持深层路径搜索。「管理研究方向」自动拦截组会日期（如 `20260811`）与课件文件名污染宏观方向列表，并提供 **「一键收纳杂项（保留记录标签）」** 无损清理工具。
-- **单进程极速网页收藏**：支持公开网页正文净化与配图并发缓存（或勾选「极速纯正文模式」秒级入库），离线批注后可从研究笔记一键回跳原句位置。
+- 外部拖入 PDF、PPTX、DOCX、Markdown 或音视频即唤起「投递归档分拣台」，支持自动清洗标题、折叠 Markdown 伴随配图、按本地子目录建夹与两阶段去重互链入库。
+- 单进程 8 路并发防 SSRF 极速收藏公开网页（支持极速纯正文模式），离线批注后可从研究笔记一键回跳原句位置。
 
 | 篮板式拖拽分拣台：一键清洗标题、新建子目录与批量打标 | 多级目录与网页离线摘录回跳 |
 | --- | --- |
 | ![拖拽归档分拣工作台](docs/screenshots/drop-triage.png) | ![网页离线阅读与原文摘录回跳](docs/screenshots/web-excerpt.png) |
 
-### 5. 云盘文件夹多端协同
+### 5. 云盘文件夹多端协同、成就殿宇与课题研究工坊
 
-两台电脑使用同一个云盘客户端同步目录。打开「设置 → 多端协同 → 云盘文件夹」，选择该目录。DoNote 在所选文件夹下建立 `DoNote` 子目录，云盘客户端负责上传和下载。
+- **云盘文件夹多端协同**：两台电脑选择同一 Google Drive / 坚果云 / Nextcloud 同步目录即可对齐记录目录，附件按需读取并核验 SHA-256。
+- **课题研究工坊（`Ctrl+Shift+S`）**：先提问自动推荐相关原始资料，证据严格锚定文章原文，支持三态引文核验、`[E#]` 点击直达高亮、对比矩阵、张力图谱、审查官与溯源闪卡。
+- **成就殿宇与 MCP 连接器**：10 张 3D 翻面里程碑卡牌（第 01 卡致敬模拟 IC 初心，未解锁卡牌严格隐藏，可在设置随时关闭）与 8 项细粒度权限的本机 MCP 授权网关。
 
-- **先同步目录**。另一台电脑先看到资料记录。记录更新和删除标记会随目录对齐。
-- **按需打开附件**。阅读时才读取所选附件，并核对 SHA-256。云盘客户端还在传输时，阅读器会提示等待该文件。资料库封面使用本机已有的附件。
-- **访问由云盘管理**。同步文件保存在所选云盘目录中，按云盘客户端的权限共享。
-
-![设置中心的多端协同页。选择文件夹后可立即对齐](docs/screenshots/multi-device-sync.png)
-
-### 6. 成就殿宇十卡体系与外部 AI 助手（MCP）连接器
-
-- **成就殿宇（致敬初心与长期主义）**：内置 10 张精绘 3D 翻面里程碑卡牌——第 `01` 张永久保留「信号路径 · 初心」致敬软件起源，其余 9 张融合文献入库、跨格式批注沉淀与 `7 天 / 30 天` 持续活跃目标；若偏好极简界面，可在「偏好设置 → 外观与阅读」中随时一键隐藏成就殿宇。
-- **精简版 AI 助手连接器（MCP）**：支持一键启动本机桥接服务，按「只读 / 可写 / 完整权限」或 8 项细粒度范围生成独立助手令牌，供 Claude Desktop、Cursor、Grok 等外部 AI 工具通过标准 MCP 协议安全读写工作台快照与视频字幕；撤销任一助手凭证即刻从状态库彻底清除，绝不堆积失效条目。
-
-![成就殿宇：十张里程碑典藏卡牌与活跃进度统计](docs/screenshots/achievement-hall.png)
-
-### 7. 课题研究工坊：先提问后选源、证据锚定原文与引用高亮
-
-从顶栏 **「✦ 研究工坊」** 或左侧导航栏进入三栏研究工坊（`Ctrl+Shift+S`），围绕一组资料完成带出处的实证问答与产出：
-
-- **先提问后选源**。打开工坊不再预选资料，直接输入问题即可：系统全库检索并自动推荐最相关的资料（最多 4 份），左栏同步勾选，可随时手动调整。
-- **证据只锚定文章原文**。引用证据只来自 PDF、视频字幕、PPT、网页正文与文章批注；个人笔记保留在资料列表作参考，不会作为引用出处。
-- **点击引用直达原文**。点击回答中的 `[E#]` 引文胶囊，直接打开对应文章预览并定位到引用位置，命中的原文句子高亮显示；点「← 返回研究工坊」回到对话位置并自动清除高亮。
-- **三态引文核验与产出工具**。每条引用按「原文已核验 / OCR 近似 / 推断」标注，配合对比矩阵、张力图谱、审查官、简报与溯源闪卡、AI 草稿箱与「反哺为新来源」飞轮，把问答沉淀为可复用研究资产。
+| 多端协同设置 | 成就殿宇十卡体系 |
+| --- | --- |
+| ![设置中心的多端协同页](docs/screenshots/multi-device-sync.png) | ![成就殿宇：十张里程碑典藏卡牌与活跃进度统计](docs/screenshots/achievement-hall.png) |
 
 ---
 
 ## 下载、安装与在线自动升级
 
-### 正式版下载
+### 快速获取路径
 
-[GitHub 最新发行版](https://github.com/yamccle/DoNote/releases/latest)包含 **用户级安装向导**、**便携绿色压缩包**、**增量补丁** 与 **SHA-256 校验清单**。离线模型分卷可从[模型包发行页](https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23)单独下载。
+- **全新安装 / 较早版本升级**：下载下方最新完整基线 **[r167](https://github.com/yamccle/DoNote/releases/tag/r167)** 安装向导或便携包，安装启动后在「设置 → 资料与系统 → **检查在线更新**」中一键自动多步无损升至最新 **`r169`**。
+- **已安装 `r168`（`26.1168.0114`）**：直接在软件内点「检查在线更新」，或下载下方 `r168 → r169` 增量补丁（仅 **759 KB**）选择本地 ZIP 安装。
+- **离线模型分卷**：按需从 [模型包发行页 `models-2026-11-23`](https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23) 单独下载。
 
-> **r167 同步提供完整包与增量补丁**：全新安装或从较早版本（如 `r146` 及更早版本）直接覆盖升级，推荐下载下方 **r167 安装向导或便携完整包**；已安装 `r166` 的用户可在软件内「设置 → 资料与系统 → 检查在线更新」或下载 `r166 → r167` 增量包无损升级。
+### 最新增量补丁：`r169`（`26.1169.0115`，基于 `r168`）
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
-| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Setup-x64-r167.exe) | **推荐首次安装或跨版本无损覆盖升级**（免管理员权限，自动建快捷方式与注册卸载项） | 1,096,694,723 字节 | `5a0d68334b39f62aecc2ed054c9a4d97a6d65c9f16f9e4a6110db290022815c4` |
-| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Windows-x64-r167.zip) | 绿色免安装解压即用（适合 U 盘或自定义路径，亦可作离线全量升级包） | 1,096,502,155 字节 | `0f0c776ebc12e642e0089ce6410e3587be30632cc1e26c2804bc69eeaa8a33a8` |
-| [r166 → r167 增量包](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Update-26.1166.0112-to-r167.zip) | 本机已安装 `r166`（亦可软件内自动检查更新） | 2,102,792 字节 | `9442b3b9903cb8fb6c203eae137c9790b4d3aff2207923591359f49d15e37faa` |
-| [r167 发布记录](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-r167-release.json) | 源码提交、依赖锁、RSA-SHA256 签名与全量门禁结果 | 1,717 字节 | `43fc1b5b3d06486b30e70270b7e22237aaabc868f1951a1460f639b5830e25e6` |
-| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r167/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对上述 4 项下载指纹 |
+| [r168 → r169 增量包](https://github.com/yamccle/DoNote/releases/download/r169/DoNote-Update-26.1168.0114-to-r169.zip) | 本机已安装 `r168`（亦可软件内自动检查更新） | 776,961 字节 | `2af1060529456a41793bb55f0188f549dca1374e77415b495e8d0bf961a80386` |
+| [r169 发布记录](https://github.com/yamccle/DoNote/releases/download/r169/DoNote-r169-release.json) | 源码提交、依赖锁、RSA-2048 签名与 9/9 全量门禁记录 | 1,666 字节 | `10937cc68579dea97628d87f3875a854b767c42546050aa18da2f57fa7b6b914` |
+| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r169/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对下载指纹 |
 
-### 双轨安装、校验提示与无损升级
+### 最新完整安装包基线：`r167`（`26.1167.0113`）
 
-1. **方式 A · 用户级安装向导（推荐）**：在 Windows 10 或 11 x64 上双击 `DoNote-Setup-x64-r167.exe`，默认安装到 `%LocalAppData%\Programs\DoNote`（无需管理员权限），支持覆盖升级保留 `Data/` 与 `models/`，默认安全卸载亦完整保留个人资料库与模型。
-   - **SmartScreen 提示与 SHA-256 核对**：现阶段安装包暂未接入商业代码签名，从网络下载后首次运行如遇 Windows SmartScreen 拦截，点击 **「更多信息」→「仍要运行」** 即可；安装前可在 PowerShell 运行 `Get-FileHash .\DoNote-Setup-x64-r167.exe -Algorithm SHA256` 对照上表与 `SHA256SUMS.txt` 确认文件未被篡改。
-2. **方式 B · 便携绿色压缩包**：解压 `DoNote-Windows-x64-r167.zip` 至任意读写目录，双击 `DoNote.exe` 即可运行（依赖系统内置 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）。
-3. **软件内一键在线升级**：打开「设置 → 资料与系统 → 检查在线更新」（或点「选择本地 ZIP…」选增量包），DoNote 会自动计算最短更新路径、校验全部文件哈希、暂存编辑状态并按序无损升级（完整保留 `Data/` 与 `models/`）。
-4. **失败后继续**：某一步安装失败时，更新器会回退该步。再次检查更新时会从最后成功的版本选包。
+| 文件 | 用途 | 大小 | SHA-256 |
+| --- | --- | ---: | --- |
+| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Setup-x64-r167.exe) | **推荐首次安装**（免管理员权限，自动建快捷方式与注册卸载项） | 1,096,694,723 字节 | `5a0d68334b39f62aecc2ed054c9a4d97a6d65c9f16f9e4a6110db290022815c4` |
+| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Windows-x64-r167.zip) | 绿色免安装解压即用（适合移动硬盘或自定义路径） | 1,096,502,155 字节 | `0f0c776ebc12e642e0089ce6410e3587be30632cc1e26c2804bc69eeaa8a33a8` |
+
+### 安装校验与无损升级说明
+
+1. **方式 A · 用户级安装向导（推荐）**：在 Windows 10 / 11 x64 双击 `DoNote-Setup-x64-r167.exe`，默认安装至 `%LocalAppData%\Programs\DoNote`（无需管理员权限），覆盖升级与默认卸载均完整保留 `Data/` 与 `models/`。
+   - **SmartScreen 提示与校验**：安装包暂未接入商业代码签名，首次运行如遇 Windows SmartScreen 拦截，点击 **「更多信息」→「仍要运行」**；安装前可通过 `Get-FileHash .\DoNote-Setup-x64-r167.exe -Algorithm SHA256` 核对上表指纹。
+2. **方式 B · 便携绿色压缩包**：解压至任意可写目录，双击 `DoNote.exe` 运行（依赖系统内置 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）。
+3. **软件内一键在线升级**：打开「设置 → 资料与系统 → 检查在线更新」，更新器强制核验 `RSA-SHA256` 清单签名、自动计算最短多步路径（如 `r167 → r168 → r169`）、支持 HTTP `Range` 断点续传与失败自动回滚，全程保护 `Data/` 与 `models/`。
 
 ---
 
@@ -145,41 +142,37 @@
 
 ### 1. 本机流式大目录备份与云端版本化快照
 
-打开「偏好设置 → 资料与系统 → **备份与恢复**」（或顶栏备份按钮），三维存储健康栏会实时展示当前记录规模、本机磁盘占用与上次外部备份状态：
-- **流式备份到文件夹（推荐 · 不限容量）**：面向数 GB 至数十 GB 大型文献与视频资料库，导出前自动检查目标盘剩余空间，分块流式写入移动硬盘或 NAS 目录，逐个附件生成 SHA-256 校验清单并附带单文件应急只读版 `离线阅读.html`。
-- **云端版本化快照（Google Drive / WebDAV）**：支持绑定桌面版 [Google 云端硬盘同步目录](https://support.google.com/drive/answer/13401938?hl=zh-Hans) 或 HTTPS WebDAV 服务器（亦可搭配 [rclone serve webdav](https://rclone.org/commands/rclone_serve_webdav/)），生成带完成标记与 SHA-256 校验值的版本化归档，支持自动保留最近 `3 / 5 / 10 / 20` 份快照并安全清理超限旧版本。
-- **轻量单文件导出与增量无损恢复**：总附件 `500 MB` 内支持一键导出 ZIP / JSON，或仅导出纯文本 Markdown 大纲；恢复导入时自动按记录编号与内容指纹跳过重复项并重映射文献引用关系，绝不覆盖既有笔记。
+打开「设置 → 资料与系统 → **备份与恢复**」（或顶栏备份按钮）：
+- **流式备份到文件夹（推荐 · 不限容量）**：分块流式写入移动硬盘或 NAS，导出前检查磁盘剩余空间，逐附件校验 SHA-256 并附带应急只读版 `离线阅读.html`。
+- **云端版本化快照（Google Drive / WebDAV）**：绑定 [Google 云端硬盘同步目录](https://support.google.com/drive/answer/13401938?hl=zh-Hans) 或 HTTPS WebDAV（可搭配 [rclone serve webdav](https://rclone.org/commands/rclone_serve_webdav/)），自动保留最近 `3 / 5 / 10 / 20` 份快照。
+- **轻量单文件导出与增量无损恢复**：总附件 `500 MB` 内支持 ZIP / JSON 导出；导入恢复时自动按记录编号与内容指纹去重并重映射 PDF / Markdown 批注与引用，绝不覆盖既有笔记。
 
-### 2. 在另一台电脑继续阅读
+### 2. 在另一台电脑继续阅读与跨机加密 AI 凭证
 
-1. 在两台电脑上安装同一云盘客户端，例如 Google Drive 桌面版、坚果云或 Nextcloud，并同步同一个文件夹。
-2. 在 DoNote 的「设置 → 多端协同」分别选择该文件夹，点击「立即对齐」。
-3. 在第一台电脑加一份资料。目录同步后，在第二台打开该附件。云盘文件夹中的资料可随使用需要逐份读取。
-
-云端备份用于保留可恢复的版本。多端协同用于对齐两台电脑的资料目录。
+1. 在两台电脑使用同一云盘客户端（Google Drive / 坚果云 / Nextcloud）同步同一目录，或在移动硬盘中直接运行便携版。
+2. 若需跨电脑携带 AI 服务商密钥，在「设置 → AI 与翻译」启用 **便携 / 主口令加密模式**（写入 `Data\ai-hub-portable.json`，新电脑输入一次主口令即可本地信任缓存免重输）。
+3. 在「设置 → 多端协同」选择云盘同步目录并点击「立即对齐」，即可跨机接力阅读。
 
 ---
 
 ## 离线语音识别与本地大模型翻译配置
 
-**不下载额外模型亦可完整使用 DoNote 核心功能**：日常记录、PDF/PPT 精读批注、网页收藏、离线 OCR、全文检索、云端 AI 问答，以及**随程序包内置的快速离线英译中模型**（`Helsinki-NLP opus-mt-en-zh` INT8，用于视频同步字幕翻译与 PDF 快速离线翻译）均开箱即用。仅当需要**本地视频语音转写**或**本地 Qwen3 大模型深度翻译**时，可按需选配以下权重：
+**不下载额外模型亦可完整使用 DoNote 核心功能**：日常记录、PDF/Markdown/PPT 精读批注、思维导图、网页收藏、离线 OCR、全文检索、云端 AI 问答及**随包内置快速离线英译中模型**（`Helsinki-NLP opus-mt-en-zh` INT8）均开箱即用。需要**本地视频语音转写**或**本地 Qwen3 大模型深度翻译**时可按需选配：
 
 > **GitHub 离线模型整合包分卷（[`models-2026-11-23` Release](https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23)）**：  
-> 内含全部 4 档 Whisper 识别模型与 3 档 Qwen3 GGUF 翻译模型，提供 `Models.z01`～`Models.z12`（每卷 `734,003,200` 字节）+ `Models.zip`（末卷 `445,573,902` 字节）+ `SHA256SUMS.txt` 共 14 个文件。下载至同一目录后可在 PowerShell 中一键拼接还原：
+> 内含全部 4 档 Whisper 识别模型与 3 档 Qwen3 GGUF 翻译模型（`Models.z01`～`Models.z12` + `Models.zip` + `SHA256SUMS.txt`）。下载至同一目录后可在 PowerShell 一键拼接还原：
 > ```powershell
 > $all = @(Get-ChildItem Models.z* | Sort-Object Name) + @(Get-Item Models.zip)
 > $out = [IO.File]::Create("Models.zip.full")
 > foreach ($f in $all) { $s = $f.OpenRead(); $s.CopyTo($out); $s.Dispose() }
 > $out.Dispose()
-> # 拼接后 Models.zip.full 大小应为 9,253,612,302 字节，SHA-256: e1b8957884885cc41e67a1fc722bf045b18259dff3a5273e4eebbc6cc56371f4
-> # 改名为 Models.zip 解压得到内层 DoNote-Models-x64-2026-11-23.zip (SHA-256: ca4eb5cee6006923ef27a76074f3676116cfa7c40978b180258b90509f847cb6)
-> # 解压内层包并先完全退出 DoNote，双击「安装模型.cmd」即可自动补装缺失模型。
+> # 拼接后大小 9,253,612,302 字节，SHA-256: e1b8957884885cc41e67a1fc722bf045b18259dff3a5273e4eebbc6cc56371f4
+> # 改名为 Models.zip 解压得到 DoNote-Models-x64-2026-11-23.zip，退出 DoNote 后双击「安装模型.cmd」自动安装。
 > ```
 
 ### 1. 视频语音识别模型（`faster-whisper`，按需选装一档）
 
-- **自动国内镜像下载（推荐）**：点击视频「生成英文字幕」时，若本地未预置对应档位，程序会自动经国内镜像 `hf-mirror.com` 下载并缓存，进度实时显示于右上角任务中心（可通过环境变量 `DONOTE_HF_ENDPOINT=official` 切换 Hugging Face 官方源）。
-- **手动离线放入目录**：将对应档位的 `config.json`、`model.bin`、`tokenizer.json`（及 `base`/`small` 的 `vocabulary.txt`，或 `large-v3-turbo`/`large-v3` 的 `vocabulary.json` + `preprocessor_config.json`）放入 `DoNote.exe` 同级的 `models\asr\<目录名>\`：
+点击视频「生成英文字幕」默认通过国内镜像 `hf-mirror.com` 自动下载并缓存（可设环境变量 `DONOTE_HF_ENDPOINT=official` 切官方源），也可手动放入 `models\asr\<目录名>\`：
 
 | 软件内档位 | 本地存放路径 | 国内镜像文件页 | Hugging Face 官方页 | `model.bin` 字节数与 SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -188,15 +181,9 @@
 | 均衡 · `large-v3-turbo` | `models\asr\large-v3-turbo` | [hf-mirror · turbo](https://hf-mirror.com/dropbox-dash/faster-whisper-large-v3-turbo/tree/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf) | [HF · turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/tree/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf) | 1,617,884,929 字节<br>`e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da` |
 | 高准确 · `large-v3` | `models\asr\large-v3` | [hf-mirror · large-v3](https://hf-mirror.com/Systran/faster-whisper-large-v3/tree/edaa852ec7e145841d8ffdb056a99866b5f0a478) | [HF · large-v3](https://huggingface.co/Systran/faster-whisper-large-v3/tree/edaa852ec7e145841d8ffdb056a99866b5f0a478) | 3,087,284,237 字节<br>`69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1` |
 
-### 2. 多引擎文献翻译加速与 AI 大模型服务商中心
+### 2. 本地 Qwen3 GGUF 翻译模型与可选 Vulkan GPU 加速
 
-- **专用翻译服务与大模型中心正交解耦**：
-  - **独立「翻译服务设置」**：支持 **百度翻译 API**（区分标准版 `QPS=1` 自动节流与高级/尊享版 `QPS=10` 多批极速并发，可选开启百度控制台 `action=1` 云端术语库）、**微软 Azure Translator**（整页多段单次请求批译）、**AI 大模型并发翻译**（可一键复用大模型中心已存密钥，无需二次填 Key）、**本地离线 Qwen3 GGUF** 与 **MyMemory 免费在线**，全面覆盖 PDF 选中即翻、整页保公式对照与智能排版双语翻译。
-  - **统一「AI 大模型服务商中心」**：一次加密保存 DeepSeek、通义千问、硅基流动、OpenAI、Kimi 或本机 Ollama 凭证，按 **PDF 文献问答 · 视频与截图多模态视觉 · 字幕大模型精译** 独立指定服务商与模型名。
-  - **学科「专业术语词库」全模式自动对齐**：右侧栏自定义双语术语保存后，大模型翻译自动注入术语提示词，百度/微软/免费机器翻译自动在保护 `{v0}` 与 `$...$` 公式的前提下按整词边界预对齐专业译名。
-- **本地 GGUF 级联批译与可选 Vulkan GPU 加速**：使用本地 `Qwen3` GGUF 翻译论文时，极短标题标签自动分流至内置 `opus-mt-en-zh` 瞬时直译，正文与公式段采用 `@@id@@` 零开销流式打包批译，退出对照后自动在后台完成 `±5` 页预缓存；亦可在安装目录执行 `pwsh -File .\tools\enable-vulkan-gpu.ps1 -InstallDir <你的安装目录>` 启用 AMD / NVIDIA / Intel GPU 加速（传入 `-Disable` 一键回退 CPU）。
-
-安装包已内置 `llama.cpp` 推理后端，下载任一 GGUF 权重按「保存目标文件名」放入 `models\translation\`（注意从 `bartowski` 下载 4B / 1.7B 时去掉文件名前缀 `Qwen_`），在「偏好设置 → AI 与翻译」将翻译源切换为「本地大模型」即可离线使用：
+安装包已内置 `llama.cpp` 推理后端，将 GGUF 权重放入 `models\translation\` 即可在「设置 → AI 与翻译」切换为「本地大模型」；亦可执行 `pwsh -File .\tools\enable-vulkan-gpu.ps1 -InstallDir <安装目录>` 启用 AMD / NVIDIA / Intel GPU 加速（`-Disable` 一键回退 CPU）：
 
 | 档位与定位 | 保存目标路径与文件名 | 国内镜像直链 | Hugging Face 直链 |
 | --- | --- | --- | --- |
@@ -210,36 +197,38 @@
 
 ## 系统架构与仓库导览
 
-```
+```text
 DoNote/
-├── work/desktop/              # Windows 桌面宿主 (C# WinForms + WebView2)、四栏设置中心、静默/在线更新器、文件夹协同、云备份与本地进程桥
-├── work/analog-notes/public/  # 工作台前端核心：莫兰迪总览、拖拽分拣台、研究方向治理、PDF/PPT/网页/视频多模态阅读器与后台任务中心
-├── work/analog-notes/scripts/ # 桌面分文件工作台打包与单文件便携离线 HTML 构建脚本
-├── work/ai-bridge/            # 本机与自建节点服务：MCP 外部助手授权网关与同步服务接口
-├── work/video-runtime-build/  # 纳入版本控制的定制双语排版翻译源码子模块（Python 运行时由锁定归档提供）
-├── tools/                     # 确定性发布流水线 tools/release.ps1 与全链路隔离回归测试套件 tools/tests/
-└── docs/                      # 发布溯源与依赖锁 (docs/releases/)、工程交接指南 (docs/HANDOFF.md) 与界面截图
+├── work/desktop/              # Windows 桌面宿主 (C# WinForms + WebView2)、自绘可缩放窗框、双栏设置中心、便携加密保险箱、RSA 验签更新器与安装向导
+├── work/analog-notes/public/  # 零构建前端核心：经典/空间双轨工作台、PDF/Markdown(6色高亮批注)/PPT/视频/网页阅读器、Milkdown 写作台、MindBraid 导图、知识脉络与 AG-UI 研究工坊
+├── work/analog-notes/scripts/ # 单一真相桌面工作台构建脚本 (build-desktop-workspace.mjs) 与离线便携 HTML 打包脚本
+├── work/ai-bridge/            # 本机与自建节点服务：MCP 外部助手授权网关、AG-UI 1.0 运行时与 /api/sync/v1 内容寻址同步服务
+├── work/video-runtime-build/  # 定制双语排版与文献翻译 Python 源码子模块（运行时由锁定 r122 归档提供）
+├── tools/                     # 确定性发布流水线 tools/release.ps1 与 34 个隔离自动化回归测试套件 tools/tests/
+└── docs/                      # 发布溯源与依赖锁 (docs/releases/)、工程交接指南 (docs/HANDOFF.md)、项目报告与界面截图
 ```
 
 ### 从源码构建与发布校验
 
-重建该版本请先检出 `r151` 标签。构建环境需准备 Windows x64、PowerShell 7、.NET Framework 4.x `csc.exe`、Node.js（≥ 22）、Git、Microsoft Edge Stable 与 Playwright，并放置 [docs/releases/runtime-lock.json](docs/releases/runtime-lock.json) 锁定的 `r122` 运行依赖归档：
+构建环境需 Windows x64、PowerShell 7、.NET Framework 4.x `csc.exe`、Node.js（≥ 22）、Git、Microsoft Edge Stable 与 Playwright，并放置 [docs/releases/runtime-lock.json](docs/releases/runtime-lock.json) 锁定的 `r122` 运行依赖归档：
 
 ```powershell
-# 验证四重静态门禁（<=800行 / 跨文件词法冲突 / ESLint no-undef / TypeScript allowJs）、工作台、更新链、安装向导及翻译加速
+# 1. 运行四重静态门禁（<=800行 / GEB L3 契约 / >=12px 字号 / 词法重名 + ESLint no-undef + TypeScript allowJs）与核心回归
 node tools/tests/test-static-gate.mjs
+node tools/tests/test-release-consistency.mjs
+node tools/tests/test-md-preview.mjs <候选构建目录>/workspace
 node tools/tests/test-workspace.mjs <候选构建目录>/workspace
 pwsh -File tools/tests/test-update-chain.ps1
 pwsh -File tools/tests/test-setup-installer.ps1
 
-# 已有锁定的运行依赖和本地 r150 完整包时，可重建 r151（同步产出安装向导 .exe + 便携 .zip + 增量包 + SHA256SUMS.txt）
-pwsh -File tools/release.ps1 -Revision r151 -Version 26.1151.0097 `
+# 2. 确定性正式构建与签名（同步产出安装向导 .exe + 便携 .zip + 增量补丁 + RSA-2048 发布记录 + SHA256SUMS.txt）
+pwsh -File tools/release.ps1 -Revision r169 -Version 26.1169.0115 `
   -RuntimeArchive .\outputs\DoNote-Windows-x64-2026-11-21-r122-交互优化.zip `
-  -PreviousReleaseZip .\outputs\r150\DoNote-Windows-x64-r150.zip `
+  -PreviousReleaseZip .\outputs\r168\DoNote-Windows-x64-r168.zip `
   -OutputDirectory .\outputs
 ```
 
-工程架构规范与维护细则请参阅 [AGENTS.md](AGENTS.md)、[docs/HANDOFF.md](docs/HANDOFF.md) 与 [docs/releases/README.md](docs/releases/README.md)。
+工程架构规范、发布细则与阶段报告请参阅 [AGENTS.md](AGENTS.md)、[docs/HANDOFF.md](docs/HANDOFF.md)、[docs/releases/README.md](docs/releases/README.md) 与 [docs/PROJECT-REPORT-r169.md](docs/PROJECT-REPORT-r169.md)。
 
 ---
 
@@ -248,26 +237,26 @@ pwsh -File tools/release.ps1 -Revision r151 -Version 26.1151.0097 `
 DoNote 基于以下优秀的开源软件与公开模型权重构建（各组件完整许可证文本随发布包附于 `docs/licenses/`、`ai-bridge/Node-LICENSE.txt`、`video-runtime/LICENSE.txt` 及 `workspace/` 对应目录）：
 
 ### 1. 桌面宿主与内嵌运行时
-- **Microsoft Edge WebView2 SDK**（[developer.microsoft.com](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）：Microsoft Edge WebView2 SDK License（见 `docs/licenses/LICENSE.txt`）
-- **Node.js `v24.22.1`**（[github.com/nodejs/node](https://github.com/nodejs/node)）：MIT License 及随附组件许可（见 `ai-bridge/Node-LICENSE.txt`）
-- **Python `3.12.10`**（[github.com/python/cpython](https://github.com/python/cpython)）：PSF-2.0（见 `video-runtime/LICENSE.txt`）
+- **Microsoft Edge WebView2 SDK**（[developer.microsoft.com](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）：Microsoft Edge WebView2 SDK License
+- **Node.js `v24.22.1`**（[github.com/nodejs/node](https://github.com/nodejs/node)）：MIT License
+- **Python `3.12.10`**（[github.com/python/cpython](https://github.com/python/cpython)）：PSF-2.0
 
-### 2. 工作台与多格式阅读器组件
-- **PDF.js `5.6.205`**（[github.com/mozilla/pdf.js](https://github.com/mozilla/pdf.js)）：Apache-2.0（含随附解码器与标准字体对应 BSD / GPLv2 with Font Exception 条款）
-- **pdf-lib**（[github.com/Hopding/pdf-lib](https://github.com/Hopding/pdf-lib)）· **KaTeX**（[github.com/KaTeX/KaTeX](https://github.com/KaTeX/KaTeX)）· **Marked**（[github.com/markedjs/marked](https://github.com/markedjs/marked)）· **MiniSearch**（[github.com/lucaong/minisearch](https://github.com/lucaong/minisearch)）· **`@web-ppt/core` & `fflate`**（[github.com/unStone/web-ppt](https://github.com/unStone/web-ppt)）· **js-sha256**（[github.com/emn178/js-sha256](https://github.com/emn178/js-sha256)）：MIT License
-- **Citation.js（含 `moo`）**（[github.com/citation-js/citation-js](https://github.com/citation-js/citation-js)）：MIT License（`moo` 为 BSD-3-Clause）
-- **markdown-it**（[github.com/markdown-it/markdown-it](https://github.com/markdown-it/markdown-it)）· **markdown-it-footnote**（[github.com/markdown-it/markdown-it-footnote](https://github.com/markdown-it/markdown-it-footnote)）：MIT License；**markdown-it-task-lists**（[github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists)）：ISC License；**highlight.js**（[github.com/highlightjs/highlight.js](https://github.com/highlightjs/highlight.js)）：BSD-3-Clause（见 `docs/licenses/MarkdownIt-LICENSE.txt`、`MarkdownItFootnote-LICENSE.txt`、`MarkdownItTaskLists-LICENSE.txt`、`HighlightJS-LICENSE.txt`）
-- **JSZip**（[github.com/Stuk/jszip](https://github.com/Stuk/jszip)）：MIT 或 GPL-3.0 双重许可（本项目按 MIT 使用）
-- **Tesseract.js**（[github.com/naptha/tesseract.js](https://github.com/naptha/tesseract.js)）· **Mozilla Readability**（[github.com/mozilla/readability](https://github.com/mozilla/readability)）：Apache-2.0
+### 2. 工作台、写作台、思维导图与多格式阅读器组件
+- **PDF.js `5.6.205`**（[github.com/mozilla/pdf.js](https://github.com/mozilla/pdf.js)）：Apache-2.0（含解码器与标准字体对应 BSD / GPLv2 with Font Exception）
+- **Milkdown Crepe (`@milkdown/crepe` `7.23.1`)**（[github.com/Milkdown/milkdown](https://github.com/Milkdown/milkdown)）· **MindBraid `v0.1.12`**（[github.com/Soren-ac/MindBraid](https://github.com/Soren-ac/MindBraid)）：MIT License
+- **pdf-lib** · **KaTeX** · **Marked** · **MiniSearch** · **`@web-ppt/core` & `fflate`** · **js-sha256**：MIT License
+- **Citation.js（含 `moo`）**：MIT License（`moo` 为 BSD-3-Clause）
+- **markdown-it** · **markdown-it-footnote**：MIT License；**markdown-it-task-lists**：ISC License；**highlight.js**：BSD-3-Clause
+- **JSZip**：MIT / GPL-3.0 双重许可（本项目按 MIT 使用）
+- **Tesseract.js** · **Mozilla Readability**：Apache-2.0
 
 ### 3. 版面解析、离线语音、翻译推理与字体
-- **MinerU `4.2.1`**（[github.com/opendatalab/MinerU](https://github.com/opendatalab/MinerU)）：MinerU Open Source License（见 `docs/licenses/MINERU-LICENSE.md`）
-- **PDFMathTranslate (`pdf2zh`)、BabelDOC、DocLayout-YOLO & PyMuPDF**（修改版源码位于 `work/video-runtime-build/pdfmathtranslate-src/`）：PDFMathTranslate、BabelDOC、PyMuPDF 为 AGPL-3.0；DocLayout-YOLO 为 Apache-2.0（见 `docs/licenses/PDFMATHTRANSLATE-AGPL-3.0.txt`）
-- **bilingual_book_maker（及依赖 EbookLib）**（修改版源码位于 `work/video-runtime-build/bilingual-book-maker-src/`）：`bilingual_book_maker` 为 MIT License；`EbookLib` 为 AGPL-3.0-or-later
-- **faster-whisper、CTranslate2、PyAV & ONNX Runtime**：`faster-whisper`、`CTranslate2`、`ONNX Runtime` 为 MIT License；`PyAV` 为 BSD-3-Clause（随附 FFmpeg 动态库适用 LGPL / GPL 对应条款）
-- **Helsinki-NLP `opus-mt-en-zh` & SentencePiece**：上游 OPUS-MT 模型为 CC-BY-4.0（随包 CTranslate2 转换版声明 Apache-2.0）；`SentencePiece` 为 Apache-2.0
-- **llama-cpp-python / llama.cpp**：MIT License；可选下载权重 **Whisper**（MIT License）与 **Qwen3**（Apache-2.0，见 `docs/licenses/QWEN3-LICENSE.txt`）
-- **Noto Sans SC / Source Han Serif CN（思源黑体 / 思源宋体）**：SIL Open Font License 1.1（见 `docs/licenses/NotoSansSC-OFL.txt`）
+- **MinerU `4.2.1`**（[github.com/opendatalab/MinerU](https://github.com/opendatalab/MinerU)）：MinerU Open Source License
+- **PDFMathTranslate (`pdf2zh`)、BabelDOC、DocLayout-YOLO & PyMuPDF**（修改版源码位于 `work/video-runtime-build/pdfmathtranslate-src/`）：AGPL-3.0 / Apache-2.0
+- **bilingual_book_maker & EbookLib**（修改版源码位于 `work/video-runtime-build/bilingual-book-maker-src/`）：MIT / AGPL-3.0-or-later
+- **faster-whisper、CTranslate2、PyAV & ONNX Runtime**：MIT / BSD-3-Clause（随附 FFmpeg 动态库适用 LGPL / GPL 条款）
+- **Helsinki-NLP `opus-mt-en-zh` & SentencePiece**：CC-BY-4.0 / Apache-2.0
+- **llama-cpp-python / llama.cpp**（MIT）、**Whisper**（MIT）、**Qwen3**（Apache-2.0）、**Noto Sans SC / 思源宋体**（SIL OFL 1.1）
 
 ### 4. DoNote 自身权利与合规说明
 当前仓库尚未对 DoNote 原创代码与文档单独授予开源许可证，在维护者补充仓库级 `LICENSE` 前默认保留所有权利；仓库内随附的第三方修改源码子目录及发布包集成的各开源组件均各自继续适用其上游开源许可证条款。如认为项目中的内容侵犯了您的权利，请通过 [GitHub Issues](https://github.com/yamccle/DoNote/issues) 联系维护者。核实后会更正或移除相关内容。
