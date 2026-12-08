@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 监听 donote-ui-style-change、工作台视图切换与阅读器状态，读取 appState 与 window.DoNoteEvidence。
- * [OUTPUT]: 挂载 window.DoNoteSpatialShell，在 data-ui-style="spatial" 下提供顶部多标签工作条、可拖拽左右分屏停靠框架与一键无损切回经典模式能力。
- * [POS]: 新一代空间工作台（Spatial Agentic Workspace）的核心布局外壳，与经典模式完全正交解耦。
+ * [INPUT]: 监听 donote-ui-style-change、工作台视图切换与阅读器状态，读取 appState、records 与 window.DoNoteEvidence。
+ * [OUTPUT]: 挂载 window.DoNoteSpatialShell，在 data-ui-style="spatial" 下提供线性 SVG 多标签工作条、首页快捷指令入口、去重研究记录分组、可拖拽分屏停靠框架与无损切回经典模式。
+ * [POS]: 新一代空间工作台（Spatial Agentic Workspace）的核心布局外壳，严格隔离在 data-ui-style="spatial" 内，对经典学术模式零副作用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -10,15 +10,31 @@
   const DOCK_WIDTH_KEY = 'donote-spatial-dock-w-v1';
   const RAIL_COLLAPSE_KEY = 'donote-spatial-rail-collapsed-v1';
   const JOURNAL_VIEWS = ['issue', 'journal', 'study', 'plan'];
-  const VIEW_TAB_META = {
-    resource: { title: '文献与媒体库', icon: '📚' },
-    paper: { title: '文献笔记', icon: '📝' },
-    issue: { title: '问题与课题', icon: '🧭' },
-    journal: { title: '工作日志', icon: '💼' },
-    study: { title: '学习日志', icon: '🎓' },
-    plan: { title: '计划', icon: '📅' },
-    pinned: { title: '置顶收藏', icon: '📌' }
+  const TAB_ICONS = {
+    home: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 9.4 6l3.8 1.4-3.8 1.4L8 12.6 6.6 8.8 2.8 7.4 6.6 6Z"/></svg>',
+    resource: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h4v10H3zM9 3h4v10H9z"/><path d="M7 5h2"/></svg>',
+    paper: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L13 6v7.5H4z"/><path d="M9.5 2.5V6H13M6.2 9h4.6M6.2 11.4h3.2"/></svg>',
+    issue: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="m10.4 5.6-1.5 3.6-3.3 1.2 1.5-3.6z"/></svg>',
+    journal: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="4" width="10.4" height="9" rx="1.8"/><path d="M6 4V2.8h4V4M2.8 7.6h10.4"/></svg>',
+    study: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.2 8 3.2l6 3-6 3z"/><path d="M4.2 7.4v3.4c0 1.2 1.7 2 3.8 2s3.8-.8 3.8-2V7.4"/></svg>',
+    plan: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="10" rx="1.8"/><path d="M5.5 2v2.4M10.5 2v2.4M2.5 6.8h11"/></svg>',
+    pinned: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h5l-.8 3.8 2.1 2.2H4.2l2.1-2.2zM8 9v4.5"/></svg>',
+    doc: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L13 6v7.5H4z"/><path d="M9.5 2.5V6H13"/></svg>',
+    search: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="7.2" r="4.5"/><path d="m10.8 10.8 2.8 2.8"/></svg>',
+    split: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3" width="11.6" height="10" rx="2"/><path d="M9.5 3v10"/></svg>',
+    chev: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 3.5 8.8 7 5.2 10.5"/></svg>'
   };
+  const VIEW_TAB_META = {
+    resource: { title: '文献与媒体库', iconKey: 'resource' },
+    paper: { title: '文献笔记', iconKey: 'paper' },
+    issue: { title: '问题与课题', iconKey: 'issue' },
+    journal: { title: '工作日志', iconKey: 'journal' },
+    study: { title: '学习日志', iconKey: 'study' },
+    plan: { title: '计划', iconKey: 'plan' },
+    pinned: { title: '置顶收藏', iconKey: 'pinned' }
+  };
+  const EMOJI_TO_ICON = { '📚': 'resource', '📝': 'paper', '🧭': 'issue', '💼': 'journal', '🎓': 'study', '📅': 'plan', '📌': 'pinned', '📄': 'doc' };
+
   let stripEl = null;
   let dockEl = null;
   let splitterEl = null;
@@ -38,6 +54,14 @@
 
   function isSpatialActive() {
     return document.documentElement.dataset.uiStyle === 'spatial';
+  }
+
+  function makeIcon(key, cls = 'spatial-tab-ico') {
+    const span = document.createElement('span');
+    span.className = cls;
+    span.setAttribute('aria-hidden', 'true');
+    span.innerHTML = TAB_ICONS[key] || TAB_ICONS.doc;
+    return span;
   }
 
   function readDockWidth() {
@@ -106,6 +130,19 @@
       const rightTools = document.createElement('div');
       rightTools.className = 'spatial-strip-actions';
 
+      const cmdBtn = document.createElement('button');
+      cmdBtn.type = 'button';
+      cmdBtn.id = 'spatialCmdBtn';
+      cmdBtn.className = 'spatial-strip-pill spatial-cmd-pill';
+      cmdBtn.title = tr('打开全局快捷指令与搜索（Ctrl+K）');
+      const cmdLabel = document.createElement('span');
+      cmdLabel.textContent = tr('快捷指令');
+      const cmdKbd = document.createElement('kbd');
+      cmdKbd.className = 'spatial-strip-kbd';
+      cmdKbd.textContent = 'Ctrl K';
+      cmdBtn.append(makeIcon('search'), cmdLabel, cmdKbd);
+      cmdBtn.onclick = () => window.openCommandPalette?.();
+
       const hitlBtn = document.createElement('button');
       hitlBtn.type = 'button';
       hitlBtn.id = 'spatialHitlBadgeBtn';
@@ -121,7 +158,9 @@
       splitBtn.id = 'spatialSplitBtn';
       splitBtn.className = 'spatial-strip-pill';
       splitBtn.setAttribute('aria-pressed', 'false');
-      splitBtn.textContent = `◫ ${tr('分屏协同')}`;
+      const splitLabel = document.createElement('span');
+      splitLabel.textContent = tr('分屏协同');
+      splitBtn.append(makeIcon('split'), splitLabel);
       splitBtn.title = tr('开启或收起右侧停靠式 AI 研究协同分屏');
       splitBtn.onclick = () => setDockOpen(!dockOpen);
 
@@ -129,10 +168,12 @@
       studioBtn.type = 'button';
       studioBtn.id = 'spatialFullStudioBtn';
       studioBtn.className = 'spatial-strip-pill';
-      studioBtn.textContent = `✦ ${tr('全屏工坊')}`;
+      const studioLabel = document.createElement('span');
+      studioLabel.textContent = tr('全屏工坊');
+      studioBtn.append(makeIcon('home'), studioLabel);
       studioBtn.onclick = () => window.DoNoteStudio?.open?.();
 
-      rightTools.append(hitlBtn, splitBtn, studioBtn);
+      rightTools.append(cmdBtn, hitlBtn, splitBtn, studioBtn);
       stripEl.append(tabsHost, rightTools);
 
       const topbar = document.querySelector('.topbar');
@@ -186,6 +227,10 @@
     ensureShellDom();
     dockOpen = Boolean(open) && isSpatialActive();
     document.documentElement.classList.toggle('spatial-dock-open', dockOpen);
+    if (dockOpen) {
+      const suggest = document.querySelector('.spatial-omni-suggest');
+      if (suggest) suggest.hidden = true;
+    }
     if (dockEl) {
       if (dockOpen && !dockEl.hasChildNodes()) window.DoNoteSpatialDock?.mount?.(dockEl);
       dockEl.hidden = !dockOpen;
@@ -205,24 +250,27 @@
 
   function syncHitlBadge() {
     const btn = stripEl?.querySelector('#spatialHitlBadgeBtn');
-    if (!btn) return;
     const pid = typeof appState !== 'undefined' ? appState?.activeId : '';
     const pendingDrafts = window.DoNoteEvidence?.listDrafts?.(pid)?.filter(d => d.state === 'pending')?.length || 0;
     const staging = window.DoNoteStudioState?.getState?.()?.stagingProposals?.length || 0;
     const total = pendingDrafts + staging;
-    btn.hidden = total === 0;
-    if (total > 0) btn.textContent = `⏸ ${tr('待审')} ${total}`;
+    if (btn) {
+      btn.hidden = total === 0;
+      if (total > 0) btn.textContent = `⏸ ${tr('待审')} ${total}`;
+    }
+    window.DoNoteSpatialDock?.syncDraftsBadge?.(total);
   }
 
-  function registerTab({ id, title, icon = '📄', kind = 'doc', onActivate }) {
+  function registerTab({ id, title, icon = '', iconKey = '', kind = 'doc', onActivate }) {
     if (!id) return;
+    const resolvedIcon = iconKey || EMOJI_TO_ICON[icon] || 'doc';
     const existing = dynamicTabs.find(t => t.id === id);
     if (existing) {
       existing.title = title || existing.title;
-      existing.icon = icon || existing.icon;
+      existing.iconKey = resolvedIcon || existing.iconKey;
       existing.onActivate = onActivate || existing.onActivate;
     } else {
-      dynamicTabs.push({ id, title: title || '文档', icon, kind, onActivate });
+      dynamicTabs.push({ id, title: title || '文档', iconKey: resolvedIcon, kind, onActivate });
       if (dynamicTabs.length > 8) dynamicTabs.shift();
     }
     activeTabId = id;
@@ -241,8 +289,20 @@
     }
   }
 
+  function closeOtherTabs() {
+    if (activeTabId === 'home') {
+      dynamicTabs.length = 0;
+    } else {
+      const keep = dynamicTabs.find(t => t.id === activeTabId);
+      dynamicTabs.length = 0;
+      if (keep) dynamicTabs.push(keep);
+    }
+    renderTabs();
+  }
+
   function renderJournalBar(currentView) {
-    if (!isSpatialActive() || !JOURNAL_VIEWS.includes(currentView)) {
+    const isArchive = document.documentElement.dataset.spatialView === 'archive';
+    if (!isSpatialActive() || !isArchive || !JOURNAL_VIEWS.includes(currentView) || journalExpanded) {
       if (journalBarEl) journalBarEl.hidden = true;
       return;
     }
@@ -277,10 +337,10 @@
       activateBuiltinTab('home');
       return;
     }
-    const meta = VIEW_TAB_META[targetView] || { title: targetView, icon: '📄' };
+    const meta = VIEW_TAB_META[targetView] || { title: targetView, iconKey: 'doc' };
     const isJournal = JOURNAL_VIEWS.includes(targetView);
     const tabId = isJournal ? 'view:journal-hub' : `view:${targetView}`;
-    const tabTitle = isJournal ? tr(meta.title) : tr(meta.title);
+    const tabTitle = tr(meta.title);
     const reader = document.getElementById('reader');
     if (reader?.open) reader.close();
     const studio = document.getElementById('researchStudioDialog');
@@ -291,7 +351,7 @@
     registerTab({
       id: tabId,
       title: tabTitle,
-      icon: meta.icon,
+      iconKey: meta.iconKey,
       kind: 'view',
       onActivate: () => openViewTab(targetView)
     });
@@ -329,7 +389,9 @@
     homeBtn.className = 'spatial-tab' + (activeTabId === 'home' ? ' is-active' : '');
     homeBtn.setAttribute('aria-selected', String(activeTabId === 'home'));
     homeBtn.dataset.spatialTab = 'home';
-    homeBtn.textContent = `✦ ${tr('空间首页')}`;
+    const homeText = document.createElement('span');
+    homeText.textContent = tr('空间首页');
+    homeBtn.append(makeIcon('home'), homeText);
     homeBtn.onclick = () => activateBuiltinTab('home');
     list.append(homeBtn);
 
@@ -341,7 +403,10 @@
       btn.role = 'tab';
       btn.className = 'spatial-tab-main';
       btn.setAttribute('aria-selected', String(activeTabId === tab.id));
-      btn.textContent = `${tab.icon} ${tab.title.slice(0, 22)}${tab.title.length > 22 ? '…' : ''}`;
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'spatial-tab-title';
+      labelSpan.textContent = tab.title.length > 22 ? `${tab.title.slice(0, 22)}…` : tab.title;
+      btn.append(makeIcon(tab.iconKey || 'doc'), labelSpan);
       btn.title = tab.title;
       btn.onclick = () => {
         activeTabId = tab.id;
@@ -357,15 +422,39 @@
       wrap.append(btn, closeBtn);
       list.append(wrap);
     }
+
+    if (dynamicTabs.length >= 2) {
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'spatial-tabs-clear-btn';
+      clearBtn.title = tr('关闭其他标签页');
+      clearBtn.textContent = tr('清空其他');
+      clearBtn.onclick = closeOtherTabs;
+      list.append(clearBtn);
+    }
   }
 
   function syncJournalGroupActive(currentView) {
     const grp = document.getElementById('spatialJournalGroupBtn');
     if (!grp) return;
     const isJ = JOURNAL_VIEWS.includes(currentView);
-    grp.classList.toggle('is-active', isJ);
-    if (isJ) grp.setAttribute('aria-current', 'page');
+    grp.classList.toggle('is-active', isJ && !journalExpanded);
+    grp.classList.toggle('has-active-child', isJ && journalExpanded);
+    if (isJ && !journalExpanded) grp.setAttribute('aria-current', 'page');
     else grp.removeAttribute('aria-current');
+  }
+
+  function computeJournalCount(rail) {
+    if (typeof records !== 'undefined' && Array.isArray(records)) {
+      return records.filter(r => !r.flashcardKind && JOURNAL_VIEWS.includes(r.type) && !(r.type === 'plan' && r.status === '已完成')).length;
+    }
+    let total = 0;
+    for (const v of JOURNAL_VIEWS) {
+      const txt = rail.querySelector(`[data-rail-view="${v}"] .rail-count`)?.textContent?.trim();
+      const cnt = Number(txt || 0);
+      if (Number.isFinite(cnt)) total += cnt;
+    }
+    return total;
   }
 
   function enhanceSpatialRail() {
@@ -374,23 +463,23 @@
     if (!isSpatialActive()) {
       rail.querySelector('#spatialJournalGroupBtn')?.remove();
       rail.querySelector('#spatialRailCollapseBtn')?.remove();
-      document.documentElement.classList.remove('spatial-rail-collapsed', 'spatial-journal-expanded');
+      for (const b of rail.querySelectorAll('[data-spatial-journal-item]')) {
+        delete b.dataset.spatialJournalItem;
+      }
+      document.documentElement.classList.remove('spatial-rail-collapsed', 'spatial-journal-expanded', 'spatial-dock-open');
       return;
     }
 
-    // 1. Group issue/journal/study/plan under a clean collapsible "研究记录" entry
+    const totalCount = computeJournalCount(rail);
     const firstJournal = rail.querySelector('[data-rail-view="issue"], [data-rail-view="journal"], [data-rail-view="study"], [data-rail-view="plan"]');
-    if (firstJournal && !rail.querySelector('#spatialJournalGroupBtn')) {
-      let totalCount = 0;
+    let grp = rail.querySelector('#spatialJournalGroupBtn');
+
+    if (firstJournal && !grp) {
       for (const v of JOURNAL_VIEWS) {
         const b = rail.querySelector(`[data-rail-view="${v}"]`);
-        if (b) {
-          b.dataset.spatialJournalItem = '1';
-          const cnt = Number(b.dataset.railBadge || 0);
-          if (Number.isFinite(cnt)) totalCount += cnt;
-        }
+        if (b) b.dataset.spatialJournalItem = '1';
       }
-      const grp = document.createElement('button');
+      grp = document.createElement('button');
       grp.type = 'button';
       grp.id = 'spatialJournalGroupBtn';
       grp.className = 'rail-btn spatial-journal-group-btn';
@@ -404,23 +493,26 @@
       lbl.textContent = tr('研究记录');
       const right = document.createElement('span');
       right.className = 'spatial-group-meta';
-      if (totalCount > 0) {
-        const badge = document.createElement('span');
-        badge.className = 'rail-count';
-        badge.textContent = String(totalCount);
-        right.append(badge);
-      }
+      const badge = document.createElement('span');
+      badge.className = 'spatial-journal-count';
+      badge.hidden = totalCount <= 0;
+      badge.textContent = totalCount > 0 ? String(totalCount) : '';
       const chev = document.createElement('span');
       chev.className = 'spatial-group-chev';
-      chev.setAttribute('aria-hidden', 'true');
-      chev.textContent = journalExpanded ? '▾' : '▸';
+      chev.setAttribute('role', 'button');
+      chev.setAttribute('aria-label', tr('展开或收起研究记录分类'));
+      chev.setAttribute('aria-expanded', String(journalExpanded));
+      chev.innerHTML = TAB_ICONS.chev;
       chev.onclick = ev => {
         ev.stopPropagation();
         journalExpanded = !journalExpanded;
         document.documentElement.classList.toggle('spatial-journal-expanded', journalExpanded);
-        chev.textContent = journalExpanded ? '▾' : '▸';
+        chev.setAttribute('aria-expanded', String(journalExpanded));
+        const cur = typeof view !== 'undefined' ? view : '';
+        renderJournalBar(cur);
+        syncJournalGroupActive(cur);
       };
-      right.append(chev);
+      right.append(badge, chev);
       grp.append(ico, lbl, right);
       grp.onclick = () => openViewTab(lastJournalView);
       firstJournal.before(grp);
@@ -429,10 +521,14 @@
         const b = rail.querySelector(`[data-rail-view="${v}"]`);
         if (b) b.dataset.spatialJournalItem = '1';
       }
+      const badge = grp?.querySelector('.spatial-journal-count');
+      if (badge) {
+        badge.hidden = totalCount <= 0;
+        badge.textContent = totalCount > 0 ? String(totalCount) : '';
+      }
     }
     document.documentElement.classList.toggle('spatial-journal-expanded', journalExpanded);
 
-    // 2. Inject Rail Collapse Toggle button above the account avatar
     if (!rail.querySelector('#spatialRailCollapseBtn')) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -511,7 +607,6 @@
       if (ev.type === 'STATE_DELTA' || ev.type === 'RUN_FINISHED') syncHitlBadge();
     });
 
-    // Track workspace rail navigation to sync Spatial Home vs Archive view & dynamic tabs
     document.addEventListener('click', event => {
       if (!isSpatialActive()) return;
       const railBtn = event.target?.closest?.('#workspaceRail [data-rail-view]');

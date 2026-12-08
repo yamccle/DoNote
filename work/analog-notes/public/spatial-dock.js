@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 window.DoNoteAgUi、window.DoNoteStudioState、window.DoNoteEvidence 与 window.DoNoteSpatialShell。
- * [OUTPUT]: 挂载 window.DoNoteSpatialDock，提供右侧停靠式 AI 协同抽屉（实时 AG-UI 推演、HITL 审批与草稿收件箱）及阅读器划词直通工坊桥接。
+ * [OUTPUT]: 挂载 window.DoNoteSpatialDock，提供右侧停靠式 AI 协同抽屉（实时 AG-UI 推演、带计数徽章的 HITL 待审草稿收件箱、按标签自动显隐底部输入框）及阅读器划词直通工坊桥接。
  * [POS]: 新一代空间工作台的右半屏 Copilot 引擎，实现「左源文 + 右 AI 协同」同屏无遮挡工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -40,7 +40,13 @@
     draftsTab.role = 'tab';
     draftsTab.dataset.dockTab = 'drafts';
     draftsTab.setAttribute('aria-selected', 'false');
-    draftsTab.textContent = tr('待审草稿');
+    const draftsLabel = document.createElement('span');
+    draftsLabel.textContent = tr('待审草稿');
+    const draftsBadge = document.createElement('span');
+    draftsBadge.id = 'spatialDockDraftsBadge';
+    draftsBadge.className = 'spatial-dock-tab-badge';
+    draftsBadge.hidden = true;
+    draftsTab.append(draftsLabel, draftsBadge);
     draftsTab.onclick = () => showTab('drafts');
 
     tabs.append(agentTab, draftsTab);
@@ -149,9 +155,19 @@
     }
     const feed = hostEl.querySelector('#spatialDockFeed');
     const drafts = hostEl.querySelector('#spatialDockDrafts');
+    const composer = hostEl.querySelector('.spatial-dock-composer');
     if (feed) feed.hidden = activeTab !== 'agent';
     if (drafts) drafts.hidden = activeTab !== 'drafts';
+    if (composer) composer.hidden = activeTab === 'drafts';
     if (activeTab === 'drafts') renderDrafts();
+  }
+
+  function syncDraftsBadge(count) {
+    const badge = hostEl?.querySelector('#spatialDockDraftsBadge');
+    if (!badge) return;
+    const n = Math.max(0, Number(count) || 0);
+    badge.hidden = n === 0;
+    badge.textContent = n > 0 ? String(n) : '';
   }
 
   function renderDrafts() {
@@ -319,5 +335,5 @@
     }
   }
 
-  window.DoNoteSpatialDock = { mount, showTab, refreshContext, sendExcerptToDock, ask };
+  window.DoNoteSpatialDock = { mount, showTab, refreshContext, sendExcerptToDock, ask, syncDraftsBadge };
 })();
