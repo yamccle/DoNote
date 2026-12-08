@@ -111,7 +111,7 @@ async function restoreLatestDraft(){
  try{
   const d=await loadLatestCombinedDraft(appState.activeId);if(!d){toast('当前用户没有可恢复的草稿。');return}
   const existing=records.find(n=>n.id===d.editing),conflict=!!d.editing&&(!existing||existing.updatedAt!==d.baseUpdatedAt);
-  if(!confirm('恢复 '+new Date(d.savedAt).toLocaleString('zh-CN')+' 的最近草稿？'+(conflict?'原记录已变化，将恢复成新记录，保留现有内容。':'')))return;
+  if(!(await donoteConfirm('恢复 '+new Date(d.savedAt).toLocaleString('zh-CN')+' 的最近草稿？'+(conflict?'原记录已变化，将恢复成新记录，保留现有内容。':''),{title:'恢复最近草稿',confirmText:'恢复草稿'})))return;
   $('backup').close();restoringDraft=true;
   const note={id:conflict?null:d.editing,type:statusOptions[d.fields.type]?d.fields.type:defaultRecordType(),date:d.fields.date,status:d.fields.status,title:d.fields.title,body:'',bodyHtml:d.bodyHtml,reference:d.fields.reference,url:d.fields.url,author:d.fields.author,journalKind:d.fields.journalKind,issueTrack:d.fields.issueTrack,tags:d.fields.tagsInput.split(/[,，]/).map(t=>t.trim()).filter(Boolean),pinned:d.pinned,attachments:d.attachments,relatedResources:d.relatedResources};
   note.folderId=d.fields.recordFolder??existing?.folderId;

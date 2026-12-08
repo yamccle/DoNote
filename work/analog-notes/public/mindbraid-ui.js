@@ -584,7 +584,7 @@
     const enterMap = async () => {
       if (state.editing) {
         if (state.dirty) {
-          if (!confirm('当前 Markdown 编辑区有未保存的修改，是否先保存再切换到思维导图？')) return;
+          if (!(await donoteConfirm('当前 Markdown 编辑区有未保存的修改，是否先保存再切换到思维导图？', { title: '保存修改', confirmText: '保存并切换' }))) return;
           await save();
           if (state.dirty) return;
         }

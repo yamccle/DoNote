@@ -92,7 +92,7 @@ async function refreshBridgeLists(){
   button.onclick=async()=>{
    const agent=agents.agents.find(item=>item.id===button.dataset.subtitleAgent);
    const enabled=agent.scopes.includes('subtitles:read')&&agent.scopes.includes('subtitles:write');
-   if(!enabled&&!confirm('允许「'+agent.name+'」按需读取当前工作台的视频字幕并写回译文？原视频不会发送。'))return;
+   if(!enabled&&!(await donoteConfirm('允许「'+agent.name+'」按需读取当前工作台的视频字幕并写回译文？原视频不会发送。',{title:'启用字幕翻译权限',confirmText:'允许启用'})))return;
    button.disabled=true;
    try{
     await bridgeApi('/api/admin/agents/'+agent.id+'/subtitle-scopes',{method:'POST',body:{
@@ -104,7 +104,7 @@ async function refreshBridgeLists(){
    finally{button.disabled=false;}
   };
  }
- $('bridgeAgentList').querySelectorAll('[data-revoke-agent]').forEach(button=>button.onclick=async()=>{if(!confirm('撤销并删除此助手凭证？删除后令牌立即失效且从列表移除，尚未同步的任务会被拒绝；已经写入的记录会保留。'))return;try{await bridgeApi('/api/admin/agents/'+button.dataset.revokeAgent+'/revoke',{method:'POST',body:{}});await refreshBridgeLists();bridgeStatus('助手凭证已撤销并删除。')}catch(e){bridgeStatus(e.message,true)}});
+ $('bridgeAgentList').querySelectorAll('[data-revoke-agent]').forEach(button=>button.onclick=async()=>{if(!(await donoteConfirm('撤销并删除此助手凭证？删除后令牌立即失效且从列表移除，尚未同步的任务会被拒绝；已经写入的记录会保留。',{title:'撤销助手凭证',confirmText:'撤销并删除',danger:true})))return;try{await bridgeApi('/api/admin/agents/'+button.dataset.revokeAgent+'/revoke',{method:'POST',body:{}});await refreshBridgeLists();bridgeStatus('助手凭证已撤销并删除。')}catch(e){bridgeStatus(e.message,true)}});
  const stateNames={pending:'待同步',applied:'已写入',rejected:'未写入'};
  const ordered=[...tasks.tasks].sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||'')),pending=ordered.filter(t=>t.state==='pending').length,rejected=ordered.filter(t=>t.state==='rejected').length;
  const shown=(bridgeTaskFilter==='recent'?ordered:ordered.filter(t=>t.state===bridgeTaskFilter)).slice(0,5);

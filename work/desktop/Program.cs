@@ -283,6 +283,7 @@ internal sealed partial class WorkspaceWindow : Form
             web.Settings.IsStatusBarEnabled = false;
             web.Settings.AreHostObjectsAllowed = false;
             web.Settings.IsWebMessageEnabled = true;
+            AttachScriptDialogGuard(this, web);
             web.SetVirtualHostNameToFolderMapping(WorkspaceHost, assets, CoreWebView2HostResourceAccessKind.Deny);
             web.NavigationStarting += (s, e) =>
             {

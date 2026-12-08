@@ -616,21 +616,21 @@
 
     const state = { file, blob, text: '', dirty: false, editing: false };
     let liveTimer = 0;
-    const guardClick = event => {
+    const guardClick = async event => {
       if (!state.dirty) return;
       const close = event.target.closest?.('[data-close="reader"]');
       if (!close) return;
       event.preventDefault();
       event.stopPropagation();
-      if (confirm('有未保存的修改，确定关闭？')) {
+      if (await donoteConfirm('有未保存的修改，确定关闭？', { title: '未保存的修改', confirmText: '确定关闭', danger: true })) {
         state.dirty = false;
         close.click();
       }
     };
-    const guardCancel = event => {
+    const guardCancel = async event => {
       if (!state.dirty) return;
       event.preventDefault();
-      if (confirm('有未保存的修改，确定关闭？')) {
+      if (await donoteConfirm('有未保存的修改，确定关闭？', { title: '未保存的修改', confirmText: '确定关闭', danger: true })) {
         state.dirty = false;
         reader.close();
       }
@@ -660,8 +660,8 @@
 
     state.text = await blob.text();
     if (!reader.open || !panel.isConnected) return;
-    const navigate = (record, targetFile, anchor) => {
-      if (state.dirty && !confirm('当前有未保存的修改，仍要跳转？')) return;
+    const navigate = async (record, targetFile, anchor) => {
+      if (state.dirty && !(await donoteConfirm('当前有未保存的修改，仍要跳转？', { title: '未保存的修改', confirmText: '仍要跳转', danger: true }))) return;
       state.dirty = false;
       void openNestedMarkdown(targetFile, anchor);
     };
@@ -729,17 +729,17 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
     closeButton.onclick = () => reader.close();
-    backButton.onclick = () => {
-      if (state.dirty && !confirm('当前有未保存的修改，仍要返回？')) return;
+    backButton.onclick = async () => {
+      if (state.dirty && !(await donoteConfirm('当前有未保存的修改，仍要返回？', { title: '未保存的修改', confirmText: '仍要返回', danger: true }))) return;
       state.dirty = false;
       goBackMarkdown();
     };
-    editButton.onclick = () => {
+    editButton.onclick = async () => {
       if (!state.editing) {
         enterEdit();
         return;
       }
-      if (state.dirty && !confirm('放弃未保存的修改？')) return;
+      if (state.dirty && !(await donoteConfirm('放弃未保存的修改？', { title: '未保存的修改', confirmText: '放弃修改', danger: true }))) return;
       exitEdit();
     };
     saveButton.onclick = () => void save();

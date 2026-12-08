@@ -661,7 +661,7 @@ async function ensureBackupImportSpace(backup){
   }
   const space=await ensureBackupImportSpace({...backup,records:duplicates.records});
   const skipped=duplicates.existing+duplicates.content;
-  if(!confirm('将向「'+activeProfile().name+'」导入 '+duplicates.records.length+' 条记录及其附件。\n跳过 '+skipped+' 条重复记录（编号重复 '+duplicates.existing+' 条，内容相同 '+duplicates.content+' 条）。\n附件约 '+sizeLabel(space.bytes)+'，已通过空间检查。是否继续？'))return;
+  if(!(await donoteConfirm('将向「'+activeProfile().name+'」导入 '+duplicates.records.length+' 条记录及其附件。\n跳过 '+skipped+' 条重复记录（编号重复 '+duplicates.existing+' 条，内容相同 '+duplicates.content+' 条）。\n附件约 '+sizeLabel(space.bytes)+'，已通过空间检查。是否继续？',{title:'确认导入备份',confirmText:'继续导入'})))return;
   message.textContent='空间检查通过，正在验证备份文件…';
   const staged=await stageBackupRecords(duplicates.records,zip,activeProfile(),(name,done,total)=>{
    message.textContent='正在验证 '+name+' · '+sizeLabel(done)+' / '+sizeLabel(total);

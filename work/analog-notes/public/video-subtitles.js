@@ -433,9 +433,9 @@ function mountVideoSubtitles(session,blob,content){
    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'
   });
  };
- button('generate').onclick=()=>{
+ button('generate').onclick=async()=>{
   if(!videoSubtitleHost){videoSubtitleJobStatus(job,'请在 DoNote Windows 桌面版使用本地识别。');return}
-  if(job.kind||(job.cues.length&&!confirm('新字幕会替换当前字幕，确定重新识别吗？')))return;
+  if(job.kind||(job.cues.length&&!(await donoteConfirm('新字幕会替换当前字幕，确定重新识别吗？',{title:'重新识别字幕',confirmText:'重新识别',danger:true}))))return;
   job.auto?.controller.abort();
   const autoOn=autoToggle.checked&&!!videoSubtitleHost;
   job.auto={enabled:autoOn,controller:new AbortController(),queue:[],done:0,failure:'',running:false};
@@ -481,7 +481,7 @@ function mountVideoSubtitles(session,blob,content){
     void openAiModelSettings('subtitle');return;
    }
    const replacement = job.cues.some(cue => cue.zh?.trim()) ? '已有中文字幕将重新翻译。' : '';
-   if (!confirm('将英文字幕文本发送至你配置的 AI / API 服务。' + replacement + '继续吗？')) return;
+   if (!(await donoteConfirm('将英文字幕文本发送至你配置的 AI / API 服务。' + replacement + '继续吗？', { title: '确认发送至 AI 翻译', confirmText: '继续翻译' }))) return;
   }
   const controller = new AbortController();
   const batch = [];

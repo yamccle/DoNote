@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收来自工作台的 open-live-webpage 命令、目标 URL 及记录/账户标识。
- * [OUTPUT]: 在通过真实 DNS 公网 IP 校验后创建受限无痕 WebView2 原网页摘录窗口，拦截任何内网子资源请求并回传选中摘录。
+ * [OUTPUT]: 创建受限无痕 WebView2 原网页摘录窗、独立伴随阅读窗，并提供 WebView2 ScriptDialogOpening 宿主兜底拦截（以 DoNote 为标题接管脚本弹窗）。
  * [POS]: WorkspaceWindow 的原网页阅读与划线摘录分部类，与 DesktopDiagnostics 防 SSRF 校验协同工作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -203,6 +203,7 @@ internal sealed partial class WorkspaceWindow
             cw.Settings.IsStatusBarEnabled = false;
             cw.Settings.AreHostObjectsAllowed = false;
             cw.Settings.IsWebMessageEnabled = false;
+            AttachScriptDialogGuard(win, cw);
             string workspaceAssets = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workspace");
             cw.SetVirtualHostNameToFolderMapping(WorkspaceHost, workspaceAssets, CoreWebView2HostResourceAccessKind.Deny);
             cw.NewWindowRequested += (s, e) => { e.Handled = true; };
@@ -222,5 +223,33 @@ internal sealed partial class WorkspaceWindow
             DesktopDiagnostics.WriteCrashLog("OpenCompanionReaderWindow", error);
             if (!win.IsDisposed) win.Close();
         }
+    }
+
+    private static void AttachScriptDialogGuard(Form owner, CoreWebView2 web)
+    {
+        web.Settings.AreDefaultScriptDialogsEnabled = false;
+        web.ScriptDialogOpening += (s, e) =>
+        {
+            var deferral = e.GetDeferral();
+            Action show = () =>
+            {
+                try
+                {
+                    if (e.Kind == CoreWebView2ScriptDialogKind.Confirm || e.Kind == CoreWebView2ScriptDialogKind.Beforeunload)
+                    {
+                        if (MessageBox.Show(owner, e.Message, "DoNote", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
+                            e.Accept();
+                    }
+                    else
+                    {
+                        MessageBox.Show(owner, e.Message, "DoNote", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        e.Accept();
+                    }
+                }
+                finally { deferral.Complete(); }
+            };
+            if (!owner.IsDisposed && owner.IsHandleCreated) owner.BeginInvoke(show);
+            else show();
+        };
     }
 }

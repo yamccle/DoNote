@@ -291,9 +291,9 @@
         renderAll(true); toast('已新建思维导图：' + created.title);
       });
     };
-    dialog.querySelector('#ktDeleteMapBtn').onclick = () => {
+    dialog.querySelector('#ktDeleteMapBtn').onclick = async () => {
       const cm = activeCustomMap();
-      if (!cm || !confirm('确定删除思维导图「' + cm.title + '」？（库内原文档不会被删除）')) return;
+      if (!cm || !(await donoteConfirm('确定删除思维导图「' + cm.title + '」？（库内原文档不会被删除）', { title: '确认删除思维导图', confirmText: '删除', danger: true }))) return;
       window.DoNoteKnowledgeBoards?.deleteCustomMap(cm.id);
       rootId = graph.hubs[0]?.id || ''; selectedId = ''; renderAll(true);
       toast('已删除思维导图：' + cm.title + '（库内原文档未受影响）');
@@ -465,7 +465,7 @@
     if (customPositions.has(posKey)) actions.push({ label: '重置此节点位置', run: () => { recordUndo(); customPositions.delete(posKey); saveCustomPositions(); renderAll(false); } });
     if (isCustomMapRoot() && n.record) actions.push({ label: '从当前导图移出', run: () => { recordUndo(); window.DoNoteKnowledgeBoards?.removeNodeFromCustomMap(rootId, n.id); if (selectedId === n.id) selectedId = ''; renderAll(false); toast('已从当前导图移出'); } });
     if (n.record && ((n.record.tags || []).includes('画布便签') || (n.record.tags || []).includes('画布图集'))) {
-      actions.push({ label: '删除此便签 / 图片夹', run: async () => { if (!confirm('确定永久删除此画布便签 / 图片夹？')) return; if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(n.id)) { if (selectedId === n.id) selectedId = ''; toast('已删除画布便签'); refresh(false); } } });
+      actions.push({ label: '删除此便签 / 图片夹', run: async () => { if (!(await donoteConfirm('确定永久删除此画布便签 / 图片夹？', { title: '确认永久删除', confirmText: '删除', danger: true }))) return; if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(n.id)) { if (selectedId === n.id) selectedId = ''; toast('已删除画布便签'); refresh(false); } } });
     }
     openContextMenuAt(ev, actions);
   }
@@ -680,7 +680,7 @@
           toast('已从当前导图移出（原文档已保留）');
         },
         onDeleteCanvasRecord: async id => {
-          if (!confirm('确定永久删除此画布便签 / 图片夹？')) return;
+          if (!(await donoteConfirm('确定永久删除此画布便签 / 图片夹？', { title: '确认永久删除', confirmText: '删除', danger: true }))) return;
           if (await window.DoNoteKnowledgeBoards?.deleteCanvasRecord(id)) {
             if (selectedId === id) selectedId = '';
             toast('已删除画布便签 / 图片夹');

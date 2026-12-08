@@ -246,7 +246,7 @@ function mountVideoFrameNotes(session, video, hint, content) {
     else updated[index] = note;
     void persist(updated, '批注已保存');
   }, {signal});
-  list.addEventListener('click', event => {
+  list.addEventListener('click', async event => {
     const button = event.target.closest('[data-frame-action]');
     if (!button) return;
     const note = notes.find(item => item.id === button.closest('li').dataset.frameId);
@@ -261,7 +261,7 @@ function mountVideoFrameNotes(session, video, hint, content) {
       player.scrollIntoView({block: 'nearest'});
     } else if (button.dataset.frameAction === 'edit') {
       edit(note);
-    } else if (confirm('删除这条定格批注？')) {
+    } else if (await donoteConfirm('删除这条定格批注？', { title: '确认删除定格批注', confirmText: '删除', danger: true })) {
       void persist(notes.filter(item => item.id !== note.id), '批注已删除');
     }
   }, {signal});

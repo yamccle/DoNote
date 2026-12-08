@@ -624,3 +624,68 @@ main.is-switching :is(#records,.library-controls,.filterrow,.searchrow){content-
 :root.desktop-host .topbar {
   display: none !important;
 }
+/* 全局内置确认弹窗（替代浏览器原生 confirm，避免暴露虚拟域名） */
+dialog.donote-confirm-dialog {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 16px);
+  background: var(--surface);
+  color: var(--ink);
+  width: min(420px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  box-shadow: var(--shadow-float, 0 24px 56px -16px rgba(15, 23, 42, 0.28));
+  overflow: hidden;
+}
+dialog.donote-confirm-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(4px);
+}
+.donote-confirm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 16px;
+}
+.donote-confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.donote-confirm-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.donote-confirm-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-soft, var(--muted));
+  white-space: pre-line;
+  word-break: break-word;
+}
+.donote-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+.donote-confirm-actions button {
+  min-width: 74px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: var(--radius-control, 10px);
+  font-size: 13px;
+  font-weight: 600;
+}
+.donote-confirm-actions .danger.donote-confirm-ok {
+  background: #c93b3b;
+  border-color: #c93b3b;
+  color: #ffffff;
+}
+.donote-confirm-actions .danger.donote-confirm-ok:hover {
+  background: #b02e2e;
+  border-color: #b02e2e;
+}

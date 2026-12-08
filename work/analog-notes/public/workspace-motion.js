@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取工作台视图状态、记录列表、主题与用户交互事件。
- * [OUTPUT]: 提供 Ctrl+K 全局聚光灯指令面板、资料库画廊/列表切换、问题与计划交互式拖拽看板及微交互动效。
+ * [OUTPUT]: 提供 Ctrl+K 全局聚光灯指令面板、全局内置确认弹窗（donoteConfirm）、资料库画廊/列表切换、问题与计划交互式拖拽看板及微交互动效。
  * [POS]: 挂载于主渲染流程末端的新世代交互增强层，保持原有记录存储与筛选契约完全兼容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -545,3 +545,73 @@
     }
   };
 })();
+
+let donoteConfirmQueue = Promise.resolve();
+function donoteConfirm(message, options = {}) {
+  const tr = t => (window.DoNoteI18n?.translateText ? window.DoNoteI18n.translateText(t) : t);
+  const run = () => new Promise(resolve => {
+    let dialog = document.getElementById('donoteConfirmDialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'donoteConfirmDialog';
+      dialog.className = 'donote-confirm-dialog';
+      dialog.setAttribute('aria-modal', 'true');
+      dialog.innerHTML =
+        '<div class="donote-confirm-card">' +
+          '<div class="donote-confirm-head">' +
+            '<h3 id="donoteConfirmTitle"></h3>' +
+            '<button type="button" class="icon-button donote-confirm-x" id="donoteConfirmClose" aria-label="关闭">✕</button>' +
+          '</div>' +
+          '<p class="donote-confirm-body" id="donoteConfirmBody"></p>' +
+          '<div class="donote-confirm-actions">' +
+            '<button type="button" class="secondary" id="donoteConfirmCancel"></button>' +
+            '<button type="button" class="primary" id="donoteConfirmOk"></button>' +
+          '</div>' +
+        '</div>';
+      document.body.append(dialog);
+    }
+    const text = String(message || '').trim();
+    const inferredDanger = /删除|撤销|放弃|清空/.test(text);
+    const isDanger = options.danger ?? inferredDanger;
+    const titleEl = dialog.querySelector('#donoteConfirmTitle');
+    const bodyEl = dialog.querySelector('#donoteConfirmBody');
+    const okBtn = dialog.querySelector('#donoteConfirmOk');
+    const cancelBtn = dialog.querySelector('#donoteConfirmCancel');
+    const closeBtn = dialog.querySelector('#donoteConfirmClose');
+
+    titleEl.textContent = tr(options.title || (isDanger ? '确认删除' : '请确认'));
+    bodyEl.textContent = tr(text);
+    okBtn.textContent = tr(options.confirmText || (isDanger && /删除/.test(text) ? '删除' : '确定'));
+    cancelBtn.textContent = tr(options.cancelText || '取消');
+    okBtn.className = isDanger ? 'danger donote-confirm-ok' : 'primary donote-confirm-ok';
+
+    let settled = false;
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      dialog.removeEventListener('cancel', onCancel);
+      dialog.removeEventListener('click', onBackdrop);
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      closeBtn.onclick = null;
+      if (dialog.open) dialog.close();
+      resolve(result);
+    };
+    const onCancel = ev => { ev.preventDefault(); finish(false); };
+    const onBackdrop = ev => { if (ev.target === dialog) finish(false); };
+
+    dialog.addEventListener('cancel', onCancel);
+    dialog.addEventListener('click', onBackdrop);
+    okBtn.onclick = () => finish(true);
+    cancelBtn.onclick = () => finish(false);
+    closeBtn.onclick = () => finish(false);
+
+    if (dialog.open) dialog.close();
+    dialog.showModal();
+    (isDanger ? cancelBtn : okBtn).focus();
+  });
+  const next = donoteConfirmQueue.then(run, run);
+  donoteConfirmQueue = next.catch(() => {});
+  return next;
+}
+window.donoteConfirm = donoteConfirm;

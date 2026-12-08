@@ -148,7 +148,7 @@ function openPdfResearchDialog(initialFileId){
     if(!config?.model){status.textContent='请先在模型设置中配置 AI 服务。';return;}
     const question=dialog.querySelector('[data-question]').value.trim();
     if(!question){status.textContent='请输入要回答的问题。';return;}
-    if(!confirm('将问题与当前显示的原文段落发送给你配置的 AI 服务。继续吗？'))return;
+    if(!(await donoteConfirm('将问题与当前显示的原文段落发送给你配置的 AI 服务。继续吗？',{title:'确认发送至 AI',confirmText:'继续发送'})))return;
     if(controller)return;
     if(appState.activeId!==profileId){status.textContent='工作台已切换。';return;}
     const evidence=activeEvidence;

@@ -263,10 +263,10 @@
       ctx.renderBody();
     };
 
-    wysiwygBtn.onclick = () => {
+    wysiwygBtn.onclick = async () => {
       if (mode === 'read') void enterWysiwyg();
       else {
-        if (ctx.state.dirty && !confirm('有未保存修改，确定退出所见即所得编辑？')) return;
+        if (ctx.state.dirty && !(await donoteConfirm('有未保存修改，确定退出所见即所得编辑？', { title: '未保存的修改', confirmText: '退出编辑', danger: true }))) return;
         ctx.state.dirty = false;
         void exitWysiwyg();
       }
