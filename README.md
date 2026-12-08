@@ -1,6 +1,6 @@
 # DoNote · 本地优先的知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r167%20(26.1167.0113)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r167)
+[![Latest Release](https://img.shields.io/badge/Release-r168%20(26.1168.0114)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r168)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-28785a?style=flat-square)](#系统架构与仓库导览)
 [![Folder Sync](https://img.shields.io/badge/Sync-Cloud%20folder-6d529e?style=flat-square)](#5-云盘文件夹多端协同)
@@ -11,7 +11,7 @@
 
 - **本地优先**。记录、原始附件和阅读进度默认保存在本机。支持离线 OCR、全文检索、本地语音识别和本地/云端加速翻译。程序安装、覆盖升级与默认卸载均完整保留用户资料与本地模型。
 - **云盘文件夹多端协同**。两台电脑选择同一个云盘同步文件夹，就能对齐资料目录。附件在打开时读取并核对 SHA-256。
-- **当前正式版**为 **[r167 · 26.1167.0113](https://github.com/yamccle/DoNote/releases/tag/r167)**（**完整包 + 增量补丁同步发布**）：新增离线 **Milkdown Crepe 写作台**（所见即所得、零语法门槛新手格式栏、`/` 快捷插入、KaTeX 公式、双链与 PDF 页码直达、`md-preview` 内联切换与实时字数统计、鼠标滚轮与窄屏自适应）；侧边栏「创作与研究」三色协调分组（写作台 / 研究工坊 / 知识脉络）；**全面加固桌面端在线更新与安装器**（4 路并发拉取清单、HTTP `Range` 断点续传与 45s 停滞超时、权限/磁盘预检、只读文件与进程句柄重试、回退备份目录与 `%LOCALAPPDATA%\DoNote\logs\update.log` 诊断日志）。同时提供完整安装向导、便携绿色包与 `r166 → r167` 增量补丁。构建源码见 [r167 标签](https://github.com/yamccle/DoNote/tree/r167)。
+- **当前正式版**为 **[r168 · 26.1168.0114](https://github.com/yamccle/DoNote/releases/tag/r168)**（**增量补丁发布**，仅约 638 KB）：新增**AI 移动硬盘跨电脑便携/主口令加密模式**（`PBKDF2 + AES-256-CBC + HMAC-SHA256` 写入 `Data\ai-hub-portable.json`，支持密码备注、本机记住免重输与「仅清空 AI 凭证」不丢文献）、**Antigravity 风格双栏设置中心**（6 大分区、多分辨率适配与 Toast 避让），以及**新一代空间工作台全面重构优化**（浮层 `@` 速跳、Container-Query 响应式 3 卡 Neo-Bento、继续精读进度环与最近研究动态流、线性 SVG 多标签条）。GitHub 本次仅上传 `r167 → r168` 增量补丁，完整安装包与自动更新桥接请使用 [r167](https://github.com/yamccle/DoNote/releases/tag/r167)；构建源码见 [r168 标签](https://github.com/yamccle/DoNote/tree/r168)。
 
 ---
 
