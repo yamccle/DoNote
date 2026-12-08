@@ -404,12 +404,18 @@
     render();
   }
 
+  function getUnlockedDeck() {
+    const unlocked = unlockedSet(activeProfile());
+    return ACHIEVEMENT_CARDS.filter(c => unlocked.has(c.kind));
+  }
+
   function populateFlashcardDialog(card, isUnlocked) {
     const dialog = $('analogFlashcard');
     if (!dialog || !card) return;
     currentPreviewKind = card.kind;
+    dialog.dataset.currentKind = card.kind;
     const titleEl = $('analogFlashcardTitle');
-    if (titleEl) titleEl.textContent = 'DoNote · 典藏闪卡 NO.' + card.number + ' · ' + card.title;
+    if (titleEl) titleEl.textContent = '典藏闪卡 · NO.' + card.number + ' ' + card.title;
     const flip = $('flashcardFlip');
     if (flip) {
       flip.setAttribute('aria-pressed', 'false');
@@ -432,32 +438,66 @@
       saveBtn.textContent = isUnlocked ? '进入成就殿宇' : '前往成就殿宇查看进度';
       saveBtn.disabled = false;
     }
-    const cardDialog = $('analogFlashcard');
-    if (cardDialog && !cardDialog.dataset.deckNavBound) {
-      cardDialog.dataset.deckNavBound = '1';
-      const foot = cardDialog.querySelector('.modalfoot') || cardDialog;
+    const unlockedDeck = getUnlockedDeck();
+    const deckIdx = unlockedDeck.findIndex(c => c.kind === card.kind);
+    const canBrowse = isUnlocked && unlockedDeck.length > 1 && deckIdx >= 0;
+    const hintEl = dialog.querySelector('.analog-flashcard-body > p');
+    if (hintEl) {
+      hintEl.textContent = canBrowse
+        ? '点击卡片翻面 · 使用 ← / → 切换已解锁典藏'
+        : '点击卡片翻面，解锁更多里程碑后可在此连续翻阅';
+    }
+    const foot = dialog.querySelector('.about-donote-foot, .modalfoot');
+    if (foot && !dialog.dataset.deckNavBound) {
+      dialog.dataset.deckNavBound = '1';
       const navWrap = document.createElement('div');
-      navWrap.style.cssText = 'display:inline-flex;gap:6px;margin-right:auto';
+      navWrap.id = 'flashcardDeckNav';
+      navWrap.className = 'flashcard-deck-nav';
       const stepCard = delta => {
-        const curIdx = ACHIEVEMENT_CARDS.findIndex(c => c.kind === cardDialog.dataset.currentKind);
-        const nextCard = ACHIEVEMENT_CARDS[(Math.max(0, curIdx) + delta + ACHIEVEMENT_CARDS.length) % ACHIEVEMENT_CARDS.length];
-        populateFlashcardDialog(nextCard, unlockedSet(activeProfile()).has(nextCard.kind));
+        const deck = getUnlockedDeck();
+        if (deck.length <= 1) return;
+        const curIdx = deck.findIndex(c => c.kind === dialog.dataset.currentKind);
+        if (curIdx < 0) return;
+        const nextCard = deck[(curIdx + delta + deck.length) % deck.length];
+        populateFlashcardDialog(nextCard, true);
       };
       const prevBtn = document.createElement('button');
-      prevBtn.type = 'button'; prevBtn.className = 'secondary'; prevBtn.textContent = '← 上一张';
+      prevBtn.type = 'button';
+      prevBtn.id = 'flashcardPrevBtn';
+      prevBtn.className = 'flashcard-nav-btn';
+      prevBtn.setAttribute('aria-label', '上一张已解锁典藏');
+      prevBtn.title = '上一张（←）';
+      prevBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>';
       prevBtn.onclick = () => stepCard(-1);
+
+      const counter = document.createElement('span');
+      counter.id = 'flashcardNavCounter';
+      counter.className = 'flashcard-nav-counter';
+
       const nextBtn = document.createElement('button');
-      nextBtn.type = 'button'; nextBtn.className = 'secondary'; nextBtn.textContent = '下一张 →';
+      nextBtn.type = 'button';
+      nextBtn.id = 'flashcardNextBtn';
+      nextBtn.className = 'flashcard-nav-btn';
+      nextBtn.setAttribute('aria-label', '下一张已解锁典藏');
+      nextBtn.title = '下一张（→）';
+      nextBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
       nextBtn.onclick = () => stepCard(1);
-      navWrap.append(prevBtn, nextBtn);
-      foot.prepend(navWrap);
-      cardDialog.addEventListener('keydown', ev => {
-        if (!cardDialog.open) return;
+
+      navWrap.append(prevBtn, counter, nextBtn);
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'flashcard-foot-actions';
+      while (foot.firstChild) actionsWrap.append(foot.firstChild);
+      foot.append(navWrap, actionsWrap);
+      dialog.addEventListener('keydown', ev => {
+        if (!dialog.open) return;
         if (ev.key === 'ArrowLeft') { ev.preventDefault(); stepCard(-1); }
         else if (ev.key === 'ArrowRight') { ev.preventDefault(); stepCard(1); }
       });
     }
-    if (cardDialog) cardDialog.dataset.currentKind = card.kind;
+    const navWrap = dialog.querySelector('#flashcardDeckNav');
+    const counterEl = dialog.querySelector('#flashcardNavCounter');
+    if (navWrap) navWrap.hidden = !canBrowse;
+    if (counterEl && canBrowse) counterEl.textContent = (deckIdx + 1) + ' / ' + unlockedDeck.length;
   }
 
   async function openCardPreview(kind = 'analog-v1', forceUnlockOrigin = false) {
