@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 接收窗口消息、DPI 变更及前端 WebView2 发送的 chrome 主题/栏目同步指令。
- * [OUTPUT]: 提供无边框现代自绘标题栏、DPI 自适应布局、窗口拖拽缩放与日夜色彩同步。
+ * [OUTPUT]: 提供无边框现代自绘标题栏、DPI 自适应布局、常态隐形缩放边框（8 方向含 14px 角落热区与 1px 主题描边）、最大化零边距贴边与日夜色彩同步。
  * [POS]: WorkspaceWindow 的窗口框体分部类，与工作台瓷白/深空主题保持零色差衔接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -109,6 +109,30 @@ internal sealed partial class WorkspaceWindow
         return (int)Math.Round(pixels * chromeDpi / (double)StandardDpi);
     }
 
+    private int ResizeBorderThickness
+    {
+        get { return Math.Max(4, ScaleChrome(5)); }
+    }
+
+    private void SyncResizePadding()
+    {
+        // Normal 态留出极细同色缩放热区，避免 WebView2 与标题栏覆盖边缘导致 WM_NCHITTEST 失效；最大化时清零贴边。
+        Padding target = WindowState == FormWindowState.Normal
+            ? new Padding(ResizeBorderThickness)
+            : Padding.Empty;
+        if (Padding != target) Padding = target;
+    }
+
+    protected override void OnPaint(PaintEventArgs args)
+    {
+        base.OnPaint(args);
+        if (WindowState == FormWindowState.Normal && ClientSize.Width > 1 && ClientSize.Height > 1)
+        {
+            using (var pen = new Pen(chromeDivider))
+                args.Graphics.DrawRectangle(pen, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+        }
+    }
+
     private static Bitmap LoadCaptionWordmark(string name)
     {
         using (var stream = typeof(WorkspaceWindow).Assembly.GetManifestResourceStream(name))
@@ -130,6 +154,7 @@ internal sealed partial class WorkspaceWindow
     protected override void OnLoad(EventArgs args)
     {
         chromeDpi = DeviceDpi;
+        SyncResizePadding();
         var area = Screen.FromHandle(Handle).WorkingArea;
         var size = new Size(ScaleChrome(PreferredWorkspaceSize.Width), ScaleChrome(PreferredWorkspaceSize.Height));
         SetWorkspaceWorkArea(area, new Rectangle(area.Location, size), true);
@@ -140,8 +165,11 @@ internal sealed partial class WorkspaceWindow
     private void InstallWindowChrome()
     {
         FormBorderStyle = FormBorderStyle.None;
+        ResizeRedraw = true;
+        DoubleBuffered = true;
         // Match the caption background during maximize, restore and redraw.
         BackColor = chromeBackground;
+        SyncResizePadding();
 
         var titleBar = chromePanel = new Panel { Dock = DockStyle.Top, Height = 42, BackColor = chromeBackground };
         titleBar.Paint += (sender, args) =>
@@ -267,9 +295,10 @@ internal sealed partial class WorkspaceWindow
         Resize += (sender, args) =>
         {
             bool maximized = WindowState == FormWindowState.Maximized;
-
+            SyncResizePadding();
             maximizeButton.AccessibleName = maximized ? "还原" : "最大化";
             maximizeButton.Invalidate();
+            Invalidate();
         };
     }
 
@@ -389,6 +418,7 @@ internal sealed partial class WorkspaceWindow
             var rect = (Rect)Marshal.PtrToStructure(message.LParam, typeof(Rect));
             var recommended = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
             base.WndProc(ref message);
+            SyncResizePadding();
             SetWorkspaceWorkArea(Screen.FromRectangle(recommended).WorkingArea, recommended, false);
             if (adaptChromeLayout != null) adaptChromeLayout();
             Invalidate(true);
@@ -401,19 +431,24 @@ internal sealed partial class WorkspaceWindow
             Point screenPoint = new Point(unchecked((short)((long)message.LParam & 0xffff)),
                 unchecked((short)(((long)message.LParam >> 16) & 0xffff)));
             Point clientPoint = PointToClient(screenPoint);
-            int grip = ScaleChrome(6);
-            bool left = clientPoint.X >= 0 && clientPoint.X < grip;
-            bool right = clientPoint.X < ClientSize.Width && clientPoint.X >= ClientSize.Width - grip;
-            bool top = clientPoint.Y >= 0 && clientPoint.Y < grip;
-            bool bottom = clientPoint.Y < ClientSize.Height && clientPoint.Y >= ClientSize.Height - grip;
-            if (left && top) message.Result = (IntPtr)HtTopLeft;
-            else if (right && top) message.Result = (IntPtr)HtTopRight;
-            else if (left && bottom) message.Result = (IntPtr)HtBottomLeft;
-            else if (right && bottom) message.Result = (IntPtr)HtBottomRight;
-            else if (left) message.Result = (IntPtr)HtLeft;
-            else if (right) message.Result = (IntPtr)HtRight;
-            else if (top) message.Result = (IntPtr)HtTop;
-            else if (bottom) message.Result = (IntPtr)HtBottom;
+            int edge = ResizeBorderThickness + 1;
+            int corner = ScaleChrome(14);
+            bool onLeft = clientPoint.X >= 0 && clientPoint.X < edge;
+            bool onRight = clientPoint.X <= ClientSize.Width && clientPoint.X >= ClientSize.Width - edge;
+            bool onTop = clientPoint.Y >= 0 && clientPoint.Y < edge;
+            bool onBottom = clientPoint.Y <= ClientSize.Height && clientPoint.Y >= ClientSize.Height - edge;
+            bool nearLeft = clientPoint.X < corner;
+            bool nearRight = clientPoint.X >= ClientSize.Width - corner;
+            bool nearTop = clientPoint.Y < corner;
+            bool nearBottom = clientPoint.Y >= ClientSize.Height - corner;
+            if ((onLeft && nearTop) || (onTop && nearLeft)) message.Result = (IntPtr)HtTopLeft;
+            else if ((onRight && nearTop) || (onTop && nearRight)) message.Result = (IntPtr)HtTopRight;
+            else if ((onLeft && nearBottom) || (onBottom && nearLeft)) message.Result = (IntPtr)HtBottomLeft;
+            else if ((onRight && nearBottom) || (onBottom && nearRight)) message.Result = (IntPtr)HtBottomRight;
+            else if (onLeft) message.Result = (IntPtr)HtLeft;
+            else if (onRight) message.Result = (IntPtr)HtRight;
+            else if (onTop) message.Result = (IntPtr)HtTop;
+            else if (onBottom) message.Result = (IntPtr)HtBottom;
             return;
         }
         base.WndProc(ref message);
@@ -515,6 +550,7 @@ internal sealed partial class WorkspaceWindow
         chromeAiStatus.FlatAppearance.MouseOverBackColor = hover;
         chromeAiStatus.FlatAppearance.MouseDownBackColor = pressed;
         chromePanel.Invalidate();
+        Invalidate();
     }
 
     private static Color MixChromeColor(Color background, Color foreground, int amount)
