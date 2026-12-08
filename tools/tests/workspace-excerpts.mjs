@@ -292,8 +292,9 @@ async function testBackupRestoreDrill(page, seeded, closeReader) {
   }, seeded);
 
   await page.evaluate(() => document.getElementById('backupBtn').click());
-  page.once('dialog', dialog => dialog.accept());
   await page.locator('#restoreLargeBackupFolder').click();
+  await page.locator('#donoteConfirmDialog[open]').waitFor({ timeout: 6000 });
+  await page.locator('#donoteConfirmOk').click();
   await page.waitForFunction(() => /导入完成：新增/.test(document.getElementById('importMessage')?.textContent || ''));
   await page.locator('#backup [data-close="backup"]').click();
 
@@ -356,8 +357,9 @@ async function testBackupRestoreDrill(page, seeded, closeReader) {
   }, { ...drill, pdfFileId: seeded.pdfFileId });
 
   await page.evaluate(() => document.getElementById('backupBtn').click());
-  page.once('dialog', dialog => dialog.accept());
   await page.locator('#restoreLargeBackupFolder').click();
+  await page.locator('#donoteConfirmDialog[open]').waitFor({ timeout: 6000 });
+  await page.locator('#donoteConfirmOk').click();
   await page.waitForFunction(() => /导入完成：新增 1 条/.test(document.getElementById('importMessage')?.textContent || ''));
   await page.locator('#backup [data-close="backup"]').click();
 

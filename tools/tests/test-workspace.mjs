@@ -417,8 +417,9 @@ async function testDraft(page) {
   await page.waitForFunction(() => ready);
   assert.equal(await page.evaluate(name => records.some(note => note.title === name), title), false);
   await page.evaluate(() => document.getElementById('backupBtn').click());
-  page.once('dialog', dialog => dialog.accept());
   await page.locator('#restoreDraft').click();
+  await page.locator('#donoteConfirmDialog[open]').waitFor({ timeout: 4000 });
+  await page.locator('#donoteConfirmOk').click();
   const editor = page.locator('#editor');
   await editor.waitFor();
   assert.equal(await page.locator('#title').inputValue(), title);
@@ -686,8 +687,9 @@ async function testBackgroundSubtitles(page) {
     return { recordId, ownerId, otherId, fileId: file.id, prefix: btoa(String.fromCharCode(...firstBytes)) };
   });
 
-  page.once('dialog', dialog => dialog.accept());
   await page.locator('.video-subtitles [data-act="generate"]').click();
+  await page.locator('#donoteConfirmDialog[open]').waitFor({ timeout: 4000 });
+  await page.locator('#donoteConfirmOk').click();
   await page.waitForFunction(() => qaRelease.messages.some(message => message.type === 'video-transcribe'));
   const request = await page.evaluate(() => qaRelease.messages.find(message => message.type === 'video-transcribe'));
   assert.equal(request.source, 'range-v1');
