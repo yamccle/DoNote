@@ -76,8 +76,16 @@ internal sealed partial class WorkspaceWindow
     private static readonly byte[] ModelCredentialEntropy = Encoding.UTF8.GetBytes("DoNote.AiModelService.v1");
     private static readonly byte[] AiHubEntropy = Encoding.UTF8.GetBytes("DoNote.AiHub.v1");
     private readonly JavaScriptSerializer aiHubJson = new JavaScriptSerializer { MaxJsonLength = 131072, RecursionLimit = 16 };
+    private byte[] portableSessionKey;
+    private string portableSessionVaultId;
 
     private string AiHubSettingsPath { get { return Path.Combine(dataRoot, "ai-hub-settings.bin"); } }
+
+    private PortableVaultStatus GetPortableStatus()
+    {
+        string ignored;
+        return AiPortableVault.TryLoadJson(dataRoot, ref portableSessionKey, ref portableSessionVaultId, out ignored);
+    }
 
     private static string InferProviderDisplayName(string baseUrl)
     {
@@ -260,6 +268,21 @@ internal sealed partial class WorkspaceWindow
 
     private AiHubSettings LoadAiHubSettings()
     {
+        if (AiPortableVault.Exists(dataRoot))
+        {
+            string portableJson;
+            var status = AiPortableVault.TryLoadJson(dataRoot, ref portableSessionKey, ref portableSessionVaultId, out portableJson);
+            if (!status.locked && !string.IsNullOrEmpty(portableJson))
+            {
+                try
+                {
+                    var parsed = aiHubJson.Deserialize<AiHubSettings>(portableJson);
+                    if (parsed != null) return NormalizeAiHubSettings(parsed);
+                }
+                catch { }
+            }
+            return NormalizeAiHubSettings(new AiHubSettings());
+        }
         if (!File.Exists(AiHubSettingsPath)) return MigrateLegacySettingsToHub();
         try
         {
@@ -274,7 +297,13 @@ internal sealed partial class WorkspaceWindow
     private void PersistAiHubSettingsOnly(AiHubSettings hub)
     {
         var normalized = NormalizeAiHubSettings(hub);
-        var bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(aiHubJson.Serialize(normalized)), AiHubEntropy, DataProtectionScope.CurrentUser);
+        var serialized = aiHubJson.Serialize(normalized);
+        if (AiPortableVault.Exists(dataRoot))
+        {
+            AiPortableVault.PersistUnlocked(dataRoot, serialized, portableSessionKey, portableSessionVaultId);
+            return;
+        }
+        var bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(serialized), AiHubEntropy, DataProtectionScope.CurrentUser);
         var temp = AiHubSettingsPath + ".new";
         File.WriteAllBytes(temp, bytes);
         if (File.Exists(AiHubSettingsPath)) File.Replace(temp, AiHubSettingsPath, null);
@@ -415,6 +444,7 @@ internal sealed partial class WorkspaceWindow
             reader = hub.reader,
             vision = hub.vision,
             subtitle = hub.subtitle,
+            portable = GetPortableStatus(),
             summaries = new
             {
                 reader = resolvedReader != null ? resolvedReader["providerName"] + " · " + resolvedReader["model"] : "",
@@ -461,6 +491,7 @@ internal sealed partial class WorkspaceWindow
         var action = ReadObjString(req, "action");
         try
         {
+            if (HandlePortableVaultMessage(web, action, id, req)) return true;
             var hub = LoadAiHubSettings();
             if (action == "read")
             {

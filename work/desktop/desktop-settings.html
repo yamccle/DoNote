@@ -303,6 +303,38 @@
   <button type="button" class="icon-button" data-close-ai-hub aria-label="关闭">✕</button>
  </div>
  <div class="modalbody ai-hub-body">
+  <section class="ai-hub-section ai-hub-portable-box" aria-labelledby="aiHubPortableTitle">
+   <div class="ai-hub-sec-head">
+    <div>
+     <h3 id="aiHubPortableTitle">移动硬盘跨电脑便携加密</h3>
+     <span id="aiHubPortableDesc">默认仅绑定当前电脑 Windows 账户；开启便携主口令后，移动硬盘插到家里/办公室任意电脑均可解密，记住后免重输</span>
+    </div>
+    <div class="ai-hub-portable-actions">
+     <span id="aiHubPortableBadge" class="ai-hub-badge">本机账户加密</span>
+     <button type="button" class="secondary settings-mini-btn" id="aiHubPortableUnlockBtn" hidden>立即解锁</button>
+     <button type="button" class="secondary settings-mini-btn" id="aiHubPortableToggleBtn">开启便携主口令</button>
+     <button type="button" class="secondary settings-mini-btn" id="aiHubPortableDisableBtn" hidden>关闭便携模式</button>
+    </div>
+   </div>
+   <div id="aiHubPortableHintRow" class="ai-hub-portable-hint" hidden>密码备注：<strong id="aiHubPortableHintText"></strong></div>
+   <div id="aiHubPortableForm" class="ai-hub-editor" hidden>
+    <div class="ai-hub-editor-head"><strong id="aiHubPortableFormTitle">设置便携主口令</strong><small>仅加密 AI 服务商与 API Key，忘记密码不会丢失任何文献与笔记</small></div>
+    <div class="ai-hub-form-grid">
+     <div class="field"><label for="aiHubPortablePass">便携主口令（至少 4 位）</label><input id="aiHubPortablePass" type="password" autocomplete="new-password" maxlength="256" placeholder="请设置便于记忆的口令"></div>
+     <div class="field"><label for="aiHubPortablePassConfirm">再次确认口令</label><input id="aiHubPortablePassConfirm" type="password" autocomplete="new-password" maxlength="256" placeholder="再输入一次口令"></div>
+     <div class="field ai-hub-field-span"><label for="aiHubPortableHintInput">密码备注（明文保存，防时间久了忘记）</label><input id="aiHubPortableHintInput" autocomplete="off" maxlength="120" placeholder="例如：常用数字组合 / 某词拼音缩写（切勿直接写明文密码）"></div>
+    </div>
+    <label class="ai-hub-check-row"><input id="aiHubPortableRemember" type="checkbox" checked><span>在当前电脑记住解锁状态（切换新电脑时再输一次即可）</span></label>
+    <div class="ai-hub-editor-foot">
+     <span id="aiHubPortableStatus" class="ai-hub-status-msg" role="status"></span>
+     <div class="ai-hub-editor-btns">
+      <button type="button" class="secondary settings-mini-btn" id="aiHubPortableCancelBtn">取消</button>
+      <button type="button" class="primary settings-mini-btn" id="aiHubPortableSaveBtn">启用并加密保存</button>
+     </div>
+    </div>
+   </div>
+  </section>
+
   <section class="ai-hub-section" aria-labelledby="aiHubProvidersTitle">
    <div class="ai-hub-sec-head">
     <div>
@@ -398,10 +430,47 @@
   </section>
  </div>
  <div class="modalfoot">
-  <span class="tiny">凭证仅保存在本机当前 Windows 账户加密区，不写入笔记与备份</span>
+  <span class="tiny" id="aiHubFooterNote">凭证仅保存在加密区，不写入笔记与备份；忘记便携口令只会重置 API 配置，不丢文献</span>
   <div class="right">
    <button type="button" class="secondary" data-close-ai-hub>关闭</button>
    <button type="button" class="primary" id="aiHubSaveRoutingBtn">保存大模型分配</button>
   </div>
  </div>
+</dialog>
+
+<dialog id="aiPortableUnlockDialog" aria-labelledby="aiPortableUnlockTitle">
+ <form method="dialog" id="aiPortableUnlockForm">
+  <div class="modalhead">
+   <div>
+    <h2 id="aiPortableUnlockTitle">解锁便携 AI 配置</h2>
+    <small class="ai-hub-head-sub">检测到当前移动硬盘已开启跨电脑便携主口令，输入一次即可恢复全部 API 配置</small>
+   </div>
+   <button type="button" class="icon-button" id="aiPortableUnlockCloseX" aria-label="关闭">✕</button>
+  </div>
+  <div class="modalbody ai-hub-unlock-body">
+   <div id="aiPortableUnlockHintBox" class="ai-hub-portable-hint" hidden>密码备注：<strong id="aiPortableUnlockHintText"></strong></div>
+   <div class="field">
+    <label for="aiPortableUnlockPass">请输入便携主口令</label>
+    <input id="aiPortableUnlockPass" type="password" autocomplete="current-password" maxlength="256" placeholder="输入你设置的便携主口令">
+   </div>
+   <label class="ai-hub-check-row"><input id="aiPortableUnlockRemember" type="checkbox" checked><span>在这台电脑记住解锁状态（以后插拔免重输，仅换全新电脑才需再输）</span></label>
+   <p class="ai-hub-unlock-safety">🔒 安全承诺：便携口令仅用于保护 AI 服务商与 API Key；若暂不解锁或忘记口令，您的全部文献、PDF、笔记、批注与本地模型均完整可用、绝不丢失。</p>
+   <p id="aiPortableUnlockStatus" class="form-message" role="status"></p>
+   <div id="aiPortableResetConfirmBox" class="ai-hub-reset-box" hidden>
+    <strong>忘记主口令？可以仅清空 AI 配置并解除锁定</strong>
+    <p>确认后将清除已加密的 AI 服务商与 API Key 并关闭便携锁，<b>不会删除或改动任何文献、笔记、PDF、批注或本地模型</b>。</p>
+    <div class="ai-hub-reset-actions">
+     <button type="button" class="secondary settings-mini-btn" id="aiPortableResetCancelBtn">再想想</button>
+     <button type="button" class="secondary is-danger settings-mini-btn" id="aiPortableResetConfirmBtn">确认仅重置 AI 配置</button>
+    </div>
+   </div>
+  </div>
+  <div class="modalfoot">
+   <button type="button" class="link-button" id="aiPortableForgotBtn">忘记主口令？</button>
+   <div class="right">
+    <button type="button" class="secondary" id="aiPortableUnlockSkipBtn">暂不解锁</button>
+    <button type="submit" class="primary" id="aiPortableUnlockSubmitBtn">解锁 AI 配置</button>
+   </div>
+  </div>
+ </form>
 </dialog>

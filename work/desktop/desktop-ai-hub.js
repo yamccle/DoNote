@@ -21,7 +21,9 @@
     const pending = new Map();
     let hubState = null;
     let loadingPromise = null;
+    let unlockPromptedThisLoad = false;
     const el = id => document.getElementById(id);
+    const unlockDialog = el('aiPortableUnlockDialog');
     const normBaseUrl = url => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
 
     function hubRequest(payload, timeoutMs = 30000) {
@@ -212,9 +214,52 @@
       }
     }
 
+    function renderPortableSection() {
+      const p = hubState?.portable || {};
+      const hintBox = el('aiHubPortableHintRow');
+      const hintText = el('aiHubPortableHintText');
+      const badge = el('aiHubPortableBadge');
+      const toggleBtn = el('aiHubPortableToggleBtn');
+      const disableBtn = el('aiHubPortableDisableBtn');
+      const unlockBtn = el('aiHubPortableUnlockBtn');
+      if (badge) {
+        badge.className = 'ai-hub-badge' + (p.enabled && !p.locked ? ' is-ok' : '');
+        badge.textContent = p.enabled
+          ? (p.locked ? '已锁定（需口令解锁）' : (p.remembered ? '便携主口令 · 本机已记住' : '便携主口令 · 本次已解锁'))
+          : '本机账户加密';
+      }
+      if (toggleBtn) {
+        toggleBtn.hidden = !!(p.enabled && p.locked);
+        toggleBtn.textContent = p.enabled ? '修改口令 / 备注' : '开启便携主口令';
+      }
+      if (disableBtn) disableBtn.hidden = !(p.enabled && !p.locked);
+      if (unlockBtn) unlockBtn.hidden = !(p.enabled && p.locked);
+      if (hintBox && hintText) {
+        hintBox.hidden = !(p.enabled && p.hint);
+        hintText.textContent = p.hint || '';
+      }
+    }
+
+    function openUnlockDialog() {
+      if (!unlockDialog) return;
+      const p = hubState?.portable || {};
+      if (el('aiPortableUnlockHintBox')) {
+        el('aiPortableUnlockHintBox').hidden = !p.hint;
+        el('aiPortableUnlockHintText').textContent = p.hint || '';
+      }
+      if (el('aiPortableUnlockPass')) el('aiPortableUnlockPass').value = '';
+      if (el('aiPortableUnlockStatus')) el('aiPortableUnlockStatus').textContent = '';
+      if (el('aiPortableResetConfirmBox')) el('aiPortableResetConfirmBox').hidden = true;
+      if (!unlockDialog.open) {
+        unlockDialog.showModal();
+        setTimeout(() => el('aiPortableUnlockPass')?.focus(), 40);
+      }
+    }
+
     function renderHubDialog() {
       const s = hubState;
       if (!s) return;
+      renderPortableSection();
       renderProviderList();
       populateProviderSelect(el('aiHubPrimaryProvider'), s.providers?.length ? '' : '暂未添加服务商', s.primaryProviderId || '');
       el('aiHubDefaultTier').value = s.defaultReasoningTier || 'balanced';
@@ -241,6 +286,12 @@
       hubState = nextState;
       refreshSettingsPaneSummary();
       if (dialog.open) renderHubDialog();
+      if (nextState?.portable?.enabled && nextState.portable.locked && !unlockPromptedThisLoad) {
+        unlockPromptedThisLoad = true;
+        setTimeout(() => {
+          if (hubState?.portable?.enabled && hubState.portable.locked) openUnlockDialog();
+        }, 250);
+      }
       if (broadcast) {
         window.dispatchEvent(new CustomEvent('donote-ai-hub-change', { detail: nextState }));
       }
@@ -394,7 +445,118 @@
 
     el('aiHubSaveRoutingBtn').onclick = () => void saveRouting(true).catch(() => {});
     dialog.querySelectorAll('[data-close-ai-hub]').forEach(btn => btn.onclick = () => dialog.close());
-    dialog.addEventListener('close', () => { el('aiHubProvKey').value = ''; });
+    dialog.addEventListener('close', () => {
+      el('aiHubProvKey').value = '';
+      if (el('aiHubPortableForm')) el('aiHubPortableForm').hidden = true;
+      if (el('aiHubPortablePass')) el('aiHubPortablePass').value = '';
+      if (el('aiHubPortablePassConfirm')) el('aiHubPortablePassConfirm').value = '';
+    });
+
+    if (el('aiHubPortableToggleBtn')) {
+      el('aiHubPortableToggleBtn').onclick = () => {
+        const form = el('aiHubPortableForm');
+        const opening = form.hidden;
+        form.hidden = !opening;
+        if (opening) {
+          const p = hubState?.portable || {};
+          el('aiHubPortableFormTitle').textContent = p.enabled ? '修改便携主口令与密码备注' : '设置便携主口令（跨电脑通用）';
+          el('aiHubPortablePass').value = '';
+          el('aiHubPortablePassConfirm').value = '';
+          el('aiHubPortableHintInput').value = p.hint || '';
+          el('aiHubPortableStatus').textContent = '';
+          el('aiHubPortablePass').focus();
+        }
+      };
+    }
+    if (el('aiHubPortableCancelBtn')) {
+      el('aiHubPortableCancelBtn').onclick = () => {
+        el('aiHubPortablePass').value = '';
+        el('aiHubPortablePassConfirm').value = '';
+        el('aiHubPortableForm').hidden = true;
+      };
+    }
+    if (el('aiHubPortableSaveBtn')) {
+      el('aiHubPortableSaveBtn').onclick = async () => {
+        const pass = el('aiHubPortablePass').value;
+        const confirmPass = el('aiHubPortablePassConfirm').value;
+        const hint = el('aiHubPortableHintInput').value.trim();
+        const rememberDevice = el('aiHubPortableRemember').checked;
+        if (pass.length < 4) { el('aiHubPortableStatus').textContent = '主口令至少需要 4 位字符。'; return; }
+        if (pass !== confirmPass) { el('aiHubPortableStatus').textContent = '两次输入的口令不一致，请检查。'; return; }
+        const btn = el('aiHubPortableSaveBtn');
+        btn.disabled = true;
+        el('aiHubPortableStatus').textContent = '正在使用便携主口令加密保存…';
+        try {
+          const res = await hubRequest({ action: 'enable-portable', passphrase: pass, hint, rememberDevice });
+          el('aiHubPortablePass').value = '';
+          el('aiHubPortablePassConfirm').value = '';
+          el('aiHubPortableForm').hidden = true;
+          if (res?.state) applyHubState(res.state, true);
+          toast('便携主口令已启用：之后换电脑插移动硬盘输入一次口令即可解锁');
+        } catch (err) {
+          el('aiHubPortableStatus').textContent = err.message || '启用便携主口令失败。';
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+    if (el('aiHubPortableDisableBtn')) {
+      el('aiHubPortableDisableBtn').onclick = async () => {
+        if (!confirm('关闭便携模式后，AI 凭证将退回仅限当前电脑 Windows 账户加密；换电脑插移动硬盘时将无法直接读取。确定关闭吗？')) return;
+        try {
+          const res = await hubRequest({ action: 'disable-portable' });
+          if (res?.state) applyHubState(res.state, true);
+          toast('已关闭便携主口令，转为本机账户加密');
+        } catch (err) {
+          el('aiHubRoutingStatus').textContent = err.message || '关闭便携模式失败。';
+        }
+      };
+    }
+    if (el('aiHubPortableUnlockBtn')) {
+      el('aiHubPortableUnlockBtn').onclick = () => openUnlockDialog();
+    }
+    if (unlockDialog) {
+      const closeUnlock = () => {
+        if (el('aiPortableUnlockPass')) el('aiPortableUnlockPass').value = '';
+        if (unlockDialog.open) unlockDialog.close();
+      };
+      el('aiPortableUnlockCloseX').onclick = closeUnlock;
+      el('aiPortableUnlockSkipBtn').onclick = closeUnlock;
+      el('aiPortableForgotBtn').onclick = () => { el('aiPortableResetConfirmBox').hidden = false; };
+      el('aiPortableResetCancelBtn').onclick = () => { el('aiPortableResetConfirmBox').hidden = true; };
+      el('aiPortableResetConfirmBtn').onclick = async () => {
+        const btn = el('aiPortableResetConfirmBtn');
+        btn.disabled = true;
+        try {
+          const res = await hubRequest({ action: 'reset-portable' });
+          if (res?.state) applyHubState(res.state, true);
+          closeUnlock();
+          toast('已仅清空 AI API 配置并解除便携锁，您的所有文献与笔记均完好保留');
+        } catch (err) {
+          el('aiPortableUnlockStatus').textContent = err.message || '重置 AI 配置失败。';
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      el('aiPortableUnlockForm').onsubmit = async ev => {
+        ev.preventDefault();
+        const pass = el('aiPortableUnlockPass').value;
+        const rememberDevice = el('aiPortableUnlockRemember').checked;
+        const submitBtn = el('aiPortableUnlockSubmitBtn');
+        submitBtn.disabled = true;
+        el('aiPortableUnlockStatus').textContent = '正在核验便携主口令…';
+        try {
+          const res = await hubRequest({ action: 'unlock-portable', passphrase: pass, rememberDevice });
+          if (res?.state) applyHubState(res.state, true);
+          closeUnlock();
+          toast('便携 AI 配置已解锁' + (rememberDevice ? '（本机已记住，下次免重输）' : ''));
+        } catch (err) {
+          el('aiPortableUnlockStatus').textContent = err.message || '口令不正确，请核对提示备注后重试。';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      };
+    }
 
     window.desktopAiHub = {
       open: scene => openHubDialog(scene),

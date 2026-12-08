@@ -659,6 +659,18 @@ button, .about-donote-head, .about-donote-body, #journalPlans > h2, .aside .box 
 .ai-hub-scene-controls label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
 .ai-hub-scene-controls :is(select, input) { width: 100%; height: 32px; padding: 0 9px; box-sizing: border-box; border-radius: 6px; border: 1px solid var(--field-border); background: var(--surface); color: var(--ink); font-size: 12.5px; }
 .ai-hub-local-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.ai-hub-portable-box { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+.ai-hub-portable-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ai-hub-portable-hint { padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: 12.5px; color: var(--ink); }
+.ai-hub-field-span { grid-column: 1 / -1; }
+.ai-hub-check-row { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+.ai-hub-check-row input { width: auto; margin: 0; }
+#aiPortableUnlockDialog { width: min(480px, calc(100vw - 32px)); }
+.ai-hub-unlock-body { display: grid; gap: 11px; }
+.ai-hub-unlock-safety { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.ai-hub-reset-box { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, #b42318 32%, var(--line)); background: color-mix(in srgb, #b42318 6%, var(--surface)); font-size: 12px; }
+.ai-hub-reset-box p { margin: 0; color: var(--ink); line-height: 1.45; }
+.ai-hub-reset-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 
 @media (max-width: 680px) {
   .settings-ai-pills, .ai-hub-form-grid, .ai-hub-scene-controls, .ai-hub-scene-controls.is-three { grid-template-columns: minmax(0, 1fr); }
