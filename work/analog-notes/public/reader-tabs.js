@@ -62,7 +62,7 @@ function openReaderTabPicker(){
   dialog=document.createElement('dialog');dialog.id='readerTabPicker';dialog.setAttribute('aria-label','再打开一份文档');
   dialog.innerHTML='<div class="modalhead"><h2>再打开一份文档</h2><button type="button" class="icon-button" data-close="readerTabPicker" aria-label="关闭">✕</button></div><div class="modalbody"><label class="searchbox" style="margin-bottom:10px"><i data-icon="search"></i><input id="readerTabSearch" placeholder="搜索标题或文件名…" aria-label="搜索文档"></label><div id="readerTabList" class="reader-tab-list"></div></div>';
   document.body.append(dialog);
-  dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+  dialog.querySelector('[data-close]').onclick=()=>window.DoNoteMotion?.closeDialog(dialog);
   $('readerTabSearch').oninput=()=>renderReaderTabPicker();
  }
  $('readerTabSearch').value='';

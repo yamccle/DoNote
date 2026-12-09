@@ -28,7 +28,7 @@
 
 .library-pager-summary,
 .library-pager-info {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted, #64748b);
   font-variant-numeric: tabular-nums;
 }
@@ -62,8 +62,8 @@
 }
 
 .library-pager-nav button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent, #2e5984) 38%, var(--line, #cbd5e1));
-  background: color-mix(in srgb, var(--accent, #2e5984) 7%, var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line, #cbd5e1));
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface, #ffffff));
   color: var(--ink, #0f172a);
 }
 
@@ -73,11 +73,11 @@
 }
 
 .library-pager-nav button.pager-num.is-current {
-  background: var(--accent, #2e5984);
-  border-color: var(--accent, #2e5984);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--on-strong, #ffffff);
   font-weight: 650;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent, #2e5984) 26%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
 .library-pager-nav .pager-dots,
@@ -104,9 +104,9 @@
 }
 
 .library-pager-jump:focus-within {
-  border-color: var(--accent, #2e5984);
+  border-color: var(--accent);
   background: var(--surface, #ffffff);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #2e5984) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .library-pager-jump input[type="number"] {
@@ -233,7 +233,7 @@
   min-width: 150px;
   height: 34px;
   padding: 0 11px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .topic-filter-pills {
@@ -311,9 +311,9 @@
 .card .kind.resource,
 #detailContent .kind.paper,
 #detailContent .kind.resource {
-  color: #35639c;
-  background: color-mix(in srgb, #35639c 10%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #35639c 20%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .card .kind.issue,
@@ -353,9 +353,9 @@
 
 /* 总览顶部统计卡片低饱和度语义图标色块 */
 #dashboardTop .dashboard-card[data-stat-tone="pdf"] .widget-icon-box {
-  color: #35639c;
-  background: color-mix(in srgb, #35639c 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #35639c 20%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 #dashboardTop .dashboard-card[data-stat-tone="issue"] .widget-icon-box {
@@ -428,9 +428,9 @@
   height: 32px;
   min-height: 32px;
   padding: 0 13px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-size: 13px;
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent, #2e5984) 24%, transparent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .topbar .sync {
@@ -466,7 +466,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--text-soft, #475569);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   box-shadow: none;
@@ -492,7 +492,7 @@
 }
 
 #records .card:hover {
-  border-color: color-mix(in srgb, var(--accent, #2e5984) 28%, var(--line, rgba(15, 23, 42, 0.1)));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line, rgba(15, 23, 42, 0.1)));
   box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.14);
 }
 
@@ -509,15 +509,15 @@
   display: inline;
   padding: 1px 6px;
   border-radius: 6px;
-  color: var(--accent, #2e5984);
-  background: color-mix(in srgb, var(--accent, #2e5984) 9%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
   text-decoration: none;
   font-weight: 500;
   transition: background 140ms ease, color 140ms ease;
 }
 
 .rich-content a.internal-note-link:hover {
-  background: color-mix(in srgb, var(--accent, #2e5984) 17%, transparent);
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
   text-decoration: underline;
 }
 
@@ -533,7 +533,7 @@
 
 .rich-content .anchor-target-flash {
   border-radius: 6px;
-  background: color-mix(in srgb, var(--accent, #2e5984) 18%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   transition: background 1.4s ease;
 }
 

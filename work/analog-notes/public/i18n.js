@@ -176,6 +176,17 @@
     }
   }
 
+  // 导轨头像首字在构建时取自中文账户名，翻译后必须跟着换成译文首字，否则英文模式残留「默」。
+  function syncRailInitial() {
+    for (const avatar of document.querySelectorAll('#workspaceRail .rail-avatar')) {
+      const name = avatar.querySelector('.rail-label');
+      const initial = avatar.querySelector('.rail-initial');
+      if (!name || !initial) continue;
+      const first = Array.from(name.textContent.trim())[0];
+      if (first) initial.textContent = first;
+    }
+  }
+
   function applyLanguage(lang, { persist = true } = {}) {
     const next = SUPPORTED.has(lang) ? lang : 'zh-CN';
     currentLang = next;
@@ -189,6 +200,7 @@
     if (document.body) {
       ensureObserver();
       applyToTree(document.body);
+      syncRailInitial();
     }
     window.dispatchEvent(new CustomEvent('donote-lang-changed', { detail: { lang: next } }));
     return next;
@@ -202,7 +214,8 @@
     if (currentLang === 'en') {
       ensureObserver();
       applyToTree(document.body);
-      setTimeout(() => applyToTree(document.body), 350);
+      syncRailInitial();
+      setTimeout(() => { applyToTree(document.body); syncRailInitial(); }, 350);
     }
   };
 

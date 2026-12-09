@@ -90,8 +90,12 @@ function toast(text, action) {
   el.setAttribute('popover', 'manual');
   el.append(text);
   const dismiss = () => {
-    try { el.hidePopover?.(); } catch {}
-    el.remove();
+    const done = () => {
+      try { el.hidePopover?.(); } catch {}
+      el.remove();
+    };
+    if (window.DoNoteMotion) window.DoNoteMotion.fadeOutToast(el, done);
+    else done();
   };
   if (action) {
     const b = document.createElement('button');
@@ -549,7 +553,7 @@ $('sort').onchange = () => {
 
 document.querySelectorAll('[data-close]:not([data-close="editor"])').forEach(button => {
   button.onclick = () => {
-    if (!busy) $(button.dataset.close).close();
+    if (!busy) window.DoNoteMotion?.closeDialog($(button.dataset.close));
   };
 });
 

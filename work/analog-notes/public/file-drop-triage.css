@@ -31,7 +31,7 @@
   padding: 24px 28px 30px;
   border-radius: 16px;
   background: var(--surface, #ffffff);
-  border: 2px dashed color-mix(in srgb, var(--accent, #2e5984) 42%, var(--line, #94a3b8));
+  border: 2px dashed color-mix(in srgb, var(--accent) 42%, var(--line, #94a3b8));
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
   text-align: center;
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 180ms ease, box-shadow 180ms ease;
@@ -40,7 +40,7 @@
 .global-drop-overlay.is-aiming .drop-backboard-card {
   transform: scale(1.02);
   border-style: solid;
-  border-color: var(--accent, #2e5984);
+  border-color: var(--accent);
   box-shadow: 0 28px 70px rgba(37, 84, 138, 0.24);
 }
 
@@ -56,7 +56,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--ink-muted, #64748b);
+  color: var(--muted);
 }
 
 .drop-score-pill {
@@ -67,8 +67,8 @@
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--accent, #2e5984);
-  background: color-mix(in srgb, var(--accent, #2e5984) 11%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
 
 .drop-hoop-stage {
@@ -122,7 +122,7 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.55;
-  color: var(--ink-soft, #475569);
+  color: var(--text-soft);
 }
 
 .drop-triage-dialog {
@@ -206,8 +206,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: var(--ink-soft, #475569);
-  font-size: 12.5px;
+  color: var(--text-soft);
+  font-size: 13px;
 }
 
 .drop-file-row {
@@ -227,8 +227,8 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
-  background: color-mix(in srgb, var(--accent, #2e5984) 12%, transparent);
-  color: var(--accent, #2e5984);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
 }
 
 .drop-file-ext[data-ext="PDF"] { background: rgba(185, 64, 56, 0.12); color: #b94038; }
@@ -240,13 +240,13 @@
 .drop-file-title {
   min-width: 0;
   padding: 5px 8px !important;
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   border-radius: 8px !important;
 }
 
 .drop-file-size {
   font-size: 12px;
-  color: var(--ink-muted, #64748b);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -270,14 +270,14 @@
   font-size: 12px;
   border: 1px solid var(--line, #cbd5e1);
   background: var(--surface, #ffffff);
-  color: var(--ink-soft, #475569);
+  color: var(--text-soft);
   cursor: pointer;
 }
 
 .drop-topic-pill.is-selected {
-  border-color: var(--accent, #2e5984);
-  background: color-mix(in srgb, var(--accent, #2e5984) 12%, var(--surface, #ffffff));
-  color: var(--accent, #2e5984);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface, #ffffff));
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -285,16 +285,16 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
-  color: var(--ink-soft, #475569);
+  font-size: 13px;
+  color: var(--text-soft);
   cursor: pointer;
 }
 
 .drop-upload-card {
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--accent, #2e5984) 26%, transparent);
-  background: color-mix(in srgb, var(--accent, #2e5984) 7%, var(--surface, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface, #ffffff));
   transition: background-color 200ms ease, border-color 200ms ease;
 }
 
@@ -324,7 +324,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent, #2e5984);
+  background: var(--accent);
   transition: width 180ms ease;
 }
 

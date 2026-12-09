@@ -1,0 +1,62 @@
+/**
+ * [INPUT]: 读取全局配色变量（--surface / --line / --accent / --focus）与任务清单勾选框的原生外观。
+ * [OUTPUT]: 把视觉尺寸不足 24px 的交互控件补齐到 24px 可点击热区——文字按钮抬最小高度，图标按钮放大到 24px，色点用透明伪元素外扩，任务清单勾选框改为 24px 透明盒内绘 13px 图形。
+ * [POS]: 指针可达性补丁层，在 notebook.html 中最后加载，只补热区不改既有视觉设计；新增小控件若热区不足须在此登记。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+/* ── 1 · 文字按钮：只差 1–5px，直接抬最小高度（不动字号、内边距与配色） ── */
+:is(.dashboard-ribbon-toggle, #deleteBtn, #aboutVersion, .pdf-ghost-btn, .pdf-mini-btn,
+    .ns-tag-chip, .link-button, .md-annot-quote-btn) {
+  min-height: 24px;
+}
+/* 「×」这类只有一个字符的 link-button 宽度只有 21px，高度够但宽度不够 */
+.link-button { min-width: 24px; }
+/* 勾选框本身 13px，但真正可点的是包住它的 label；label 只有 18–22px 高时同样不达标 */
+:is(.ai-checkbox, .pdf-auto-toggle, .editor-pin) { min-height: 24px; }
+
+/* ── 2 · 图标按钮：22px 圆钮直接放到 24px，圆形外观不变 ── */
+:is(#pdfSide .pdf-lang-swap, .kt-collapse-btn, .spatial-group-chev, .reader-tab-close) {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* ── 3 · 批注色点：15–17px 色块不能放大（会破坏六色语义编码的视觉密度），用透明伪元素把热区撑到 24px ── */
+.md-annot-filter-dot,
+.md-annot-mini-dot { position: relative; }
+/* inset 相对的是 padding box，而色点带 2px / 1.5px 透明边框：padding box 只有 13px / 12px，
+   要凑满 24px 必须按各自边框宽度补偿，否则外扩区偏心且不足 24px（实测 -4.5px 只到 22px）。 */
+.md-annot-filter-dot::after,
+.md-annot-mini-dot::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+}
+.md-annot-filter-dot::after { inset: -5.5px; }
+.md-annot-mini-dot::after { inset: -6px; }
+
+/* ── 4 · 裸勾选框：原生 input 是替换元素，padding、伪元素与 clip-path 负 inset 实测都无法扩大命中区
+      （13×13 盒子原样不变），只能改成 appearance:none 后用渐变在 24px 透明盒中心画 13px 图形，
+      负外边距抵掉多出的 11px 布局占用。只覆盖没有 label 包裹的裸勾选框。 ── */
+:is(.task-list-item-checkbox, .studio-source-item input[type="checkbox"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: -5.5px;
+  border: 0;
+  border-radius: 3px;
+  vertical-align: middle;
+  cursor: pointer;
+  background:
+    linear-gradient(var(--surface), var(--surface)) center / 11px 11px no-repeat,
+    linear-gradient(var(--line), var(--line)) center / 13px 13px no-repeat;
+}
+:is(.task-list-item-checkbox, .studio-source-item input[type="checkbox"]):checked {
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.6 6.3l2.2 2.2 4.6-4.9' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / 9px 9px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) center / 13px 13px no-repeat;
+}
+:is(.task-list-item-checkbox, .studio-source-item input[type="checkbox"]):disabled { cursor: default; opacity: .55; }
+:is(.task-list-item-checkbox, .studio-source-item input[type="checkbox"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

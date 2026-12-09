@@ -33,7 +33,8 @@
 }
 
 /* 5 套配色方案全适配（默认墨绿 / 暖灰 / 雾蓝 / 鼠尾草绿 / 柔沙棕） */
-:root[data-ui-style="spatial"]:is(:not([data-palette]), [data-palette="default"]) {
+/* 默认配色块必须排除暗色：它与暗色块特异性相同且声明在后，若不排除会把暗色表面改回亮色而 --ink 仍是亮色，正文近乎不可读。 */
+:root[data-ui-style="spatial"]:is(:not([data-palette]), [data-palette="default"]):not([data-theme="dark"]) {
   --paper: #f2f5f2; --bg: #f2f5f2; --surface: #fbfdfb; --surface-soft: #e9f0ea; --surface-muted: #e9f0ea; --surface-hover: #dde7df;
   --line: rgba(31, 74, 58, 0.14); --field-border: rgba(31, 74, 58, 0.26); --strong: #235c47; --strong-hover: #1a4737; --accent: #235c47; --orange: #235c47;
   --cover: #e3ece5; --reader-bg: #e7efe9; --glass-bg: rgba(251, 253, 251, 0.78); --glass-bg-strong: rgba(251, 253, 251, 0.92);
@@ -181,7 +182,7 @@
 .spatial-strip-pill {
   display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 12px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
-  color: var(--text-soft); font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  color: var(--text-soft); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
 .spatial-strip-pill:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); color: var(--ink); }
 .spatial-strip-kbd {
@@ -224,7 +225,7 @@
 
 .spatial-omni-wrap { position: relative; }
 .spatial-omnibar {
-  display: flex; align-items: center; gap: 10px; padding: 7px 9px 7px 16px; border-radius: 15px;
+  display: flex; align-items: center; gap: 10px; padding: 7px 9px 7px 16px; border-radius: 16px;
   background: var(--surface); border: 1px solid var(--field-border); box-shadow: var(--shadow-card);
 }
 .spatial-omnibar:focus-within {
@@ -239,7 +240,7 @@
 .spatial-omni-suggest {
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 32;
   display: flex; flex-direction: column; gap: 2px; padding: 6px;
-  border-radius: 14px; background: var(--surface); border: 1px solid var(--field-border);
+  border-radius: 12px; background: var(--surface); border: 1px solid var(--field-border);
   box-shadow: var(--shadow-float); max-height: 260px; overflow-y: auto;
 }
 .spatial-omni-suggest-item {
@@ -257,14 +258,14 @@
 .spatial-omni-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .spatial-omni-chip {
   padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line);
-  background: var(--surface); color: var(--text-soft); font-size: 12.5px; cursor: pointer;
+  background: var(--surface); color: var(--text-soft); font-size: 13px; cursor: pointer;
 }
 .spatial-omni-chip:hover { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 
 /* 按需浮现的待审提案横条 */
 .spatial-hitl-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 11px 16px; border-radius: 15px;
+  padding: 11px 16px; border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
   box-shadow: var(--shadow-card);
@@ -274,11 +275,11 @@
   flex-shrink: 0; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
   background: var(--accent); color: var(--on-strong);
 }
-.spatial-hitl-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: var(--ink); }
+.spatial-hitl-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ink); }
 .spatial-hitl-action {
   flex-shrink: 0; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
   background: var(--surface); color: var(--accent); border-radius: 999px;
-  padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .spatial-hitl-action:hover { background: var(--accent); color: var(--on-strong); }
 
@@ -331,7 +332,7 @@
 
 .spatial-row-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .spatial-bento-item-title {
-  font-size: 13.5px; font-weight: 600; color: var(--ink);
+  font-size: 14px; font-weight: 600; color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .spatial-row-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -396,11 +397,11 @@
 :root[data-theme="dark"][data-ui-style="spatial"] .spatial-feed-kind.is-ppt { color: #e8a774; }
 .spatial-feed-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .spatial-feed-item-title {
-  font-size: 13.5px; font-weight: 600; color: var(--ink);
+  font-size: 14px; font-weight: 600; color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .spatial-feed-excerpt {
-  margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted);
+  margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .spatial-feed-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
@@ -439,7 +440,7 @@
 .spatial-dock-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--surface-soft); }
 .spatial-dock-tabs button {
   display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent;
-  color: var(--text-soft); padding: 4px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  color: var(--text-soft); padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; cursor: pointer;
 }
 .spatial-dock-tabs button[aria-selected="true"] {
   background: var(--surface); color: var(--ink); box-shadow: var(--shadow-card); font-weight: 600;
@@ -451,15 +452,15 @@
 }
 .spatial-dock-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .spatial-dock-empty {
-  padding: 16px; border-radius: 14px; border: 1px dashed var(--line); background: var(--surface);
+  padding: 16px; border-radius: 12px; border: 1px dashed var(--line); background: var(--surface);
   display: flex; flex-direction: column; gap: 10px;
 }
 .spatial-dock-empty strong { font-family: var(--serif); font-size: 15px; color: var(--ink); }
-.spatial-dock-empty p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.spatial-dock-empty p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .spatial-dock-starters { display: flex; flex-direction: column; gap: 6px; }
 .spatial-dock-starter-btn {
   padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-soft);
-  color: var(--text-soft); text-align: left; font-size: 12.5px; cursor: pointer;
+  color: var(--text-soft); text-align: left; font-size: 13px; cursor: pointer;
 }
 .spatial-dock-starter-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--surface); }
 .spatial-dock-context-chip {
@@ -503,9 +504,9 @@
 :root[data-ui-style="spatial"] #spatialRailCollapseBtn {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 35px;
   padding: 6px 10px; border-radius: 10px; border: 1px solid transparent;
-  background: transparent; color: var(--text-soft); font-size: 13.5px; cursor: pointer;
+  background: transparent; color: var(--text-soft); font-size: 14px; cursor: pointer;
 }
-:root[data-ui-style="spatial"] #spatialRailCollapseBtn { margin-top: auto; margin-bottom: 6px; color: var(--muted); font-size: 12.5px; }
+:root[data-ui-style="spatial"] #spatialRailCollapseBtn { margin-top: auto; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
 :root[data-ui-style="spatial"] #spatialJournalGroupBtn:hover,
 :root[data-ui-style="spatial"] #spatialRailCollapseBtn:hover { background: var(--surface-soft); color: var(--ink); }
 :root[data-ui-style="spatial"] #spatialJournalGroupBtn.is-active {

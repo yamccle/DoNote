@@ -86,7 +86,7 @@
   gap: 8px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .donote-inspector-body {
   flex: 1;
@@ -194,7 +194,7 @@
   cursor: move;
   user-select: none;
 }
-.donote-scratchpad-head strong { font-size: 13.5px; white-space: nowrap; }
+.donote-scratchpad-head strong { font-size: 14px; white-space: nowrap; }
 .donote-scratchpad-select {
   flex: 1;
   min-width: 0;
@@ -204,7 +204,7 @@
   border: 1px solid var(--field-border);
   background: var(--surface);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .donote-scratchpad-area {
   flex: 1;
@@ -214,7 +214,7 @@
   padding: 12px;
   background: var(--paper);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.65;
   outline: none;
 }
@@ -262,14 +262,14 @@ dialog#synthesisStageDialog[open] { display: flex; flex-direction: column; }
 .stage-tabs button[aria-selected="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-card); }
 .stage-body { flex: 1; overflow: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
 .stage-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
-.stage-table-wrap table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.stage-table-wrap table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stage-table-wrap th, .stage-table-wrap td {
   border-bottom: 1px solid var(--line); border-right: 1px solid var(--line);
   padding: 9px 12px; text-align: left; vertical-align: top; min-width: 140px;
 }
 .stage-table-wrap th { background: var(--surface-soft); font-weight: 600; position: sticky; top: 0; }
 .stage-draft-card {
-  border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
   background: var(--paper); display: flex; flex-direction: column; gap: 10px;
 }
 .stage-draft-editor {
@@ -279,16 +279,18 @@ dialog#synthesisStageDialog[open] { display: flex; flex-direction: column; }
 }
 
 /* ── W5: 多窗口挂起与后台任务托盘 ── */
+/* 批注侧栏展开时托盘整体左移，避免压住侧栏页脚与状态提示。 */
+body:has(.md-annot-sidebar:not([hidden])) { --donote-tray-right: calc(18px + min(332px, 38vw) + 16px); }
 .donote-window-tray {
   position: fixed;
-  right: 18px;
+  right: var(--donote-tray-right, 18px);
   bottom: 14px;
   z-index: 55;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  max-width: min(760px, 86vw);
+  max-width: min(760px, 86vw, calc(100vw - var(--donote-tray-right, 18px) - 18px));
   padding: 5px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -301,7 +303,7 @@ dialog#synthesisStageDialog[open] { display: flex; flex-direction: column; }
   display: inline-flex; align-items: center; gap: 6px;
   min-height: 28px; padding: 3px 10px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink);
-  font-size: 12.5px; cursor: pointer; max-width: 210px;
+  font-size: 13px; cursor: pointer; max-width: 210px;
 }
 .donote-tray-chip:hover { border-color: var(--accent); color: var(--accent); }
 .donote-tray-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -114,22 +114,43 @@ if (missingL3.length) {
 }
 
 // ── Gate 1C: Forbid sub-12px (<12px / <0.75rem) font-size declarations in authored CSS ──
+// 同时解析 `font:` 简写与无单位 `font-size:0`：只匹配 `font-size:` 会漏掉
+// `font: 700 10.5px var(--font-mono)` 这类简写，以及把文字换成 ::before 图标的 `font-size:0`。
 const sub12Violations = [];
+const zeroFontAllow = new Set();
 for (const file of workFiles) {
   if (path.extname(file).toLowerCase() !== '.css') continue;
   const lines = readFileSync(file, 'utf8').split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    for (const m of lines[i].matchAll(/font-size\s*:\s*([0-9.]+)(px|rem)/gi)) {
+    const line = lines[i];
+    const found = [];
+    for (const m of line.matchAll(/font-size\s*:\s*([0-9.]+)(px|rem)?/gi)) {
       const val = parseFloat(m[1]);
-      const unit = m[2].toLowerCase();
+      const unit = (m[2] || '').toLowerCase();
+      if (unit === 'px' && val > 0 && val < 12) found.push(m[0]);
+      else if (unit === 'rem' && val > 0 && val < 0.75) found.push(m[0]);
+      else if (!unit && val === 0) zeroFontAllow.add(`${path.relative(repoRoot, file).replace(/\\/g, '/')}:${i + 1} (${m[0]})`);
+    }
+    // `font:` 简写里的字号是第二个长度值：<weight>? <style>? <size>/<line-height> <family>
+    for (const m of line.matchAll(/(^|[;{\s])font\s*:\s*([^;}]+)/gi)) {
+      const value = m[2];
+      const size = value.match(/(?:^|\s)([0-9.]+)(px|rem)(?=\s|\/|$)/i);
+      if (!size) continue;
+      const val = parseFloat(size[1]);
+      const unit = size[2].toLowerCase();
       if ((unit === 'px' && val > 0 && val < 12) || (unit === 'rem' && val > 0 && val < 0.75)) {
-        sub12Violations.push(`${path.relative(repoRoot, file).replace(/\\/g, '/')}:${i + 1} (${m[0]})`);
+        found.push(`font: … ${size[0].trim()}`);
       }
     }
+    for (const hit of found) sub12Violations.push(`${path.relative(repoRoot, file).replace(/\\/g, '/')}:${i + 1} (${hit})`);
   }
 }
 if (sub12Violations.length) {
   throw new Error(`Static Gate [min-font-size >= 12px] found ${sub12Violations.length} violation(s):\n  ` + sub12Violations.join('\n  '));
+}
+// 无单位 `font-size:0` 合法但必须可见：数量过多说明在靠隐藏文字画图标，需人工复核。
+if (zeroFontAllow.size > 12) {
+  throw new Error(`Static Gate [font-size:0 audit] found ${zeroFontAllow.size} unit-less font-size:0 declarations (limit 12):\n  ` + [...zeroFontAllow].join('\n  '));
 }
 
 // ── Gate 2: Parse classic script load graph & detect cross-file top-level lexical collisions ──

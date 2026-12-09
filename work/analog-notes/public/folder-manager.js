@@ -341,7 +341,7 @@ $('folderActionForm').onsubmit=async event=>{
  finally{folderSaving=false;folderActionSubmit.disabled=false}
 };
 folderActionDialog.addEventListener('cancel',event=>{if(folderSaving)event.preventDefault()});
-folderActionDialog.querySelectorAll('[data-close]').forEach(button=>{button.onclick=()=>{if(!folderSaving)folderActionDialog.close()}});
+folderActionDialog.querySelectorAll('[data-close]').forEach(button=>{button.onclick=()=>{if(!folderSaving)window.DoNoteMotion?.closeDialog(folderActionDialog)}});
 $('folderRemoveContents').onchange=updateFolderRemoveEffect;
 $('folderDestinationSearch').oninput=renderFolderDestinations;
 $('folderDestinationChoices').onclick=event=>{

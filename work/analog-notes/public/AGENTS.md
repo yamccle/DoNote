@@ -67,5 +67,6 @@
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。
 - `workspace-evolution.css` 和 `workspace-polish.css` 定义侧边栏微层次、顶栏毛玻璃去重与幽灵态、精简版 AI 管理页、后台任务中心、胶囊分页器、分段范围胶囊及双主题卡片悬停精修样式。
+- `workspace-touch.css`、`workspace-transitions.css` 和 `workspace-exit-motion.js` 组成末位加载的无障碍热区与交互动效补丁层：补齐全站 `<24px` 控件的可点击热区（含透明伪元素外扩与自绘勾选框）、统一按压回弹/导轨指示条/弹出层/抽屉过渡与 `prefers-reduced-motion` 降级，以及为用户关闭路径与 Toast 补齐退场动画。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

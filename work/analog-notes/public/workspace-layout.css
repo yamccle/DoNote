@@ -182,6 +182,12 @@ main[data-view="plan"] .section-heading:not([hidden]) { display: flex; }
     white-space: nowrap;
     font-size: var(--type-control);
   }
+  /* 英文导轨标签比中文长，单行会在容器内被截断（「Literature & Media」直接丢掉 Media），改为允许两行。 */
+  html[data-lang="en"] #workspaceRail .rail-label {
+    white-space: normal;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* 总览统计栏与右侧组件卡片 */
@@ -267,7 +273,7 @@ main[data-view] #records:not(.library-gallery, .achievement-display) .card:hover
 #records .card .card-excerpt {
   margin: 0 0 10px;
   color: var(--text-soft);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.62;
   overflow-wrap: anywhere;
 }

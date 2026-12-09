@@ -205,7 +205,7 @@
   border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;resize:none;
   color:var(--ink);font:400 var(--type-control)/1.68 var(--font-ui);box-sizing:border-box;
 }
-#pdfSide textarea.pdf-plain-text::placeholder {color:var(--muted);font-size:12.5px}
+#pdfSide textarea.pdf-plain-text::placeholder {color:var(--muted);font-size:13px}
 
 .pdf-glossary-bar {
   display:grid;gap:6px;padding:6px 12px;border-top:1px solid var(--line);
@@ -279,7 +279,7 @@
 #pdfAnnotationList {display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
 #pdfAnnotationList .pdf-empty-state {
   margin:0;padding:16px 12px;border:1px dashed var(--line);border-radius:8px;
-  background:var(--surface-soft);color:var(--muted);font-size:12.5px;line-height:1.6;text-align:center;
+  background:var(--surface-soft);color:var(--muted);font-size:13px;line-height:1.6;text-align:center;
 }
 #pdfSide .pdf-note {
   display:grid;gap:6px;margin:0;padding:9px 11px;
@@ -314,7 +314,7 @@
 #pdfSide .pdf-note-tool.is-danger:hover {color:#c43c39;background:color-mix(in srgb,#c43c39 10%,var(--surface))}
 #pdfSide .pdf-note blockquote {
   margin:0;padding:4px 8px;border-inline-start:2.5px solid var(--pdf-note-color,var(--accent));
-  color:var(--text-soft);font-size:12.5px;line-height:1.55;
+  color:var(--text-soft);font-size:13px;line-height:1.55;
 }
 #pdfSide .pdf-note-add-body {
   justify-self:start;padding:2px 6px;border:0;border-radius:6px;
@@ -405,7 +405,7 @@
 #pdfSide .ai-answer-body > :last-child {margin-bottom:0}
 #pdfSide .ai-answer-body :is(ul,ol) {padding-inline-start:18px}
 #pdfSide .ai-answer-body li + li {margin-top:3px}
-#pdfSide .ai-answer-body :is(h1,h2,h3,h4) {margin:10px 0 5px;font-size:13.5px;font-weight:650;line-height:1.4}
+#pdfSide .ai-answer-body :is(h1,h2,h3,h4) {margin:10px 0 5px;font-size:14px;font-weight:650;line-height:1.4}
 #pdfSide .ai-answer-body code {padding:1px 4px;border-radius:6px;background:var(--surface-soft);font-size:12px}
 #pdfSide .ai-answer-body pre {padding:8px;border-radius:6px;background:var(--surface-soft);overflow-x:auto}
 #pdfSide .ai-answer-body .katex-display {margin:8px 0;padding:6px 8px;border-radius:6px;background:var(--surface-soft);overflow-x:auto;overflow-y:hidden}
@@ -416,10 +416,10 @@
   color:var(--accent);font:600 12px/1.5 var(--font-ui);cursor:pointer;vertical-align:baseline;
 }
 #pdfSide .ai-page-chip:hover {background:var(--pdf-active)}
-#pdfSide .ai-thinking {color:var(--muted);font-size:12.5px;font-style:italic}
+#pdfSide .ai-thinking {color:var(--muted);font-size:13px;font-style:italic}
 #pdfSide .ai-reasoning-fold {margin:0 0 6px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft)}
 #pdfSide .ai-reasoning-fold summary {cursor:pointer;color:var(--muted);font-size:12px;user-select:none}
-#pdfSide .ai-reasoning-body {margin-top:6px;color:var(--muted);font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
+#pdfSide .ai-reasoning-body {margin-top:6px;color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
 #pdfSide .ai-actions {
   display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0;padding-top:6px;
   border-top:1px dashed var(--line);

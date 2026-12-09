@@ -73,7 +73,7 @@
   border-right: 1px solid var(--line);
   padding: 16px 18px;
   font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   background: var(--surface-soft);
   color: var(--ink);
@@ -97,7 +97,8 @@
 }
 
 .md-preview { color: var(--ink); }
-.md-body { font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere; }
+/* 14.5px 收敛到 --type-body（15px）：KaTeX 紧凑字形按 0.85 比例缩放，14px 会把 span.mord.mtight 压到 11.9px。 */
+.md-body { font-size: var(--type-body, 15px); line-height: 1.75; overflow-wrap: anywhere; }
 .md-body > :first-child { margin-top: 0; }
 .md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6 {
   margin: 1.6em 0 0.6em;
@@ -132,7 +133,7 @@
   background: var(--surface-soft);
   border: 1px solid var(--line);
   font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
-  font-size: 12.5px;
+  font-size: 13px;
   font-variant-ligatures: none;
 }
 .md-body pre {
@@ -146,14 +147,14 @@
 .md-body pre code {
   display: block;
   font-family: var(--mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
   background: none;
   border: 0;
   padding: 0;
   font-variant-ligatures: none;
 }
-.md-body table { border-collapse: collapse; width: max-content; min-width: 100%; max-width: 100%; display: block; overflow: auto; font-size: 13.5px; }
+.md-body table { border-collapse: collapse; width: max-content; min-width: 100%; max-width: 100%; display: block; overflow: auto; font-size: 14px; }
 .md-body th, .md-body td { padding: 7px 11px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .md-body th { background: var(--surface-soft); font-weight: 650; }
 .md-body tr:nth-child(2n) td { background: color-mix(in srgb, var(--surface-soft) 45%, transparent); }
@@ -161,7 +162,7 @@
 .md-body img.is-broken { display: none; }
 .md-body input[type="checkbox"] { margin-right: 6px; accent-color: var(--accent); }
 .md-body .task-list-item { list-style: none; margin-left: -1.2em; }
-.md-body .footnotes { margin-top: 2em; padding-top: 0.8em; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text-soft); }
+.md-body .footnotes { margin-top: 2em; padding-top: 0.8em; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-soft); }
 .md-body .footnotes ol { padding-left: 1.5em; }
 .md-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 
@@ -174,7 +175,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-soft);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .md-meta dt { color: var(--muted); font-weight: 600; }
 .md-meta dd { margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
@@ -185,7 +186,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-soft);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .md-toc summary { cursor: pointer; font-weight: 650; color: var(--text-soft); }
 .md-toc nav { display: grid; gap: 2px; margin-top: 6px; }
@@ -210,7 +211,7 @@
 .hljs-comment, .hljs-quote { color: var(--muted); font-style: italic; }
 .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section, .hljs-link { color: #7952b3; }
 .hljs-string, .hljs-title, .hljs-name, .hljs-type, .hljs-attribute, .hljs-symbol, .hljs-bullet, .hljs-addition { color: #28745b; }
-.hljs-number, .hljs-meta, .hljs-built_in, .hljs-builtin-name, .hljs-params { color: #c36a23; }
+.hljs-number, .hljs-meta, .hljs-built_in, .hljs-builtin-name, .hljs-params { color: #aa571a; }
 .hljs-variable, .hljs-template-variable, .hljs-selector-class, .hljs-selector-id { color: #2768b3; }
 .hljs-deletion { color: #c43c39; }
 .hljs-emphasis { font-style: italic; }

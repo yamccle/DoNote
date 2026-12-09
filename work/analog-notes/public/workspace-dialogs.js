@@ -139,7 +139,7 @@ function fixWorkspaceDialogHeaders(){
   const head=dialog.querySelector('.modalhead');if(!head||head.dataset.fixedWindowHeader)continue;
   head.dataset.fixedWindowHeader='true';
   let close=head.querySelector('[data-close],[data-close-about],[data-close-translation],[aria-label="关闭"]');
-  if(!close){close=document.createElement('button');close.type='button';close.className='icon-button';close.textContent='✕';close.setAttribute('aria-label','关闭');close.onclick=()=>dialog.close();head.append(close)}
+  if(!close){close=document.createElement('button');close.type='button';close.className='icon-button';close.textContent='✕';close.setAttribute('aria-label','关闭');close.onclick=()=>window.DoNoteMotion?.closeDialog(dialog);head.append(close)}
   close.title='关闭';
   const actions=document.createElement('div');actions.className='dialog-window-actions';actions.setAttribute('aria-label','浮窗操作');
   const minimize=head.querySelector('.workspace-minimize-action');

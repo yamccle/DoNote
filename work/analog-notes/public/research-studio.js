@@ -94,7 +94,7 @@
         <section class="studio-chat" id="studioChatPane" aria-label="源文本实证问答">
           <div class="studio-context-strip">
             <button type="button" class="secondary studio-return-reader" id="studioBackToReaderBtn" hidden title="返回底层正在打开的阅读器页面">← 返回正在阅读</button>
-            <button type="button" class="ai-model-pill" id="studioModelBtn" title="配置研究问答 / 多模态视觉模型"><span class="ai-model-dot" aria-hidden="true"></span><span id="studioModelLabel">配置模型</span></button>
+            <button type="button" class="ai-model-pill" id="studioModelBtn" title="配置研究问答 / 多模态视觉模型" aria-label="配置研究问答 / 多模态视觉模型"><span class="ai-model-dot" aria-hidden="true"></span><span id="studioModelLabel">配置模型</span></button>
             <span id="studioBudgetSummary" class="studio-budget-summary">正在统计所选资料…</span>
             <div class="studio-context-actions">
               <button type="button" class="icon-button studio-pane-toggle" id="studioToggleLeft" aria-pressed="true" title="显示或收起左侧资料作用域" aria-label="显示或收起左侧资料作用域">⇤</button>

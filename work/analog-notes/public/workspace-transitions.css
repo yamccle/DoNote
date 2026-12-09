@@ -1,0 +1,108 @@
+/**
+ * [INPUT]: 读取全局动效令牌（--motion-fast / --motion-slow / --ease-standard / --ease-spring）、主题色与 prefers-reduced-motion 偏好。
+ * [OUTPUT]: 统一全站交互反馈——按压回弹、导轨指示条、弹出层与页签进场、抽屉滑入、折叠面板展开，以及完整的减弱动效降级。
+ * [POS]: 动效补丁层，在 notebook.html 中最后加载；与同名的 workspace-motion.js（指令面板/看板）无关，只补反馈与过渡，不改变任何静态外观；与 design-system.css 的基础过渡互补而非覆盖。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+/* ── 1 · 按压反馈：全站按钮此前只有 hover，没有按下态，点击瞬间毫无确认感 ── */
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, .icon-button, .tab, .quick, [role="button"]):not(:disabled, .library-folder-more, .library-folder-card):active {
+    translate: 0 1px;
+    transition-duration: 60ms;
+  }
+  /* 卡片按压只做极轻微的收缩，避免与 hover 抬升叠加成抖动 */
+  :is(.card, .library-gallery .card, .dashboard-card):active {
+    scale: .995;
+    transition-duration: 60ms;
+  }
+  /* 开关类控件用缩放回弹，比位移更贴合「拨动」的直觉 */
+  :is([role="switch"], [aria-pressed]):not(:disabled):active {
+    scale: .96;
+  }
+}
+
+/* ── 2 · 导轨指示条：选中态此前是瞬切；::before 只在带上 aria-current 时才存在，
+      所以用进场动画而不是 transition（transition 需要两个状态都渲染） ── */
+@keyframes donote-rail-indicator-in {
+  from { transform: translateY(-50%) scaleY(.2); opacity: 0; }
+  to { transform: translateY(-50%) scaleY(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #workspaceRail button[aria-current]::before {
+    animation: donote-rail-indicator-in var(--motion-slow) var(--ease-spring) both;
+  }
+}
+
+/* ── 3 · 弹出层进场：此前只有阅读器内的三个菜单有动画，工作台菜单与任务中心都是硬切 ── */
+@keyframes donote-popover-in {
+  from { opacity: 0; translate: 0 -4px; scale: .98; }
+  to { opacity: 1; translate: none; scale: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(#pdfViewMenu, #pdfReaderMore, #pdfMarkTools, #libraryAdd, #libraryMore, #workspaceMore,
+      .library-toolbar-popup, .task-center-popover, .pdf-selection-menu:not([hidden])) {
+    animation: donote-popover-in var(--motion-fast) var(--ease-standard) both;
+  }
+}
+
+/* ── 4 · 页签面板切换：PDF 侧栏已有面板动画，补齐其余 tabpanel 并统一曲线 ── */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.pdf-nav-pane, [data-pdf-panel], .reader-panel-pane):not([hidden]) {
+    animation: donote-panel-in 160ms var(--ease-standard) both;
+  }
+  [role="tab"] {
+    transition: color var(--motion-fast) var(--ease-standard),
+                background-color var(--motion-fast) var(--ease-standard),
+                border-color var(--motion-fast) var(--ease-standard);
+  }
+}
+
+/* ── 5 · 抽屉与侧栏：两者都是靠 display:none 切换，transition 不会触发，改用进场动画 ── */
+@keyframes donote-drawer-in {
+  from { opacity: 0; translate: 14px 0; }
+  to { opacity: 1; translate: none; }
+}
+@keyframes donote-sidebar-in {
+  from { opacity: 0; translate: -10px 0; }
+  to { opacity: 1; translate: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #workspaceAside[data-drawer-state="open"] {
+    animation: donote-drawer-in var(--motion-slow) var(--ease-standard) both;
+  }
+  .md-annot-sidebar:not([hidden]) {
+    animation: donote-sidebar-in var(--motion-slow) var(--ease-standard) both;
+  }
+  /* 导轨折叠改宽度会连带窗口缩放时也跟拍，所以只在折叠类上给过渡 */
+  :root[data-ui-style="spatial"] #workspaceRail {
+    transition: width var(--motion-slow) var(--ease-standard);
+  }
+}
+
+/* ── 6 · 折叠面板：details 展开是瞬时的，长内容展开时缺乏方向感 ── */
+@media (prefers-reduced-motion: no-preference) {
+  details > summary {
+    transition: color var(--motion-fast) var(--ease-standard);
+  }
+  details[open] > summary { color: var(--accent); }
+  details > summary::marker { transition: color var(--motion-fast) var(--ease-standard); }
+}
+
+/* 退场动画由 workspace-exit-motion.js 用 WAAPI 播放；进场动画必须同时停掉，否则两条动画会争夺同一个 opacity */
+dialog.donote-closing, dialog.donote-closing::backdrop { animation: none !important; }
+
+/* ── 7 · 减弱动效：原降级只覆盖 button/a/.nav/.tab/.card，弹出层、抽屉、指示条仍会运动 ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* 保留 1ms 而非 none：依赖 transitionend / animationend 的逻辑仍能收到事件 */
+  :is(#workspaceRail button[aria-current]::before, #workspaceAside, .md-annot-sidebar, #workspaceRail) {
+    transition: none !important;
+    animation: none !important;
+  }
+}

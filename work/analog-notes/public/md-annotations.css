@@ -136,7 +136,7 @@
   -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 :root[data-theme="dark"] .md-hl-popover {
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
@@ -328,7 +328,9 @@
 .md-annot-color-filter {
   display: flex;
   align-items: center;
-  gap: 5px;
+  /* 6 个色点各带 24px 透明热区（见 workspace-touch.css）；间距取 8px 让相邻热区留 1px 净空，
+     恰好相接时边界像素会被后一个色点抢走（实测 7px 时右侧探测点命中下一个色点） */
+  gap: 8px;
 }
 .md-annot-filter-all,
 .md-annot-filter-noted {
@@ -377,14 +379,14 @@
   border-radius: 10px;
   background: var(--surface-soft);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   text-align: center;
 }
 .md-annot-card {
   border: 1px solid var(--line);
   border-left: 3.5px solid var(--card-swatch, #f4d03f);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--surface-soft);
   padding: 9px 10px;
   display: flex;
@@ -440,7 +442,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -464,7 +466,8 @@
 .md-annot-mini-swatches {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  /* 15px 色点的 25px 热区要占满 10px 间距才不会与相邻色点重叠 */
+  gap: 10px;
 }
 .md-annot-mini-dot {
   width: 15px;
@@ -508,13 +511,9 @@
 }
 
 @media (max-width: 1040px) {
+  /* 侧栏保持参与流式布局：绝对定位会盖住正文且宽表无法滚动救回，改为与正文共享宽度。 */
   .md-annot-sidebar {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 12;
-    width: min(332px, 90vw);
-    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.18);
+    flex: 0 0 min(332px, 38vw);
+    width: min(332px, 38vw);
   }
 }

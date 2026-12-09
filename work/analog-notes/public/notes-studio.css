@@ -25,7 +25,7 @@
   font-size: 12px; color: var(--muted, #64748b); padding: 2px 8px;
   border-radius: 999px; background: var(--surface, #f1f5f9); white-space: nowrap;
 }
-.ns-save-badge[data-state="saving"] { color: var(--accent, #2563eb); }
+.ns-save-badge[data-state="saving"] { color: var(--accent); }
 .ns-save-badge[data-state="dirty"] { color: #b45309; background: rgba(245, 158, 11, 0.14); }
 .ns-word-count { font-size: 12px; color: var(--muted, #64748b); white-space: nowrap; }
 
@@ -35,13 +35,13 @@
   background: var(--paper, #fff); color: var(--ink, #1e293b); font-size: 12px; font-weight: 500;
   cursor: pointer; white-space: nowrap; transition: background 0.15s ease, border-color 0.15s ease;
 }
-.ns-btn:hover { background: var(--surface, #f1f5f9); border-color: color-mix(in srgb, var(--accent, #2563eb) 36%, var(--line, #cbd5e1)); }
-.ns-btn.is-primary { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
+.ns-btn:hover { background: var(--surface, #f1f5f9); border-color: color-mix(in srgb, var(--accent) 36%, var(--line, #cbd5e1)); }
+.ns-btn.is-primary { background: var(--strong, var(--accent)); border-color: var(--strong, var(--accent)); color: var(--on-strong, #fff); }
 .ns-btn.is-primary:hover { filter: brightness(1.06); }
 .ns-btn.is-active {
-  background: color-mix(in srgb, var(--accent, #2563eb) 14%, transparent);
-  border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, var(--line, #cbd5e1));
-  color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line, #cbd5e1));
+  color: var(--accent);
 }
 .ns-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -62,8 +62,8 @@
   font-size: 12px; font-weight: 500; cursor: pointer;
 }
 .ns-fmt-btn:hover { background: var(--paper, #fff); border-color: var(--line, #cbd5e1); }
-.ns-fmt-btn.is-accent { color: var(--accent, #2563eb); background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); }
-.ns-fmt-btn.is-accent:hover { background: color-mix(in srgb, var(--accent, #2563eb) 18%, transparent); }
+.ns-fmt-btn.is-accent { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ns-fmt-btn.is-accent:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .ns-fmt-select {
   height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line, #cbd5e1);
   background: var(--paper, #fff); color: var(--ink, #1e293b); font-size: 12px; cursor: pointer;
@@ -85,8 +85,8 @@
 }
 .ns-kind-tab:hover { background: var(--surface, #f1f5f9); color: var(--ink); }
 .ns-kind-tab.is-active {
-  background: color-mix(in srgb, var(--accent, #2563eb) 12%, transparent);
-  color: var(--accent, #2563eb); font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent); font-weight: 600;
 }
 .ns-new-row { display: flex; gap: 6px; }
 .ns-new-row .ns-btn.is-primary { flex: 1; }
@@ -102,7 +102,7 @@
   text-align: left; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1);
   background: var(--paper, #fff); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 2px;
 }
-.ns-tpl-card:hover { border-color: var(--accent, #2563eb); }
+.ns-tpl-card:hover { border-color: var(--accent); }
 .ns-tpl-card strong { font-size: 12px; font-weight: 600; }
 .ns-tpl-card span {
   font-size: 12px; color: var(--muted, #64748b); line-height: 1.3;
@@ -115,8 +115,8 @@
 }
 .ns-note-item:hover { background: var(--surface, #f1f5f9); }
 .ns-note-item.is-active {
-  background: color-mix(in srgb, var(--accent, #2563eb) 11%, var(--paper, #fff));
-  border-color: color-mix(in srgb, var(--accent, #2563eb) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--paper, #fff));
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
 }
 .ns-note-item-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ns-note-item-meta { font-size: 12px; color: var(--muted, #64748b); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -131,7 +131,7 @@
 }
 .ns-paper-sheet {
   max-width: 880px; margin: 0 auto; min-height: calc(100% - 16px);
-  padding: 24px 34px 72px; border-radius: 14px; background: var(--paper, #fff);
+  padding: 24px 34px 72px; border-radius: 12px; background: var(--paper, #fff);
   border: 1px solid var(--line, #e5e7eb); box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
 }
 .ns-doc-header { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line, #e5e7eb); }
@@ -147,7 +147,7 @@
 .ns-tag-list { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .ns-tag-chip {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
-  background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent);
   font-size: 12px; border: 0; cursor: pointer;
 }
 .ns-tag-input { width: 108px; height: 26px; padding: 0 8px; border-radius: 999px; border: 1px dashed var(--line, #cbd5e1); background: transparent; color: var(--ink); font-size: 12px; }
@@ -158,7 +158,7 @@
 }
 .ns-editor-mount { min-height: 420px; position: relative; }
 .ns-empty-state {
-  max-width: 520px; margin: 72px auto; text-align: center; padding: 32px 24px; border-radius: 14px;
+  max-width: 520px; margin: 72px auto; text-align: center; padding: 32px 24px; border-radius: 12px;
   background: var(--paper, #fff); border: 1px solid var(--line, #e5e7eb);
   display: flex; flex-direction: column; align-items: center; gap: 12px;
 }
@@ -184,7 +184,7 @@
   width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; border: 0;
   background: transparent; color: var(--ink); font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.ns-outline-item:hover { background: var(--surface, #f1f5f9); color: var(--accent, #2563eb); }
+.ns-outline-item:hover { background: var(--surface, #f1f5f9); color: var(--accent); }
 .ns-outline-item[data-level="2"] { padding-left: 18px; font-size: 12px; }
 .ns-outline-item[data-level="3"] { padding-left: 30px; font-size: 12px; color: var(--muted); }
 .ns-outline-item[data-level="4"] { padding-left: 42px; font-size: 12px; color: var(--muted); }
@@ -194,12 +194,12 @@
   background: var(--surface, #f8fafc); color: var(--ink); cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
 }
-.ns-link-card:hover { border-color: var(--accent, #2563eb); }
+.ns-link-card:hover { border-color: var(--accent); }
 .ns-link-card-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ns-link-badge {
   flex: 0 0 auto; padding: 2px 7px; border-radius: 999px;
-  background: color-mix(in srgb, var(--accent, #2563eb) 12%, transparent);
-  color: var(--accent, #2563eb); font-size: 12px; font-weight: 500;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent); font-size: 12px; font-weight: 500;
 }
 
 .ns-popover {
@@ -215,8 +215,8 @@
   background: transparent; color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
 .ns-cand-item:hover, .ns-cand-item.is-selected {
-  background: color-mix(in srgb, var(--accent, #2563eb) 11%, var(--paper, #fff));
-  border-color: color-mix(in srgb, var(--accent, #2563eb) 36%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--paper, #fff));
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
 }
 .ns-cand-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ns-cand-copy strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -224,7 +224,7 @@
 
 .ns-ai-panel {
   position: fixed; right: 24px; bottom: 24px; z-index: 65; width: 440px; max-width: calc(100vw - 32px);
-  border-radius: 14px; background: var(--paper, #fff); border: 1px solid var(--line, #cbd5e1);
+  border-radius: 12px; background: var(--paper, #fff); border: 1px solid var(--line, #cbd5e1);
   box-shadow: 0 18px 46px rgba(15, 23, 42, 0.22); display: flex; flex-direction: column; overflow: hidden;
 }
 .ns-ai-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--surface, #f8fafc); border-bottom: 1px solid var(--line, #e5e7eb); font-size: 13px; font-weight: 600; }
@@ -260,16 +260,19 @@
 .donote-milkdown-host .milkdown .ProseMirror { padding: 10px 18px 56px 40px !important; min-height: 360px; font-size: 15px; line-height: 1.82; color: var(--ink, #1f2937); outline: none; }
 .donote-milkdown-host .milkdown .milkdown-block-handle { opacity: 0.72; }
 .donote-milkdown-host .milkdown .milkdown-block-handle:hover { opacity: 1; }
-.donote-milkdown-host .milkdown a[href^="http"] { color: var(--accent, #2563eb); text-decoration: underline; text-underline-offset: 2px; }
+/* 有序列表序号沿用 --crepe-color-outline（映射到 --line），与纸面背景几乎同色而不可读；改用 --muted。 */
+.donote-milkdown-host .milkdown .milkdown-list-item-block li .label-wrapper { color: var(--muted); }
+.donote-milkdown-host .milkdown .milkdown-list-item-block li .label-wrapper svg { fill: var(--muted); }
+.donote-milkdown-host .milkdown a[href^="http"] { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .donote-milkdown-host .milkdown li { margin-block: 4px; }
 .donote-milkdown-host .milkdown a[href^="#donote-"],
 .donote-milkdown-host .milkdown a[href^="donote://"] {
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;
-  background: color-mix(in srgb, var(--accent, #2563eb) 12%, transparent);
-  color: var(--accent, #2563eb); text-decoration: none; font-weight: 500; cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent); text-decoration: none; font-weight: 500; cursor: pointer;
 }
 .donote-milkdown-host .milkdown a[href^="#donote-"]:hover,
-.donote-milkdown-host .milkdown a[href^="donote://"]:hover { background: color-mix(in srgb, var(--accent, #2563eb) 20%, transparent); text-decoration: underline; }
+.donote-milkdown-host .milkdown a[href^="donote://"]:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); text-decoration: underline; }
 [data-theme="dark"] .ns-paper-sheet { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32); }
 [data-theme="dark"] .donote-milkdown-host, [data-theme="dark"] .donote-milkdown-host .milkdown { --crepe-color-inline-code: #fb923c; }
 

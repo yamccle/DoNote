@@ -36,7 +36,7 @@
 .startup-splash[data-splash-style="christmas-editorial"] {
  background:
   radial-gradient(680px circle at 50% 36%, rgba(109, 146, 244, 0.14), transparent 58%),
-  radial-gradient(860px circle at 50% 54%, color-mix(in srgb, #2e5984 10%, var(--surface)), var(--paper) 78%);
+  radial-gradient(860px circle at 50% 54%, color-mix(in srgb, var(--accent) 10%, var(--surface)), var(--paper) 78%);
 }
 .startup-splash[open] {
  display:grid;

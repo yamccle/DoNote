@@ -33,7 +33,7 @@
  background:color-mix(in srgb,var(--accent) 11%,var(--surface-soft));color:var(--accent);
 }
 .library-folder-card .folder-glyph svg {width:18px;height:18px}
-.library-folder-card .folder-name {grid-column:2;margin:0!important;font-size:13.5px;font-weight:650;line-height:1.25;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-folder-card .folder-name {grid-column:2;margin:0!important;font-size:14px;font-weight:650;line-height:1.25;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .library-folder-card small {grid-column:2;margin:0!important;color:var(--muted);font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .library-folder-more {position:absolute;inset-block-start:50%;transform:translateY(-50%);inset-inline-end:6px;width:30px;height:30px}
 
@@ -59,7 +59,7 @@
 }
 :is(.folder-manager-tools,#folderDestination) > input {
  width:100%;min-width:0;height:34px;padding:0 11px;border:1px solid color-mix(in srgb,var(--line) 85%,transparent);
- border-radius:9px;background:var(--surface-soft);color:var(--ink);font-size:13px
+ border-radius:8px;background:var(--surface-soft);color:var(--ink);font-size:13px
 }
 :is(.folder-manager-tools,#folderDestination) > input:focus {
  background:var(--surface);border-color:var(--accent);outline:none;
@@ -70,7 +70,7 @@
  margin-bottom:6px;padding:8px 12px;border-radius:10px;
  border:1.5px dashed color-mix(in srgb,var(--accent) 45%,var(--line));
  background:color-mix(in srgb,var(--accent) 5%,transparent);
- color:var(--accent);font-size:12.5px;font-weight:500;text-align:center;
+ color:var(--accent);font-size:13px;font-weight:500;text-align:center;
  transition:background-color 120ms ease,border-color 120ms ease
 }
 .folder-root-dropzone.is-active {
@@ -81,7 +81,7 @@
  position:relative;
  display:grid;grid-template-columns:18px 24px minmax(0,1fr) auto;align-items:center;gap:2px;
  padding:2px 4px 2px calc(6px + var(--folder-depth) * 20px);
- border-radius:9px;border:1px solid transparent;
+ border-radius:8px;border:1px solid transparent;
  transition:background-color 120ms ease,border-color 120ms ease,opacity 120ms ease
 }
 .folder-manager-row:not([data-folder-depth="0"])::before {

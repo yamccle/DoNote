@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
-for(const id of ['literatureDialog','literatureMatrix'])$(id).querySelector('[data-close]').onclick=()=>$(id).close();
+for(const id of ['literatureDialog','literatureMatrix'])$(id).querySelector('[data-close]').onclick=()=>window.DoNoteMotion?.closeDialog($(id));
 const LITERATURE_FIELDS={doi:'DOI',publication:'期刊 / 会议',year:'出版年份',abstract:'摘要',translatedTitle:'标题译文',translatedAbstract:'摘要译文'};
 const LITERATURE_LIMITS={doi:250,publication:300,year:4,abstract:12000,translatedTitle:2000,translatedAbstract:16000,needsReview:1};
 function validLiteratureData(data){

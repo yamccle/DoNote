@@ -45,7 +45,7 @@
 }
 
 .kt-split-resizer:hover {
-  background: color-mix(in srgb, var(--accent, #2e5984) 36%, transparent);
+  background: color-mix(in srgb, var(--accent) 36%, transparent);
 }
 
 .kt-pv-shell {
@@ -64,7 +64,7 @@
   background: var(--surface-soft, rgba(15, 23, 42, 0.03));
 }
 .kt-md-att-bar .kt-toc-pill.is-active {
-  background: var(--accent, #2e5984);
+  background: var(--accent);
   color: var(--on-strong, #ffffff);
   border-color: transparent;
 }
@@ -98,7 +98,7 @@
 }
 
 .kt-pv-title {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 650;
   color: var(--ink, #0f172a);
   white-space: nowrap;
@@ -141,8 +141,8 @@
 }
 
 .kt-toc-pill:hover {
-  border-color: var(--accent, #2e5984);
-  color: var(--accent, #2e5984);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .kt-pv-body {
@@ -205,7 +205,7 @@
   border-radius: 10px;
   background: var(--surface-soft, #f8fafc);
   border: 1px solid var(--line, rgba(15, 23, 42, 0.08));
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .kt-pdf-page-info input {
@@ -216,7 +216,7 @@
   border: 1px solid var(--line, rgba(15, 23, 42, 0.16));
   background: var(--surface, #ffffff);
   color: var(--ink, #0f172a);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -287,7 +287,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted, #64748b);
 }
 
@@ -312,7 +312,7 @@
 }
 
 .kt-lb-thumb.is-active {
-  border-color: #2563eb;
+  border-color: var(--accent);
   opacity: 1;
 }
 
@@ -325,7 +325,7 @@
 .kt-pv-caption,
 .kt-pv-empty {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted, #64748b);
   text-align: center;
 }

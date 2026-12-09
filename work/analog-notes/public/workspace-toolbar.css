@@ -55,11 +55,11 @@
  background:color-mix(in srgb, var(--ink) 5.5%, transparent);
 }
 .workspace-toolbar .view-mode-segmented button {
- height:28px;min-height:28px;padding:0 9px;border-radius:7px;font-size:12.5px;
+ height:28px;min-height:28px;padding:0 9px;border-radius:7px;font-size:13px;
 }
 .workspace-toolbar :is(.workspace-toolbar-buttons,#libraryControls) > button {
  height:34px;min-height:34px;padding:0 10px;white-space:nowrap;
- border-radius:9px;
+ border-radius:8px;
  border:1px solid transparent;
  background:transparent;
  color:var(--text-soft);font-size:13px;font-weight:500;box-shadow:none;
@@ -164,7 +164,7 @@
 #libraryFolders button.secondary {
  height:30px;min-height:30px;padding:0 9px;border-radius:8px;
  border:1px solid transparent;background:transparent;
- color:var(--text-soft);font-size:12.5px;box-shadow:none;
+ color:var(--text-soft);font-size:13px;box-shadow:none;
 }
 #libraryFolders .library-folder-actions button:is(:hover,:focus-visible),
 #libraryFolders button.secondary:is(:hover,:focus-visible) {

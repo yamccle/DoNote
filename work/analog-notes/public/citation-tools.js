@@ -250,7 +250,7 @@ function installCitationButton(container, note) {
 }
 
 for (const id of ['citationManager', 'citationDetail']) {
- $(id).querySelector('[data-close]').onclick = () => $(id).close();
+ $(id).querySelector('[data-close]').onclick = () => window.DoNoteMotion?.closeDialog($(id));
 }
 
 const openCitationManager = document.createElement('button');

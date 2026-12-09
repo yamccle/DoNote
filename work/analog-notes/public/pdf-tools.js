@@ -246,7 +246,7 @@ async function enhancePdfReader(session, bar, scroller) {
  outlineToggle.textContent = '目录';
  outlineToggle.title = '打开或收起目录、书签和查找';
  tools.querySelector('#pdfOcrMode').textContent = '识字';
- tools.querySelector('#openReaderAi').textContent = 'AI 问答';
+ tools.querySelector('#openReaderAi').textContent = 'AI 面板';
  const navigationTools = document.createElement('div');
  navigationTools.className = 'pdf-toolbar-group pdf-navigation-tools';
  navigationTools.setAttribute('role', 'group');

@@ -143,7 +143,11 @@
 
   function applyTransform() {
     const stage = dialog?.querySelector('#ktStage'), label = dialog?.querySelector('#ktZoomLabel');
-    if (stage) stage.style.transform = `translate(${Math.round(panX)}px, ${Math.round(panY)}px) scale(${zoom.toFixed(3)})`;
+    if (stage) {
+      stage.style.transform = `translate(${Math.round(panX)}px, ${Math.round(panY)}px) scale(${zoom.toFixed(3)})`;
+      // 画布缩放会把节点内的控件一起缩小（62% 时折叠钮只剩 15px），暴露成变量让控件反向缩放保持热区。
+      stage.style.setProperty('--kt-zoom', zoom.toFixed(3));
+    }
     if (label) label.textContent = Math.round(zoom * 100) + '%';
     refreshMinimap();
   }

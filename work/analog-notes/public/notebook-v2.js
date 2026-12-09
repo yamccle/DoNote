@@ -694,7 +694,7 @@ async function ensureBackupImportSpace(backup){
  }
 }
 // These dialogs are added after the original core controls.
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{if(!busy)$(b.dataset.close).close()});
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{if(!busy)window.DoNoteMotion?.closeDialog($(b.dataset.close))});
 const bootWorkspace=()=>load().then(()=>initializeReliability());
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootWorkspace,{once:true});
 else bootWorkspace();

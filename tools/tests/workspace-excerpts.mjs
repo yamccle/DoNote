@@ -297,6 +297,7 @@ async function testBackupRestoreDrill(page, seeded, closeReader) {
   await page.locator('#donoteConfirmOk').click();
   await page.waitForFunction(() => /导入完成：新增/.test(document.getElementById('importMessage')?.textContent || ''));
   await page.locator('#backup [data-close="backup"]').click();
+  await page.locator('#backup').waitFor({ state: 'hidden' });
 
   // 1. 验证隔离空账户恢复后：目录树保留、PDF 详情回跳 + 页面「被引用 2」角标正常
   showDetailAndJump: {
@@ -362,6 +363,7 @@ async function testBackupRestoreDrill(page, seeded, closeReader) {
   await page.locator('#donoteConfirmOk').click();
   await page.waitForFunction(() => /导入完成：新增 1 条/.test(document.getElementById('importMessage')?.textContent || ''));
   await page.locator('#backup [data-close="backup"]').click();
+  await page.locator('#backup').waitFor({ state: 'hidden' });
 
   await page.evaluate(simId => showDetail(simId), simNoteId);
   assert.equal(await page.locator('#detailContent .pdf-evidence-quote').innerText(), 'Monte Carlo sigma = 0.42 mV');
@@ -639,6 +641,7 @@ async function testPresentationSettingsAndFastWeb(page, closeReader) {
   assert.equal(await page.locator('.backup-primary-grid #writeFolder').count(), 1);
   assert.equal(await page.locator('#restoreFolderSlot #restoreLargeBackupFolder').count(), 1);
   await page.locator('#backup [data-close="backup"]').click();
+  await page.locator('#backup').waitFor({ state: 'hidden' });
 
   // 2. 四栏自适应设置中心：单窗标签切换与内联语音模型 / 默认语向即时同步
   await page.evaluate(() => document.getElementById('desktopSettingsButton').click());

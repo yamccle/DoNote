@@ -50,6 +50,8 @@ internal sealed partial class WorkspaceWindow
     private const int HtBottom = 15;
     private const int HtBottomLeft = 16;
     private const int HtBottomRight = 17;
+    private const int SmCxSizeFrame = 32;
+    private const int SmCxPaddedBorder = 92;
 
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();
@@ -61,6 +63,10 @@ internal sealed partial class WorkspaceWindow
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
     private static extern int AddFontResourceEx(string fileName, uint flags, IntPtr reserved);
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MinMaxInfo
@@ -111,7 +117,23 @@ internal sealed partial class WorkspaceWindow
 
     private int ResizeBorderThickness
     {
-        get { return Math.Max(4, ScaleChrome(5)); }
+        get
+        {
+            // 系统按当前 DPI 返回真实可缩放边框宽度；写死 5px 时 150% 缩放下边框比系统窗口细一半，边缘很难拖到。
+            int system = GetSystemMetrics(SmCxSizeFrame) + GetSystemMetrics(SmCxPaddedBorder);
+            return Math.Max(4, system > 0 ? system : ScaleChrome(5));
+        }
+    }
+
+    private int ResolveWindowDpi()
+    {
+        // DeviceDpi 在窗口尚未落到目标显示器时可能仍是系统 DPI；GetDpiForWindow 才是该窗口当前所在屏幕的真实值。
+        if (Handle != IntPtr.Zero)
+        {
+            uint dpi = GetDpiForWindow(Handle);
+            if (dpi >= 48) return (int)dpi;
+        }
+        return DeviceDpi > 0 ? DeviceDpi : StandardDpi;
     }
 
     private void SyncResizePadding()
@@ -153,7 +175,7 @@ internal sealed partial class WorkspaceWindow
 
     protected override void OnLoad(EventArgs args)
     {
-        chromeDpi = DeviceDpi;
+        chromeDpi = ResolveWindowDpi();
         SyncResizePadding();
         var area = Screen.FromHandle(Handle).WorkingArea;
         var size = new Size(ScaleChrome(PreferredWorkspaceSize.Width), ScaleChrome(PreferredWorkspaceSize.Height));
@@ -309,6 +331,8 @@ internal sealed partial class WorkspaceWindow
         {
             graphics.TranslateTransform(button.ClientSize.Width / 2f, button.ClientSize.Height / 2f);
             graphics.ScaleTransform(chromeDpi / (float)StandardDpi, chromeDpi / (float)StandardDpi);
+            // 默认 SmoothingMode 是 Default，1px 斜线会出锯齿；关闭按钮的 ✕ 是全标题栏最显眼的斜线。
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using (var pen = new Pen(button.ForeColor))
             {
                 if (button.AccessibleName == "关闭")
@@ -326,7 +350,7 @@ internal sealed partial class WorkspaceWindow
                     }
                     else graphics.DrawRectangle(pen, -5, -5, 10, 10);
                 }
-                else graphics.DrawLine(pen, -5, 2, 5, 2);
+                else graphics.DrawLine(pen, -5, 0, 5, 0);
             }
         }
         finally { graphics.Restore(state); }
@@ -441,10 +465,12 @@ internal sealed partial class WorkspaceWindow
             bool nearRight = clientPoint.X >= ClientSize.Width - corner;
             bool nearTop = clientPoint.Y < corner;
             bool nearBottom = clientPoint.Y >= ClientSize.Height - corner;
-            if ((onLeft && nearTop) || (onTop && nearLeft)) message.Result = (IntPtr)HtTopLeft;
-            else if ((onRight && nearTop) || (onTop && nearRight)) message.Result = (IntPtr)HtTopRight;
-            else if ((onLeft && nearBottom) || (onBottom && nearLeft)) message.Result = (IntPtr)HtBottomLeft;
-            else if ((onRight && nearBottom) || (onBottom && nearRight)) message.Result = (IntPtr)HtBottomRight;
+            // 角落必须取交集：并集会在 (edge,corner)×(edge,corner) 留下一个 8×8 的 HTCLIENT 死区，
+            // 鼠标移进去既不能缩放也点不到内容。交集让整个 corner×corner 方块都归角落，其余交给边。
+            if (nearLeft && nearTop) message.Result = (IntPtr)HtTopLeft;
+            else if (nearRight && nearTop) message.Result = (IntPtr)HtTopRight;
+            else if (nearLeft && nearBottom) message.Result = (IntPtr)HtBottomLeft;
+            else if (nearRight && nearBottom) message.Result = (IntPtr)HtBottomRight;
             else if (onLeft) message.Result = (IntPtr)HtLeft;
             else if (onRight) message.Result = (IntPtr)HtRight;
             else if (onTop) message.Result = (IntPtr)HtTop;
@@ -518,7 +544,8 @@ internal sealed partial class WorkspaceWindow
     private void ApplyChromeState(bool dark, string section, Color? background = null)
     {
         if (chromePanel == null) return;
-        chromeBackground = background ?? (dark ? Color.FromArgb(11, 17, 32) : Color.FromArgb(244, 247, 251));
+        // 前端未送达颜色时的兜底必须与 --paper 一致，否则标题栏与页面之间会留一道色差带。
+        chromeBackground = background ?? (dark ? Color.FromArgb(15, 19, 26) : Color.FromArgb(246, 247, 249));
         chromeText = dark ? Color.FromArgb(241, 245, 249) : Color.FromArgb(15, 23, 42);
         chromeAccent = dark ? Color.FromArgb(96, 165, 250) : Color.FromArgb(37, 99, 235);
         chromeDivider = MixChromeColor(chromeBackground, chromeText, dark ? 14 : 10);

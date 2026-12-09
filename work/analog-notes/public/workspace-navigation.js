@@ -186,7 +186,8 @@ function animateWorkspaceView(){
 function publishDesktopChromeFor(sectionText){
  const web=window.chrome?.webview;
  if(!web)return;
- const surface=getComputedStyle(document.documentElement).getPropertyValue('--surface-soft').trim();
+ // 必须取 --paper：标题栏与页面底色同源，取 --surface-soft 会在两者之间留一道可见色差带。
+ const surface=getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
  const hex=/^#[0-9a-f]{6}$/i.test(surface)?surface.toLowerCase():'';
  const text=typeof sectionText==='string'&&sectionText?sectionText:($('crumb')?.textContent||'');
  web.postMessage('chrome:'+document.documentElement.dataset.theme+':'+encodeURIComponent(text)+(hex?':'+hex:''));
