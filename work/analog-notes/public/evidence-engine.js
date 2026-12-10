@@ -202,6 +202,7 @@
       .filter(r => !r.flashcardKind)
       .sort((a, b) => String(b.updatedAt || b.date || '').localeCompare(String(a.updatedAt || a.date || '')));
 
+    const pendingInspections = [];
     for (const note of ordered) {
       const folderStr = typeof folderPath === 'function' && note.folderId
         ? folderPath(note.folderId, typeof folderScope === 'function' ? folderScope(note.type) : note.type)
@@ -231,22 +232,26 @@
       );
       for (const file of mediaFiles) {
         const kind = fileIsPdf(file) ? 'pdf' : fileIsVideo(file) ? 'video' : 'ppt';
-        const meta = await inspectAttachmentReadiness(profileId, note, file);
-        list.push({
-          key: sourceKeyOf(note.id, file.id),
-          sourceType: kind,
-          recordId: note.id,
-          fileId: file.id,
-          fileName: file.name,
-          title: mediaFiles.length > 1 ? `${note.title} · ${file.name}` : note.title,
-          subtitle: file.name,
-          folderId: note.folderId || '',
-          folderPath: folderStr,
-          recordType: note.type,
-          tags: note.tags || [],
-          ...meta,
-          updatedAt: note.updatedAt || file.addedAt || note.date || '',
-          lastOpenedAt: lastOpenedOf(file.id, note.id) || note.readerProgress?.lastOpened || ''
+        const slotIndex = list.length;
+        list.push(null);
+        pendingInspections.push(async () => {
+          const meta = await inspectAttachmentReadiness(profileId, note, file);
+          list[slotIndex] = {
+            key: sourceKeyOf(note.id, file.id),
+            sourceType: kind,
+            recordId: note.id,
+            fileId: file.id,
+            fileName: file.name,
+            title: mediaFiles.length > 1 ? `${note.title} · ${file.name}` : note.title,
+            subtitle: file.name,
+            folderId: note.folderId || '',
+            folderPath: folderStr,
+            recordType: note.type,
+            tags: note.tags || [],
+            ...meta,
+            updatedAt: note.updatedAt || file.addedAt || note.date || '',
+            lastOpenedAt: lastOpenedOf(file.id, note.id) || note.readerProgress?.lastOpened || ''
+          };
         });
       }
       const plain = notePlainBody(note);
@@ -269,7 +274,10 @@
         });
       }
     }
-    return list;
+    for (let i = 0; i < pendingInspections.length; i += 8) {
+      await Promise.all(pendingInspections.slice(i, i + 8).map(fn => fn()));
+    }
+    return list.filter(Boolean);
   }
 
   async function extractSourceChunks(profileId, src, { autoIndex = true, onProgress, signal } = {}) {

@@ -744,17 +744,21 @@
         window.DoNoteStudioDigest.renderRestoredHistory(dialog, chatHistory);
       }
     }
-    await refreshSources({ preselectKeys, addKeys });
     if (!dialog.open) dialog.showModal();
     window.DoNoteDesktopChrome?.setSection?.('研究工坊');
     window.DoNoteStudioLayout?.sync?.();
-    if (tab && window.DoNoteStudioTools?.activateTab) {
-      window.DoNoteStudioTools.activateTab(tab, auditRecordId);
+    if (!allSources.length) {
+      const list = dialog.querySelector('#studioSourceList');
+      if (list) list.innerHTML = '<p class="studio-muted-note">正在读取资料清单…</p>';
     }
     if (initialQuestion) {
       const input = dialog.querySelector('#studioPromptInput');
       input.value = initialQuestion;
       input.focus();
+    }
+    await refreshSources({ preselectKeys, addKeys });
+    if (dialog.open && tab && window.DoNoteStudioTools?.activateTab) {
+      window.DoNoteStudioTools.activateTab(tab, auditRecordId);
     }
   }
 
