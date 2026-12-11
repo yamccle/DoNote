@@ -14,15 +14,17 @@
   const ACCOUNT_ID_KEY = 'donote-account-id';
   const AUTO_SYNC_KEY = 'donote-sync-auto-enabled';
   const LAST_SYNC_KEY = 'donote-sync-last-summary';
+  const PUSHED_DIGEST_PREFIX = 'donote-sync-pushed-digest:';
   const MAX_TOMBSTONES = 500;
   let syncing = false;
+  let activeAbortController = null;
   let autoSyncTimer = null;
-  let lastSyncState = { state: 'idle', message: '', at: '' };
+  let lastSyncState = { state: 'idle', message: '', percent: null, at: '' };
   let lastServerStatus = null;
   const transport = () => window.DoNoteSyncTransport;
 
-  function emitSyncStatus(state, message = '') {
-    lastSyncState = { state, message, at: new Date().toISOString() };
+  function emitSyncStatus(state, message = '', percent = null) {
+    lastSyncState = { state, message, percent: typeof percent === 'number' ? Math.max(0, Math.min(100, Math.round(percent))) : null, at: new Date().toISOString() };
     try {
       window.dispatchEvent(new CustomEvent('donote:sync-status', { detail: lastSyncState }));
     } catch {}
@@ -61,10 +63,14 @@
     return Boolean(cfg.endpoint && cfg.token);
   }
 
-  function saveConfig({ endpoint, token, passphrase, autoSync, deviceName, policy } = {}) {
-    const cleanEndpoint = String(endpoint || '').trim();
+  function saveConfig(patch = {}) {
+    const prev = getSavedConfig();
+    const { endpoint, token, passphrase, autoSync, deviceName, policy } = patch;
+    const rawEndpoint = endpoint === undefined ? prev.endpoint : endpoint;
+    const rawToken = token === undefined ? prev.token : token;
+    const cleanEndpoint = String(rawEndpoint || '').trim();
     const normalized = cleanEndpoint ? normalizeSyncUrl(cleanEndpoint) : '';
-    const cleanToken = String(token || '').trim();
+    const cleanToken = String(rawToken || '').trim();
     const useHost = !!transport()?.hasDesktopHost?.();
     try {
       if (normalized) localStorage.setItem(ENDPOINT_KEY, normalized);
@@ -109,7 +115,7 @@
 
   async function hydrateHostConfig() {
     const t = transport();
-    if (!t?.hasDesktopHost?.()) return getSavedConfig();
+    if (!t?.loadHostConfig) return getSavedConfig();
     const hostCfg = await t.loadHostConfig();
     if (!hostCfg) return getSavedConfig();
     dpapiProtected = !!hostCfg.dpapiProtected;
@@ -135,7 +141,7 @@
     if (hostCfg.policyJson) {
       try { t.setSyncPolicy(JSON.parse(hostCfg.policyJson)); } catch {}
     }
-    window.DoNoteSync?.refreshSettingsCard?.();
+    window.DoNoteSync?.refreshSettingsCard?.(true);
     return getSavedConfig();
   }
 
@@ -427,82 +433,81 @@
     return { reading: merged, changed };
   }
 
-  async function uploadMissingSyncBlobs(base, token, profileId, preparedRecords, passphrase, updateTask, policy) {
-    const cryptoApi = window.DoNoteSyncCrypto;
-    const t = transport();
-    const allow = att => (t?.shouldUploadAttachment ? t.shouldUploadAttachment(att, policy) : true);
-    const catOf = att => (t?.classifyAttachment ? t.classifyAttachment(att) : 'other');
-    if (passphrase) {
-      const encryptedUploads = new Map();
-      for (const note of preparedRecords) {
-        for (const att of note.attachments || []) {
-          if (!allow(att) || !att.sha256 || !/^[a-f0-9]{64}$/i.test(att.sha256)) continue;
-          if (att.e2eeBlob?.cipherSha256 && /^[a-f0-9]{64}$/i.test(att.e2eeBlob.cipherSha256)) {
-            encryptedUploads.set(att.e2eeBlob.cipherSha256, { att, cipherBlob: null });
-          } else {
-            const rawBlob = await readBlob(att.id, profileId);
-            const { cipherBlob, cipherSha256 } = await cryptoApi.encryptBlob(rawBlob, passphrase);
-            att.e2eeBlob = { v: 1, cipherSha256 };
-            encryptedUploads.set(cipherSha256, { att, cipherBlob });
-          }
-        }
-      }
-      if (!encryptedUploads.size) return;
-      updateTask('正在核对远端加密附件块…', 34);
-      const { missing = [] } = await syncFetchJson(base, token, '/api/sync/v1/blobs/check', {
-        method: 'POST', body: { profileId, hashes: [...encryptedUploads.keys()] }
-      });
-      for (let i = 0; i < missing.length; i++) {
-        const entry = encryptedUploads.get(missing[i]);
-        if (!entry) continue;
-        updateTask('正在上传加密附件 (' + (i + 1) + '/' + missing.length + ')', 35 + Math.round(((i + 1) / missing.length) * 20));
-        let cipherBlob = entry.cipherBlob;
-        if (!cipherBlob) {
-          const enc = await cryptoApi.encryptBlob(await readBlob(entry.att.id, profileId), passphrase);
-          cipherBlob = enc.cipherBlob;
-          entry.att.e2eeBlob = { v: 1, cipherSha256: enc.cipherSha256 };
-        }
-        await t.putBlob(base, token, entry.att.e2eeBlob.cipherSha256, cipherBlob, {
-          profileId, contentType: 'application/octet-stream', blobCategory: catOf(entry.att)
-        });
-      }
-      return;
-    }
+  function readPushedDigests(profileId) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PUSHED_DIGEST_PREFIX + profileId) || '{}');
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch { return {}; }
+  }
 
-    const allHashes = new Map();
-    for (const note of preparedRecords) {
-      for (const att of note.attachments || []) {
-        if (allow(att) && att.sha256 && /^[a-f0-9]{64}$/i.test(att.sha256)) allHashes.set(att.sha256.toLowerCase(), att);
+  function writePushedDigests(profileId, map) {
+    try { localStorage.setItem(PUSHED_DIGEST_PREFIX + profileId, JSON.stringify(map || {})); } catch {}
+  }
+
+  function recordDigest(rec) {
+    const blobs = (rec.attachments || []).map(a => (a.sha256 || '').slice(0, 12) + ':' + (a.e2eeBlob?.cipherSha256 || '').slice(0, 12)).join(',');
+    return `${rec.updatedAt || rec.date || ''}|${rec.syncMeta?.rev || 0}|${blobs}`;
+  }
+
+  function cancelSync() {
+    if (activeAbortController && !activeAbortController.signal.aborted) {
+      activeAbortController.abort(Object.assign(new Error('用户暂停了同步'), { name: 'AbortError', code: 'SYNC_ABORTED' }));
+      return true;
+    }
+    return false;
+  }
+
+  async function collectLiveBlobHashes(base, passphrase) {
+    const p = activeProfile();
+    const t = transport();
+    const hashes = new Set();
+    if (passphrase) {
+      const scopeKey = t?.computeE2eeScope ? await t.computeE2eeScope(base, passphrase) : '';
+      const savedMap = t?.getE2eeBlobMap ? t.getE2eeBlobMap(scopeKey) : {};
+      for (const note of p.records || []) {
+        for (const att of note.attachments || []) {
+          const cipher = att.e2eeBlob?.cipherSha256 || savedMap[String(att.sha256 || '').toLowerCase()];
+          if (cipher && /^[a-f0-9]{64}$/i.test(cipher)) hashes.add(cipher.toLowerCase());
+        }
+      }
+    } else {
+      for (const note of p.records || []) {
+        for (const att of note.attachments || []) {
+          if (att.sha256 && /^[a-f0-9]{64}$/i.test(att.sha256)) hashes.add(att.sha256.toLowerCase());
+        }
       }
     }
-    if (!allHashes.size) return;
-    updateTask('正在比对远端去重附件库…', 34);
-    const { missing = [] } = await syncFetchJson(base, token, '/api/sync/v1/blobs/check', {
-      method: 'POST', body: { profileId, hashes: [...allHashes.keys()] }
-    });
-    for (let i = 0; i < missing.length; i++) {
-      const hash = missing[i], att = allHashes.get(hash);
-      if (!att) continue;
-      updateTask('正在上传新增附件 (' + (i + 1) + '/' + missing.length + ') · ' + att.name, 35 + Math.round(((i + 1) / missing.length) * 20));
-      await t.putBlob(base, token, hash, await readBlob(att.id, profileId), {
-        profileId, contentType: att.mime || 'application/octet-stream', blobCategory: catOf(att)
-      });
+    return [...hashes];
+  }
+
+  async function runOrphanGc({ dryRun = true, graceHours = 0 } = {}) {
+    const { base, token } = resolveEffectiveConnection();
+    const passphrase = window.DoNoteSyncCrypto?.getPassphrase?.() || '';
+    const liveHashes = await collectLiveBlobHashes(base, passphrase);
+    const res = await transport().runBlobGc(base, token, { liveHashes, dryRun, graceHours });
+    if (!dryRun && res?.storage) {
+      await probeNode(base, token).catch(() => {});
+      transport()?.appendActivity?.({ tone: 'ok', title: '清理云端孤儿空间', detail: `释放 ${res.deletedCount || 0} 个文件（${((res.freedBytes || 0) / 1048576).toFixed(1)} MB）` });
     }
+    return res;
   }
 
   async function syncNow(rawUrl, rawToken) {
     if (syncing) throw new Error('正在执行多端同步，请稍候…');
     if (typeof ensureReady === 'function' && !ensureReady()) throw new Error('本地记录库尚未就绪。');
     syncing = true;
-    emitSyncStatus('syncing', '正在同步…');
+    activeAbortController = new AbortController();
+    const signal = activeAbortController.signal;
+    emitSyncStatus('syncing', '正在同步…', 2);
     const profileId = appState.activeId;
     const remoteProfileId = (() => { try { return localStorage.getItem(ACCOUNT_ID_KEY) || ''; } catch { return ''; } })() || profileId;
     const cryptoApi = window.DoNoteSyncCrypto;
     const passphrase = cryptoApi?.getPassphrase?.() || '';
     const useE2ee = passphrase.length > 0;
-    if (remoteProfileId !== profileId && !useE2ee) throw new Error('账号同步只发送密文。请先设置加密口令。');
+    if (remoteProfileId !== profileId && !useE2ee) { syncing = false; activeAbortController = null; throw new Error('账号同步只发送密文。请先设置加密口令。'); }
 
     const updateTask = (detail, percent, state = 'running') => {
+      if (state === 'running') emitSyncStatus('syncing', detail, typeof percent === 'number' ? percent : null);
       window.DoNoteTasks?.upsert?.('multi-device-sync', {
         kind: 'sync', title: useE2ee ? '多端加密同步 (E2EE)' : '多端增量同步', detail, percent, state
       });
@@ -510,25 +515,40 @@
 
     try {
       const { base, token } = resolveEffectiveConnection(rawUrl, rawToken);
-      updateTask('正在校验本机附件内容寻址指纹…', 10);
+      updateTask('正在校验本机附件内容寻址指纹…', 6);
       await ensureAttachmentHashes({
-        onProgress: (done, total, name) => updateTask('正在计算附件指纹 ' + (done + 1) + '/' + total + ' · ' + name, Math.round((done / Math.max(1, total)) * 22))
+        onProgress: (done, total, name) => updateTask('正在计算附件指纹 ' + (done + 1) + '/' + total + ' · ' + name, 6 + Math.round((done / Math.max(1, total)) * 8))
       });
 
       const p = activeProfile();
+      const policy = transport()?.getSyncPolicy?.() || {};
+      const scopeKey = useE2ee && transport()?.computeE2eeScope ? await transport().computeE2eeScope(base, passphrase) : '';
+      const savedMap = useE2ee && transport()?.getE2eeBlobMap ? transport().getE2eeBlobMap(scopeKey) : {};
       const preparedRecords = p.records.map(r => {
         const clone = structuredClone(r);
         if (!clone.syncMeta) clone.syncMeta = { rev: 1, deviceId: getDeviceId(), updatedAt: clone.updatedAt || clone.date || new Date().toISOString() };
+        if (useE2ee) {
+          for (const att of clone.attachments || []) {
+            const known = savedMap[String(att.sha256 || '').toLowerCase()];
+            if (!att.e2eeBlob?.cipherSha256 && known) att.e2eeBlob = { v: 1, cipherSha256: known };
+          }
+        }
         return clone;
       });
-      const policy = transport()?.getSyncPolicy?.() || {};
-      await uploadMissingSyncBlobs(base, token, profileId, preparedRecords, passphrase, updateTask, policy);
+      const preparedById = new Map(preparedRecords.map(r => [r.id, r]));
 
-      updateTask('正在准备增量记录、PDF/PPT 批注与 Markdown 6 色高亮…', 60);
+      // Phase 1: Metadata-first commit (dirty records + annotations + MD highlights + reading progress)
+      updateTask('阶段 1/2：正在同步笔记、批注、MD 6色高亮与阅读进度…', 16);
+      const sinceSeq = readSyncCursor(profileId);
+      const pushedDigests = sinceSeq > 0 ? readPushedDigests(profileId) : {};
+      const dirtyRecords = sinceSeq === 0
+        ? preparedRecords
+        : preparedRecords.filter(r => pushedDigests[r.id] !== recordDigest(r));
+
       const localAnnBundles = policy.annotations !== false ? await collectLocalAnnotationBundles(p) : [];
       const localMdBundles = policy.annotations !== false ? await collectLocalMdAnnotationBundles(p) : [];
       const readingOut = policy.reading !== false ? (p.reading || {}) : {};
-      const outboundRecords = useE2ee ? await Promise.all(preparedRecords.map(r => cryptoApi.sealRecord(r, passphrase))) : preparedRecords;
+      const outboundRecords = useE2ee ? await Promise.all(dirtyRecords.map(r => cryptoApi.sealRecord(r, passphrase))) : dirtyRecords;
       const outboundAnnotations = useE2ee
         ? await Promise.all(localAnnBundles.map(async b => ({
             fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt },
@@ -545,16 +565,20 @@
         ? { updatedAt: new Date().toISOString(), e2ee: await cryptoApi.sealJson({ topics: p.topics || [], folders: p.folders || [], categories: p.categories, reading: readingOut }, passphrase, 'meta:' + profileId) }
         : null;
 
-      updateTask('正在与同步节点交换增量变更…', 72);
-      const sinceSeq = readSyncCursor(profileId);
-      const delta = await syncFetchJson(base, token, '/api/sync/v1/delta', {
+      const delta = await transport().withRetry(() => syncFetchJson(base, token, '/api/sync/v1/delta', {
         method: 'POST',
+        signal,
         body: {
           profileId: remoteProfileId, profileName: useE2ee ? '[E2EE]' : p.name, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq,
           ...(useE2ee ? { metaEnvelope } : { categories: p.categories, topics: p.topics, folders: p.folders || [], reading: readingOut }),
           records: outboundRecords, annotations: outboundAnnotations, mdAnnotations: outboundMdAnnotations, tombstones: readTombstones(profileId)
         }
-      });
+      }), { retries: 2, signal });
+
+      let finalCursor = delta.cursor || sinceSeq;
+      for (const rec of dirtyRecords) pushedDigests[rec.id] = recordDigest(rec);
+      writePushedDigests(profileId, pushedDigests);
+      writeSyncCursor(profileId, finalCursor);
 
       if (appState.activeId !== profileId) throw new Error('工作台已切换，未写入远端变更。');
       const incomingRaw = Array.isArray(delta.records) ? delta.records : [];
@@ -600,18 +624,22 @@
           if (localRec?.attachments?.some(x => x.id === att.id)) continue;
           const plainSha = String(att.sha256 || '').toLowerCase();
           if (!/^[a-f0-9]{64}$/.test(plainSha)) continue;
+          if (att.e2eeBlob?.cipherSha256 && scopeKey) {
+            transport()?.rememberE2eeBlob?.(scopeKey, plainSha, String(att.e2eeBlob.cipherSha256).toLowerCase());
+          }
+          if (policy.onDemandBlobs && (Number(att.size) || 0) > 10 * 1024 * 1024) continue;
           let blob;
           const donorId = existingHashes.get(plainSha);
           if (donorId) {
             blob = await readBlob(donorId, profileId);
           } else if (att.e2eeBlob?.cipherSha256) {
-            updateTask('正在下载并解密远端附件 · ' + att.name, 84);
-            const encBlob = await transport().getBlob(base, token, String(att.e2eeBlob.cipherSha256).toLowerCase(), 'application/octet-stream');
+            updateTask('正在下载并解密远端附件 · ' + att.name, 22);
+            const encBlob = await transport().getBlob(base, token, String(att.e2eeBlob.cipherSha256).toLowerCase(), 'application/octet-stream', { signal });
             blob = await cryptoApi.decryptBlob(encBlob, passphrase, att.mime || 'application/octet-stream');
             if ((await fileDigest(blob)) !== plainSha) throw new Error('解密后附件 SHA-256 校验不一致：' + att.name);
           } else {
-            updateTask('正在拉取远端附件 · ' + att.name, 84);
-            const raw = await transport().getBlob(base, token, plainSha, att.mime || 'application/octet-stream');
+            updateTask('正在拉取远端附件 · ' + att.name, 22);
+            const raw = await transport().getBlob(base, token, plainSha, att.mime || 'application/octet-stream', { signal });
             if ((await fileDigest(raw)) !== plainSha) throw new Error('远端附件 SHA-256 校验失败：' + att.name);
             blob = new Blob([raw], { type: att.mime || 'application/octet-stream' });
           }
@@ -626,10 +654,7 @@
       let deletedCount = 0;
       for (const tomb of remoteTombstones) {
         const cur = localById.get(tomb?.id);
-        if (cur && String(tomb.deletedAt || '') > String(cur.updatedAt || '')) {
-          localById.delete(tomb.id);
-          deletedCount++;
-        }
+        if (cur && String(tomb.deletedAt || '') > String(cur.updatedAt || '')) { localById.delete(tomb.id); deletedCount++; }
       }
 
       if (pulledCount > 0 || deletedCount > 0 || writes.length > 0 || readingChanged || target.topics.length !== p.topics.length || (target.folders || []).length !== (p.folders || []).length) {
@@ -646,10 +671,7 @@
           : { marks: rawAnn.marks || [], tombstones: rawAnn.tombstones || [] };
         const localMarks = await readWorkspaceAnnotationMarks(profileId, rawAnn.fileId);
         const localTombs = cryptoApi.readMarkTombstones(profileId, rawAnn.fileId);
-        const merged = cryptoApi.mergeAnnotationBundle(
-          { marks: localMarks, tombstones: localTombs },
-          { marks: remotePlain.marks || [], tombstones: remotePlain.tombstones || [] }
-        );
+        const merged = cryptoApi.mergeAnnotationBundle({ marks: localMarks, tombstones: localTombs }, { marks: remotePlain.marks || [], tombstones: remotePlain.tombstones || [] });
         cryptoApi.writeMarkTombstones(profileId, rawAnn.fileId, merged.tombstones);
         if (merged.localChanged && typeof putWorkspaceForFile === 'function' && typeof annotationKey === 'function') {
           const validated = checkedAnnotations(merged.marks);
@@ -679,59 +701,76 @@
           : { marks: rawMd.marks || [], tombstones: rawMd.tombstones || [] };
         const localMarks = await readWorkspaceMdMarks(profileId, rawMd.fileId);
         const localTombs = cryptoApi.readMarkTombstones(profileId, 'md:' + rawMd.fileId);
-        const merged = cryptoApi.mergeAnnotationBundle(
-          { marks: localMarks, tombstones: localTombs },
-          { marks: remotePlain.marks || [], tombstones: remotePlain.tombstones || [] }
-        );
+        const merged = cryptoApi.mergeAnnotationBundle({ marks: localMarks, tombstones: localTombs }, { marks: remotePlain.marks || [], tombstones: remotePlain.tombstones || [] });
         cryptoApi.writeMarkTombstones(profileId, 'md:' + rawMd.fileId, merged.tombstones);
         if (merged.localChanged && typeof putWorkspaceForFile === 'function') {
           const validated = mdCore.checkedMdAnnotations(merged.marks);
-          if (await putWorkspaceForFile(profileId, rawMd.fileId, mdCore.mdMarksKey(profileId, rawMd.fileId), validated)) {
-            mergedMdCount++;
-          }
+          if (await putWorkspaceForFile(profileId, rawMd.fileId, mdCore.mdMarksKey(profileId, rawMd.fileId), validated)) mergedMdCount++;
         }
       }
 
-      let finalCursor = delta.cursor || sinceSeq;
       if (repushBundles.length) {
         const repushRes = await syncFetchJson(base, token, '/api/sync/v1/delta', {
-          method: 'POST', body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: [], annotations: repushBundles, tombstones: [] }
+          method: 'POST', signal, body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: [], annotations: repushBundles, tombstones: [] }
         });
         finalCursor = repushRes.cursor || finalCursor;
+        writeSyncCursor(profileId, finalCursor);
       }
 
-      writeSyncCursor(profileId, finalCursor);
-      const summary = '同步完成 · 游标 #' + finalCursor + '，更新记录 ' + pulledCount + ' 条'
-        + (mergedAnnotationsCount ? '，合并 PDF/PPT 批注 ' + mergedAnnotationsCount + ' 份' : '')
-        + (mergedMdCount ? '，合并 MD 6色高亮 ' + mergedMdCount + ' 份' : '')
-        + (useE2ee ? '（E2EE）' : '');
+      // Phase 2: Streaming chunked blob upload with failure isolation + batch checkpointing
+      const blobRes = await transport().uploadMissingBlobs({
+        base, token, profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi,
+        onProgress: (detail, pct) => updateTask(detail, pct),
+        onBatchCheckpoint: async ids => {
+          const batchRecs = ids.map(id => preparedById.get(id)).filter(Boolean);
+          if (!batchRecs.length) return;
+          const sealed = useE2ee ? await Promise.all(batchRecs.map(r => cryptoApi.sealRecord(r, passphrase))) : batchRecs;
+          const cp = await syncFetchJson(base, token, '/api/sync/v1/delta', {
+            method: 'POST', body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: sealed, annotations: [], tombstones: [] }
+          });
+          finalCursor = cp.cursor || finalCursor;
+          for (const rec of batchRecs) pushedDigests[rec.id] = recordDigest(rec);
+          writePushedDigests(profileId, pushedDigests);
+          writeSyncCursor(profileId, finalCursor);
+        }
+      });
+
+      const failPart = blobRes.failed.length ? `，${blobRes.failed.length} 个附件待重试` : '';
+      const uploadPart = blobRes.uploadedCount ? `，新传附件 ${blobRes.uploadedCount} 个` : '';
+      const skipPart = blobRes.skippedCount ? `，秒过 ${blobRes.skippedCount} 个` : '';
+      const summary = `同步完成 · 游标 #${finalCursor}${uploadPart}${skipPart}，拉取 ${pulledCount} 条`
+        + (mergedAnnotationsCount ? `，PDF 批注 ${mergedAnnotationsCount} 份` : '')
+        + (mergedMdCount ? `，MD 高亮 ${mergedMdCount} 份` : '')
+        + failPart + (useE2ee ? '（E2EE）' : '');
       try { localStorage.setItem(LAST_SYNC_KEY, summary + ' · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })); } catch {}
-      transport()?.appendActivity?.({ tone: 'ok', title: useE2ee ? '双向加密同步成功' : '双向增量同步成功', detail: summary });
+      transport()?.appendActivity?.({ tone: blobRes.failed.length ? 'warn' : 'ok', title: blobRes.failed.length ? '同步完成（部分附件跳过）' : (useE2ee ? '双向加密同步成功' : '双向增量同步成功'), detail: summary });
       void probeNode(base, token).catch(() => {});
-      emitSyncStatus('synced', summary);
+      emitSyncStatus('synced', summary, 100);
       window.DoNoteSync.refreshSettingsCard?.();
       updateTask(summary, 100, 'done');
-      return { cursor: finalCursor, pulledCount, deletedCount, mergedAnnotationsCount, mergedMdCount, readingChanged, e2ee: useE2ee, serverRecords: delta.totalRecords || target.records.length };
+      return { cursor: finalCursor, pulledCount, deletedCount, uploadedCount: blobRes.uploadedCount, skippedCount: blobRes.skippedCount, failedCount: blobRes.failed.length, mergedAnnotationsCount, mergedMdCount, readingChanged, e2ee: useE2ee, serverRecords: delta.totalRecords || target.records.length };
     } catch (error) {
+      if (transport()?.isAbortError?.(error)) {
+        const pausedMsg = '同步已暂停（已上传分片与笔记进度已自动保存，下次一键续传）';
+        transport()?.appendActivity?.({ tone: 'warn', title: '同步已暂停', detail: pausedMsg });
+        emitSyncStatus('idle', pausedMsg, null);
+        updateTask(pausedMsg, null, 'done');
+        window.DoNoteSync.refreshSettingsCard?.();
+        return { paused: true };
+      }
       transport()?.appendActivity?.({ tone: 'error', title: '同步失败', detail: error.message || '网络或令牌异常' });
-      emitSyncStatus('error', error.message || '同步失败');
+      emitSyncStatus('error', error.message || '同步失败', null);
       updateTask(error.message || '同步失败', null, 'error');
       throw error;
     } finally {
       syncing = false;
+      activeAbortController = null;
     }
   }
 
   window.DoNoteSync = {
-    deviceId: getDeviceId,
-    deviceName: getDeviceName,
-    setDeviceName,
-    readSyncCursor,
-    isSyncing: () => syncing,
-    isConfigured,
-    getConfig: getSavedConfig,
-    saveConfig,
-    hydrateHostConfig,
+    deviceId: getDeviceId, deviceName: getDeviceName, setDeviceName, readSyncCursor,
+    isSyncing: () => syncing, isConfigured, getConfig: getSavedConfig, saveConfig, hydrateHostConfig,
     getSyncPolicy: () => transport()?.getSyncPolicy?.() || {},
     setSyncPolicy: patch => {
       const next = transport()?.setSyncPolicy?.(patch) || {};
@@ -740,38 +779,17 @@
       return next;
     },
     getActivityLog: () => transport()?.getActivityLog?.() || [],
-    clearActivityLog: () => {
-      const res = transport()?.clearActivityLog?.() || [];
-      window.DoNoteSync?.refreshSettingsCard?.();
-      return res;
-    },
-    getLastServerStatus: () => lastServerStatus,
-    isAutoSyncEnabled,
-    setAutoSyncEnabled,
-    scheduleAutoSync,
-    getLastStatus: () => lastSyncState,
-    resolveEffectiveConnection,
-    stampRecordMutation,
-    recordTombstone,
-    getReadinessSummary,
-    readTombstones,
-    collectAnnotationBundles: collectLocalAnnotationBundles,
-    collectMdAnnotationBundles: collectLocalMdAnnotationBundles,
-    ensureAttachmentHashes,
-    probeNode,
-    syncNow,
+    clearActivityLog: () => { const res = transport()?.clearActivityLog?.() || []; window.DoNoteSync?.refreshSettingsCard?.(); return res; },
+    getLastServerStatus: () => lastServerStatus, isAutoSyncEnabled, setAutoSyncEnabled, scheduleAutoSync,
+    getLastStatus: () => lastSyncState, resolveEffectiveConnection, stampRecordMutation, recordTombstone,
+    getReadinessSummary, readTombstones, collectAnnotationBundles: collectLocalAnnotationBundles,
+    collectMdAnnotationBundles: collectLocalMdAnnotationBundles, ensureAttachmentHashes, probeNode, syncNow, cancelSync, runOrphanGc,
     saveAccountSession(session) {
-      const endpoint = normalizeSyncUrl(session.endpoint);
-      const token = String(session.token || '').trim();
-      const accountId = String(session.accountId || '').trim();
+      const endpoint = normalizeSyncUrl(session.endpoint), token = String(session.token || '').trim(), accountId = String(session.accountId || '').trim();
       if (!token || !accountId) throw new Error('登录结果不完整。');
-      localStorage.setItem(ENDPOINT_KEY, endpoint);
-      localStorage.setItem(DEVICE_TOKEN_KEY, token);
-      localStorage.setItem(ACCOUNT_ID_KEY, accountId);
-      const endpointInput = document.getElementById('settingsSyncEndpoint');
-      const tokenInput = document.getElementById('settingsSyncToken');
-      if (endpointInput) endpointInput.value = endpoint;
-      if (tokenInput) tokenInput.value = token;
+      localStorage.setItem(ENDPOINT_KEY, endpoint); localStorage.setItem(DEVICE_TOKEN_KEY, token); localStorage.setItem(ACCOUNT_ID_KEY, accountId);
+      const eEl = document.getElementById('settingsSyncEndpoint'), tEl = document.getElementById('settingsSyncToken');
+      if (eEl) eEl.value = endpoint; if (tEl) tEl.value = token;
     }
   };
 })();

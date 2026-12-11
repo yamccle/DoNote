@@ -80,6 +80,7 @@ internal sealed partial class WorkspaceWindow : Form
             StopBilingualPairProcesses();
             StopNativeBackup(false);
             StopFolderSyncWatch();
+            StopPrivateSyncProxy();
             StopCloudBackupTransfer();
             StopOnlineUpdateDownload();
             StopMinerUReflow();

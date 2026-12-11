@@ -4,72 +4,28 @@
  * [POS]: 多端在线工作台服务端同步层，支持零信任端到端加密信封存储、批注级细粒度合并与毫秒级变更广播。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { promises as fs, createWriteStream, createReadStream } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import {
+  DEFAULT_ACCOUNT_BLOB_QUOTA,
+  cleanupStaleStorage,
+  computeStorageBreakdown,
+  handleBlobRoutes,
+  resolveBlobOwnerKey
+} from './sync-blobs.mjs';
 
 const PROTOCOL_VERSION = 'donote-sync-v1';
-const MAX_SYNC_BLOB = 2 * 1024 * 1024 * 1024; // 2 GiB per content-addressed attachment
-const DEFAULT_ACCOUNT_BLOB_QUOTA = 32 * 1024 * 1024 * 1024; // 32 GiB per account (fits 40 GiB ECS with OS headroom)
-const SHA_RE = /^[a-f0-9]{64}$/;
-const ALLOWED_BLOB_CATEGORIES = new Set(['pdf', 'media', 'image', 'other']);
-
-function inferBlobCategory(categoryHeader, mime) {
-  const explicit = String(categoryHeader || '').trim().toLowerCase();
-  if (ALLOWED_BLOB_CATEGORIES.has(explicit)) return explicit;
-  const m = String(mime || '').toLowerCase();
-  if (m.includes('pdf')) return 'pdf';
-  if (m.startsWith('video/') || m.startsWith('audio/')) return 'media';
-  if (m.startsWith('image/')) return 'image';
-  return 'other';
-}
-
-function computeStorageBreakdown(syncBlobs, ownerKey, quotaBytes) {
-  const categories = { pdf: 0, media: 0, image: 0, other: 0 };
-  let usedBytes = 0;
-  let blobCount = 0;
-  for (const meta of Object.values(syncBlobs || {})) {
-    if (!meta || !hasBlobOwnerAccess(meta, ownerKey)) continue;
-    const size = Number(meta.size) || 0;
-    const cat = inferBlobCategory(meta.category, meta.mime);
-    categories[cat] = (categories[cat] || 0) + size;
-    usedBytes += size;
-    blobCount++;
-  }
-  return { usedBytes, quotaBytes, blobCount, categories };
-}
-
-function resolveBlobOwnerKey(who) {
-  return who?.accountId ? 'acct:' + who.accountId : 'local-owner';
-}
-
-function hasBlobOwnerAccess(meta, ownerKey) {
-  if (!meta) return false;
-  if (meta.owners && typeof meta.owners === 'object') {
-    return Boolean(meta.owners[ownerKey]);
-  }
-  return ownerKey === 'local-owner';
-}
-
-function computeAccountBlobBytes(syncBlobs, ownerKey, excludeSha = '') {
-  let total = 0;
-  for (const [sha, meta] of Object.entries(syncBlobs || {})) {
-    if (sha === excludeSha || !meta) continue;
-    if (hasBlobOwnerAccess(meta, ownerKey)) total += Number(meta.size) || 0;
-  }
-  return total;
-}
 
 export async function createSyncStore(rootDir) {
   const syncDir = path.join(rootDir, 'sync-v1');
   const blobsDir = path.join(syncDir, 'blobs');
   await fs.mkdir(blobsDir, { recursive: true, mode: 0o700 });
+  await cleanupStaleStorage(syncDir, blobsDir);
   return {
     syncDir,
     blobsDir,
-    subscribers: new Map() // profileId -> Set<res>
+    subscribers: new Map(), // profileId -> Set<res>
+    cleanupStale: () => cleanupStaleStorage(syncDir, blobsDir)
   };
 }
 
@@ -154,8 +110,6 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     return who.accountId;
   }
 
-  const { blobsDir } = syncStore;
-
   const ownerKey = resolveBlobOwnerKey(who);
   const maxAccountQuota = Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES) > 0
     ? Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES)
@@ -169,7 +123,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     reply({
       ok: true,
       protocol: PROTOCOL_VERSION,
-      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1'],
+      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'sharded-cas-v1'],
       profileId,
       cursor: space?.cursor || 0,
       recordCount: Object.keys(space?.records || {}).length,
@@ -220,99 +174,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     return true;
   }
 
-  if (route === '/api/sync/v1/blobs/check' && req.method === 'POST') {
-    const body = await jsonBody(req, 2 * 1024 * 1024);
-    if (!Array.isArray(body.hashes) || body.hashes.length > 5000) {
-      throw fail('附件哈希列表格式无效。');
-    }
-    const state = getState();
-    const known = state.syncBlobs || {};
-    const missing = [];
-    for (const raw of body.hashes) {
-      const sha = String(raw || '').toLowerCase();
-      if (!SHA_RE.test(sha)) throw fail('无效的 SHA-256 指纹：' + raw);
-      if (!known[sha] || !hasBlobOwnerAccess(known[sha], ownerKey)) missing.push(sha);
-    }
-    reply({ missing });
-    return true;
-  }
-
-  const blobMatch = route.match(/^\/api\/sync\/v1\/blobs\/([a-fA-F0-9]{64})$/);
-  if (blobMatch && req.method === 'PUT') {
-    const expectedSha = blobMatch[1].toLowerCase();
-    const declaredLen = Number(req.headers['content-length'] || 0);
-    const currentUsed = computeAccountBlobBytes(getState().syncBlobs, ownerKey, expectedSha);
-    if (declaredLen > 0 && currentUsed + declaredLen > maxAccountQuota) {
-      throw fail('当前账号同步附件存储配额不足。', 413);
-    }
-    const targetPath = path.join(blobsDir, expectedSha + '.blob');
-    const tempPath = targetPath + '.' + crypto.randomUUID() + '.tmp';
-    const hasher = crypto.createHash('sha256');
-    let size = 0;
-    try {
-      await pipeline(
-        req,
-        new Transform({
-          transform(chunk, _enc, cb) {
-            size += chunk.length;
-            if (size > MAX_SYNC_BLOB) return cb(fail('单个同步附件超过 2 GiB 上限。', 413));
-            if (currentUsed + size > maxAccountQuota) return cb(fail('当前账号同步附件存储配额不足。', 413));
-            hasher.update(chunk);
-            cb(null, chunk);
-          }
-        }),
-        createWriteStream(tempPath, { flags: 'wx', mode: 0o600 })
-      );
-      const actualSha = hasher.digest('hex');
-      if (actualSha !== expectedSha) {
-        throw fail('上传附件内容与声明的 SHA-256 指纹不一致。', 400);
-      }
-      await fs.rename(tempPath, targetPath).catch(async err => {
-        if (err.code === 'EEXIST') await fs.unlink(tempPath).catch(() => {});
-        else throw err;
-      });
-      const mime = bounded(req.headers['content-type'], 150) ? req.headers['content-type'] : 'application/octet-stream';
-      const category = inferBlobCategory(req.headers['x-blob-category'], mime);
-      await transact(s => {
-        s.syncBlobs ??= {};
-        const prev = s.syncBlobs[expectedSha];
-        const owners = { ...(prev?.owners || {}), [ownerKey]: true };
-        s.syncBlobs[expectedSha] = {
-          sha256: expectedSha,
-          size,
-          mime: prev?.mime || mime,
-          category: prev?.category || category,
-          storedAt: prev?.storedAt || new Date().toISOString(),
-          owners
-        };
-        log(s, 'owner', 'sync-blob-stored', { sha256: expectedSha.slice(0, 16), size, category, ownerKey });
-      });
-      reply({ ok: true, sha256: expectedSha, size }, 201);
-    } catch (error) {
-      await fs.unlink(tempPath).catch(() => {});
-      throw error;
-    }
-    return true;
-  }
-
-  if (blobMatch && req.method === 'GET') {
-    const sha = blobMatch[1].toLowerCase();
-    const meta = getState().syncBlobs?.[sha];
-    const targetPath = path.join(blobsDir, sha + '.blob');
-    if (!meta) throw fail('远端不存在该 SHA-256 附件。', 404);
-    if (!hasBlobOwnerAccess(meta, ownerKey)) {
-      throw fail('无权访问其他账号的同步附件。', 403);
-    }
-    try {
-      await fs.access(targetPath);
-    } catch {
-      throw fail('远端附件块文件缺失。', 404);
-    }
-    res.writeHead(200, {
-      'Content-Type': meta.mime || 'application/octet-stream',
-      'Content-Length': meta.size
-    });
-    await pipeline(createReadStream(targetPath), res);
+  if (await handleBlobRoutes({ req, res, route, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply })) {
     return true;
   }
 

@@ -9,6 +9,7 @@
 (function () {
   const POLICY_KEY = 'donote-sync-policy-v1';
   const LOG_KEY = 'donote-sync-activity-log';
+  const E2EE_BLOB_MAP_KEY = 'donote-e2ee-blob-map-v1';
   const MAX_LOG_ITEMS = 20;
   const DEFAULT_POLICY = Object.freeze({
     reading: true,
@@ -16,13 +17,18 @@
     pdf: true,
     media: true,
     images: true,
+    onDemandBlobs: false,
     maxFileMb: 2048
   });
+  const CHUNK_SIZE = 4 * 1024 * 1024;
+  const RETRY_DELAYS = [1000, 3000, 8000];
 
   const pending = new Map();
   let bridgeListening = false;
   let hostCapable = null;
   let hostProbePromise = null;
+  let streamProxy = null;
+  let streamProxyPromise = null;
 
   function hasWebviewBridge() {
     return typeof window !== 'undefined'
@@ -77,6 +83,7 @@
       pdf: src.pdf !== false,
       media: src.media !== false,
       images: src.images !== false,
+      onDemandBlobs: src.onDemandBlobs === true,
       maxFileMb: Number.isFinite(parsedMax) && parsedMax >= 10 && parsedMax <= 2048 ? Math.round(parsedMax) : DEFAULT_POLICY.maxFileMb
     };
   }
@@ -144,6 +151,150 @@
     return [];
   }
 
+  async function computeE2eeScope(base, passphrase) {
+    const raw = new TextEncoder().encode(String(base || '') + '|' + String(passphrase || ''));
+    const digest = await crypto.subtle.digest('SHA-256', raw);
+    const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+    return hex.slice(0, 20);
+  }
+
+  function readAllE2eeMaps() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(E2EE_BLOB_MAP_KEY) || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getE2eeBlobMap(scopeKey) {
+    if (!scopeKey) return {};
+    const all = readAllE2eeMaps();
+    const bucket = all[scopeKey];
+    return bucket && typeof bucket === 'object' ? { ...bucket } : {};
+  }
+
+  function rememberE2eeBlob(scopeKey, plainSha256, cipherSha256) {
+    const plain = String(plainSha256 || '').toLowerCase();
+    const cipher = String(cipherSha256 || '').toLowerCase();
+    if (!scopeKey || !/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) return;
+    const all = readAllE2eeMaps();
+    if (!all[scopeKey] || typeof all[scopeKey] !== 'object') all[scopeKey] = {};
+    all[scopeKey][plain] = cipher;
+    try { localStorage.setItem(E2EE_BLOB_MAP_KEY, JSON.stringify(all)); } catch {}
+  }
+
+  function blobTransferTimeoutMs(byteSize) {
+    const size = Math.max(0, Number(byteSize) || 0);
+    return Math.min(1800000, Math.max(300000, Math.ceil(size / 100000) * 1000 + 120000));
+  }
+
+  function makeCombinedSignal(timeoutMs, userSignal) {
+    const signals = [];
+    if (typeof AbortSignal?.timeout === 'function' && timeoutMs > 0) signals.push(AbortSignal.timeout(timeoutMs));
+    if (userSignal) signals.push(userSignal);
+    if (!signals.length) return undefined;
+    if (signals.length === 1) return signals[0];
+    if (typeof AbortSignal?.any === 'function') return AbortSignal.any(signals);
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort(userSignal?.reason || new Error('已中止请求'));
+    for (const s of signals) {
+      if (s.aborted) { onAbort(); break; }
+      s.addEventListener('abort', onAbort, { once: true });
+    }
+    return ctrl.signal;
+  }
+
+  function isAbortError(err) {
+    return err?.name === 'AbortError' || err?.code === 'SYNC_ABORTED';
+  }
+
+  function sleepAbortable(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(Object.assign(new Error('同步已暂停'), { name: 'AbortError', code: 'SYNC_ABORTED' }));
+      const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
+      const onAbort = () => { clearTimeout(timer); cleanup(); reject(Object.assign(new Error('同步已暂停'), { name: 'AbortError', code: 'SYNC_ABORTED' })); };
+      const cleanup = () => signal?.removeEventListener?.('abort', onAbort);
+      signal?.addEventListener?.('abort', onAbort, { once: true });
+    });
+  }
+
+  async function withRetry(fn, { retries = 3, signal } = {}) {
+    let lastErr;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (signal?.aborted) throw Object.assign(new Error('同步已暂停'), { name: 'AbortError', code: 'SYNC_ABORTED' });
+      try {
+        return await fn(attempt);
+      } catch (err) {
+        lastErr = err;
+        if (isAbortError(err)) throw err;
+        const status = Number(err?.status || 0);
+        if (status >= 400 && status < 500 && status !== 408 && status !== 429) throw err;
+        if (attempt >= retries) break;
+        await sleepAbortable(RETRY_DELAYS[attempt] || 8000, signal);
+      }
+    }
+    throw lastErr;
+  }
+
+  function formatSpeedEta(bytesPerSec, remainingBytes) {
+    if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '';
+    const speed = bytesPerSec >= 1048576
+      ? (bytesPerSec / 1048576).toFixed(2) + ' MB/s'
+      : Math.max(1, Math.round(bytesPerSec / 1024)) + ' KB/s';
+    if (!Number.isFinite(remainingBytes) || remainingBytes <= 0) return speed;
+    const sec = Math.ceil(remainingBytes / bytesPerSec);
+    if (sec < 60) return `${speed} · 约 ${sec} 秒`;
+    if (sec < 3600) return `${speed} · 约 ${Math.ceil(sec / 60)} 分钟`;
+    const hrs = Math.floor(sec / 3600);
+    const mins = Math.ceil((sec % 3600) / 60);
+    return `${speed} · 约 ${hrs} 小时 ${mins} 分`;
+  }
+
+  async function ensureStreamProxy() {
+    if (!hasDesktopHost()) return null;
+    if (streamProxy) return streamProxy;
+    if (streamProxyPromise) return streamProxyPromise;
+    streamProxyPromise = (async () => {
+      try {
+        const res = await callDesktopHost({ action: 'get-proxy' }, 3000);
+        if (res?.proxyUrl && res?.proxyKey) {
+          streamProxy = { proxyUrl: res.proxyUrl, proxyKey: res.proxyKey };
+          return streamProxy;
+        }
+      } catch {}
+      streamProxyPromise = null;
+      return null;
+    })();
+    return streamProxyPromise;
+  }
+
+  async function fetchSyncRaw(base, token, route, { method = 'GET', headers = {}, body, signal, timeoutMs = 120000 } = {}) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    const proxy = await ensureStreamProxy();
+    const combinedSignal = makeCombinedSignal(timeoutMs, signal);
+    if (proxy) {
+      return fetch(proxy.proxyUrl + route, {
+        method,
+        headers: {
+          'X-DoNote-Proxy-Key': proxy.proxyKey,
+          'X-DoNote-Target-Base': base,
+          'X-DoNote-Sync-Token': token,
+          ...headers
+        },
+        ...(body !== undefined ? { body } : {}),
+        signal: combinedSignal
+      });
+    }
+    return fetch(base + route, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, ...headers },
+      ...(body !== undefined ? { body } : {}),
+      redirect: 'error',
+      signal: combinedSignal
+    });
+  }
+
   async function bytesToBase64(blob) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
@@ -161,98 +312,302 @@
     return new Blob([out], { type: mime });
   }
 
-  async function requestJson(base, token, route, { method = 'GET', body } = {}) {
-    if (hostCapable === null && hasWebviewBridge()) {
-      await loadHostConfig();
-    }
-    if (hasDesktopHost()) {
-      const reply = await callDesktopHost({
-        action: 'request',
-        base,
-        token,
-        route,
+  async function requestJson(base, token, route, { method = 'GET', body, signal, timeoutMs = 120000 } = {}) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    const proxy = await ensureStreamProxy();
+    if (proxy || !hasDesktopHost()) {
+      const res = await fetchSyncRaw(base, token, route, {
         method,
-        bodyText: body !== undefined ? JSON.stringify(body) : null,
-        binaryResponse: false
-      }, 60000);
-      if (!reply.ok) {
-        let msg = '同步服务返回 HTTP ' + reply.status;
-        try { msg = JSON.parse(reply.bodyText || '{}').error || msg; } catch {}
-        throw new Error(msg);
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal,
+        timeoutMs
+      });
+      if (!res.ok) {
+        let msg = '同步服务返回 HTTP ' + res.status;
+        try { msg = (await res.json()).error || msg; } catch {}
+        throw Object.assign(new Error(msg), { status: res.status });
       }
-      return JSON.parse(reply.bodyText || '{}');
+      return res.json();
     }
-
-    const res = await fetch(base + route, {
-      method,
-      headers: {
-        Authorization: 'Bearer ' + token,
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      redirect: 'error',
-      signal: AbortSignal.timeout(45000)
-    });
-    if (!res.ok) {
-      let msg = '同步服务返回 HTTP ' + res.status;
-      try { msg = (await res.json()).error || msg; } catch {}
-      throw new Error(msg);
+    const reply = await callDesktopHost({
+      action: 'request', base, token, route, method,
+      bodyText: body !== undefined ? JSON.stringify(body) : null, binaryResponse: false
+    }, timeoutMs);
+    if (!reply.ok) {
+      let msg = '同步服务返回 HTTP ' + reply.status;
+      try { msg = JSON.parse(reply.bodyText || '{}').error || msg; } catch {}
+      throw Object.assign(new Error(msg), { status: reply.status });
     }
-    return res.json();
+    return JSON.parse(reply.bodyText || '{}');
   }
 
-  async function putBlob(base, token, hash, blob, { profileId, contentType, blobCategory } = {}) {
-    if (hasDesktopHost()) {
-      const reply = await callDesktopHost({
-        action: 'request',
-        base,
-        token,
-        route: '/api/sync/v1/blobs/' + hash,
+  async function putSingleBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal } = {}) {
+    const timeoutMs = blobTransferTimeoutMs(blob?.size);
+    const proxy = await ensureStreamProxy();
+    if (proxy || !hasDesktopHost()) {
+      const res = await fetchSyncRaw(base, token, '/api/sync/v1/blobs/' + hash, {
         method: 'PUT',
-        profileId: profileId || '',
-        contentType: contentType || 'application/octet-stream',
-        blobCategory: blobCategory || 'other',
-        bodyBase64: await bytesToBase64(blob),
-        binaryResponse: false
-      }, 300000);
-      if (!reply.ok) throw new Error('附件上传失败 HTTP ' + reply.status);
+        headers: {
+          'Content-Type': contentType || 'application/octet-stream',
+          'X-Profile-Id': profileId || '',
+          'X-Blob-Category': blobCategory || 'other'
+        },
+        body: blob,
+        signal,
+        timeoutMs
+      });
+      if (!res.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + res.status), { status: res.status });
+      return;
+    }
+    const reply = await callDesktopHost({
+      action: 'request', base, token, route: '/api/sync/v1/blobs/' + hash, method: 'PUT',
+      profileId: profileId || '', contentType: contentType || 'application/octet-stream',
+      blobCategory: blobCategory || 'other', bodyBase64: await bytesToBase64(blob), binaryResponse: false
+    }, timeoutMs);
+    if (!reply.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + reply.status), { status: reply.status });
+  }
+
+  async function putBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal, onChunkProgress } = {}) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    const totalSize = Number(blob?.size || 0);
+    if (totalSize <= CHUNK_SIZE) {
+      await withRetry(() => putSingleBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal }), { retries: 3, signal });
+      onChunkProgress?.(totalSize, totalSize, 1, 1);
       return;
     }
 
-    const res = await fetch(base + '/api/sync/v1/blobs/' + hash, {
-      method: 'PUT',
-      headers: {
-        Authorization: 'Bearer ' + token,
-        'Content-Type': contentType || 'application/octet-stream',
-        'X-Profile-Id': profileId || '',
-        'X-Blob-Category': blobCategory || 'other'
-      },
-      body: blob,
-      signal: AbortSignal.timeout(180000)
-    });
-    if (!res.ok) throw new Error('附件上传失败 HTTP ' + res.status);
-  }
-
-  async function getBlob(base, token, hash, mime = 'application/octet-stream') {
-    if (hasDesktopHost()) {
-      const reply = await callDesktopHost({
-        action: 'request',
-        base,
-        token,
-        route: '/api/sync/v1/blobs/' + hash,
-        method: 'GET',
-        binaryResponse: true
-      }, 300000);
-      if (!reply.ok) throw new Error('拉取远端附件失败 HTTP ' + reply.status);
-      return base64ToBlob(reply.bodyBase64, mime || reply.contentType);
+    let init;
+    try {
+      init = await withRetry(() => requestJson(base, token, '/api/sync/v1/uploads', {
+        method: 'POST',
+        body: { sha256: hash, size: totalSize, chunkSize: CHUNK_SIZE, contentType: contentType || 'application/octet-stream', blobCategory: blobCategory || 'other', profileId: profileId || '' },
+        signal,
+        timeoutMs: 45000
+      }), { retries: 2, signal });
+    } catch (err) {
+      if (err?.status === 404) {
+        await withRetry(() => putSingleBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal }), { retries: 3, signal });
+        onChunkProgress?.(totalSize, totalSize, 1, 1);
+        return;
+      }
+      throw err;
     }
 
-    const res = await fetch(base + '/api/sync/v1/blobs/' + hash, {
-      headers: { Authorization: 'Bearer ' + token },
-      signal: AbortSignal.timeout(180000)
+    if (init.alreadyExists) {
+      onChunkProgress?.(totalSize, totalSize, 1, 1);
+      return;
+    }
+
+    const chunkSize = Number(init.chunkSize) || CHUNK_SIZE;
+    const totalParts = Number(init.totalParts) || Math.ceil(totalSize / chunkSize);
+    const uploadedSet = new Set(Array.isArray(init.uploadedParts) ? init.uploadedParts : []);
+    let sentBytes = 0;
+    for (let idx = 0; idx < totalParts; idx++) {
+      const start = idx * chunkSize;
+      const end = Math.min(totalSize, start + chunkSize);
+      if (uploadedSet.has(idx)) sentBytes += (end - start);
+    }
+    if (sentBytes > 0) onChunkProgress?.(sentBytes, totalSize, uploadedSet.size, totalParts);
+
+    const proxy = await ensureStreamProxy();
+    for (let idx = 0; idx < totalParts; idx++) {
+      if (uploadedSet.has(idx)) continue;
+      const start = idx * chunkSize;
+      const end = Math.min(totalSize, start + chunkSize);
+      const partBlob = blob.slice(start, end);
+      const partRoute = `/api/sync/v1/uploads/${init.uploadId}/parts/${idx}`;
+      await withRetry(async () => {
+        if (proxy || !hasDesktopHost()) {
+          const res = await fetchSyncRaw(base, token, partRoute, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: partBlob,
+            signal,
+            timeoutMs: 180000
+          });
+          if (!res.ok) throw Object.assign(new Error(`分片 ${idx + 1}/${totalParts} 上传失败 HTTP ${res.status}`), { status: res.status });
+        } else {
+          const reply = await callDesktopHost({
+            action: 'request', base, token, route: partRoute, method: 'PUT',
+            contentType: 'application/octet-stream', bodyBase64: await bytesToBase64(partBlob), binaryResponse: false
+          }, 180000);
+          if (!reply.ok) throw Object.assign(new Error(`分片 ${idx + 1}/${totalParts} 上传失败 HTTP ${reply.status}`), { status: reply.status });
+        }
+      }, { retries: 3, signal });
+      sentBytes += (end - start);
+      onChunkProgress?.(sentBytes, totalSize, idx + 1, totalParts);
+    }
+
+    await withRetry(() => requestJson(base, token, `/api/sync/v1/uploads/${init.uploadId}/complete`, {
+      method: 'POST', body: {}, signal, timeoutMs: 180000
+    }), { retries: 2, signal });
+  }
+
+  async function getBlob(base, token, hash, mime = 'application/octet-stream', { signal } = {}) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    const proxy = await ensureStreamProxy();
+    if (proxy || !hasDesktopHost()) {
+      const res = await fetchSyncRaw(base, token, '/api/sync/v1/blobs/' + hash, { method: 'GET', signal, timeoutMs: 300000 });
+      if (!res.ok) throw Object.assign(new Error('拉取远端附件失败 HTTP ' + res.status), { status: res.status });
+      const raw = await res.blob();
+      return mime && raw.type !== mime ? new Blob([raw], { type: mime }) : raw;
+    }
+    const reply = await callDesktopHost({
+      action: 'request', base, token, route: '/api/sync/v1/blobs/' + hash, method: 'GET', binaryResponse: true
+    }, 300000);
+    if (!reply.ok) throw Object.assign(new Error('拉取远端附件失败 HTTP ' + reply.status), { status: reply.status });
+    return base64ToBlob(reply.bodyBase64, mime || reply.contentType);
+  }
+
+  async function uploadMissingBlobs({
+    base, token, profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi, onProgress, onBatchCheckpoint
+  }) {
+    const byPlain = new Map();
+    for (const note of preparedRecords) {
+      for (const att of note.attachments || []) {
+        const plain = String(att.sha256 || '').toLowerCase();
+        if (!shouldUploadAttachment(att, policy) || !/^[a-f0-9]{64}$/.test(plain)) continue;
+        if (!byPlain.has(plain)) byPlain.set(plain, { plain, att, refs: [att], recordIds: new Set([note.id]) });
+        else {
+          const entry = byPlain.get(plain);
+          entry.refs.push(att);
+          entry.recordIds.add(note.id);
+        }
+      }
+    }
+    if (!byPlain.size) return { uploadedCount: 0, skippedCount: 0, failed: [], uploadedBytes: 0 };
+
+    const items = [...byPlain.values()].sort((a, b) => (Number(a.att.size) || 0) - (Number(b.att.size) || 0));
+    const scopeKey = passphrase ? await computeE2eeScope(base, passphrase) : '';
+    const savedMap = passphrase ? getE2eeBlobMap(scopeKey) : {};
+
+    let toUpload = [];
+    let skippedCount = 0;
+    if (passphrase) {
+      const knownCiphers = new Map();
+      for (const item of items) {
+        const known = (item.att.e2eeBlob?.cipherSha256 && /^[a-f0-9]{64}$/i.test(item.att.e2eeBlob.cipherSha256)
+          ? item.att.e2eeBlob.cipherSha256.toLowerCase() : savedMap[item.plain]) || '';
+        if (known) { item.cipherSha256 = known; knownCiphers.set(known, item); }
+      }
+      let missingKnown = new Set();
+      if (knownCiphers.size) {
+        onProgress?.('正在预检云端已上传的加密附件…', 28);
+        const { missing = [] } = await withRetry(() => requestJson(base, token, '/api/sync/v1/blobs/check', {
+          method: 'POST', body: { profileId, hashes: [...knownCiphers.keys()] }, signal
+        }), { retries: 2, signal });
+        missingKnown = new Set(missing.map(h => String(h || '').toLowerCase()));
+      }
+      for (const item of items) {
+        if (item.cipherSha256 && !missingKnown.has(item.cipherSha256)) {
+          for (const ref of item.refs) ref.e2eeBlob = { v: 1, cipherSha256: item.cipherSha256 };
+          skippedCount++;
+        } else {
+          toUpload.push(item);
+        }
+      }
+    } else {
+      onProgress?.('正在比对远端去重附件库…', 28);
+      const { missing = [] } = await withRetry(() => requestJson(base, token, '/api/sync/v1/blobs/check', {
+        method: 'POST', body: { profileId, hashes: items.map(x => x.plain) }, signal
+      }), { retries: 2, signal });
+      const missingSet = new Set(missing.map(h => String(h || '').toLowerCase()));
+      toUpload = items.filter(x => missingSet.has(x.plain));
+      skippedCount = items.length - toUpload.length;
+    }
+
+    if (!toUpload.length) return { uploadedCount: 0, skippedCount, failed: [], uploadedBytes: 0 };
+
+    const totalQueueBytes = toUpload.reduce((sum, x) => sum + Math.max(1, Number(x.att.size) || 0), 0);
+    const startAt = Date.now();
+    let doneBytes = 0;
+    let uploadedCount = 0;
+    let batchCount = 0;
+    let batchBytes = 0;
+    const touchedIds = new Set();
+    const failed = [];
+    const skipTag = skippedCount ? `已跳过 ${skippedCount} 个 · ` : '';
+
+    for (let i = 0; i < toUpload.length; i++) {
+      if (signal?.aborted) throw Object.assign(new Error('同步已暂停'), { name: 'AbortError', code: 'SYNC_ABORTED' });
+      const item = toUpload[i];
+      const name = item.att.name || '附件';
+      const fileBytes = Math.max(1, Number(item.att.size) || 0);
+      const sizeMb = item.att.size ? ` (${(item.att.size / 1048576).toFixed(1)} MB)` : '';
+      const calcSpeed = currentSent => {
+        const elapsedSec = Math.max(0.5, (Date.now() - startAt) / 1000);
+        const totalSent = doneBytes + currentSent;
+        return formatSpeedEta(totalSent / elapsedSec, Math.max(0, totalQueueBytes - totalSent));
+      };
+      const basePct = currentSent => 30 + Math.round(((doneBytes + currentSent) / Math.max(1, totalQueueBytes)) * 64);
+
+      try {
+        let uploadHash = item.plain;
+        let payloadBlob;
+        let contentType = item.att.mime || 'application/octet-stream';
+        if (passphrase) {
+          onProgress?.(`${skipTag}加密 (${i + 1}/${toUpload.length}) · ${name}${sizeMb}`, basePct(0));
+          const rawBlob = await readBlob(item.att.id, profileId);
+          const enc = await cryptoApi.encryptBlob(rawBlob, passphrase, item.plain);
+          uploadHash = enc.cipherSha256;
+          payloadBlob = enc.cipherBlob;
+          contentType = 'application/octet-stream';
+        } else {
+          payloadBlob = await readBlob(item.att.id, profileId);
+        }
+
+        const speed0 = calcSpeed(0);
+        const speedPrefix0 = speed0 ? speed0 + ' · ' : '';
+        onProgress?.(`${skipTag}上传 (${i + 1}/${toUpload.length}) · ${speedPrefix0}${name}${sizeMb}`, basePct(0));
+        await putBlob(base, token, uploadHash, payloadBlob, {
+          profileId,
+          contentType,
+          blobCategory: classifyAttachment(item.att),
+          signal,
+          onChunkProgress: (sent, total, partDone, partTotal) => {
+            const sp = calcSpeed(sent);
+            const partTag = partTotal > 1 ? ` [${partDone}/${partTotal}片]` : '';
+            const spTag = sp ? ` · ${sp}` : '';
+            onProgress?.(`${skipTag}上传 (${i + 1}/${toUpload.length})${partTag}${spTag} · ${name}${sizeMb}`, basePct(sent));
+          }
+        });
+
+        doneBytes += fileBytes;
+        uploadedCount++;
+        batchCount++;
+        batchBytes += fileBytes;
+        if (passphrase) {
+          for (const ref of item.refs) ref.e2eeBlob = { v: 1, cipherSha256: uploadHash };
+          rememberE2eeBlob(scopeKey, item.plain, uploadHash);
+          for (const rid of item.recordIds) touchedIds.add(rid);
+        }
+        if (onBatchCheckpoint && touchedIds.size && (batchCount >= 15 || batchBytes >= 25 * 1024 * 1024)) {
+          await onBatchCheckpoint([...touchedIds]);
+          touchedIds.clear();
+          batchCount = 0;
+          batchBytes = 0;
+        }
+      } catch (err) {
+        if (isAbortError(err)) {
+          if (onBatchCheckpoint && touchedIds.size) await onBatchCheckpoint([...touchedIds]).catch(() => {});
+          throw err;
+        }
+        failed.push({ name, error: err?.message || '上传失败' });
+        appendActivity({ tone: 'error', title: '单文件上传跳过', detail: `${name}：${err?.message || '上传失败'}` });
+      }
+    }
+
+    if (onBatchCheckpoint && touchedIds.size) {
+      await onBatchCheckpoint([...touchedIds]).catch(() => {});
+    }
+    return { uploadedCount, skippedCount, failed, uploadedBytes: doneBytes };
+  }
+
+  async function runBlobGc(base, token, { liveHashes = [], dryRun = true, graceHours = 0, signal } = {}) {
+    return requestJson(base, token, '/api/sync/v1/blobs/gc', {
+      method: 'POST', body: { liveHashes, dryRun, graceHours }, signal, timeoutMs: 60000
     });
-    if (!res.ok) throw new Error('拉取远端附件失败 HTTP ' + res.status);
-    return res.blob();
   }
 
   async function loadHostConfig() {
@@ -263,11 +618,12 @@
     if (hostProbePromise) return hostProbePromise;
     hostProbePromise = (async () => {
       try {
-        const res = await callDesktopHost({ action: 'load-config' }, 600);
+        const res = await callDesktopHost({ action: 'load-config' }, 5000);
         hostCapable = !!res?.dpapiProtected;
         return res;
       } catch {
-        hostCapable = false;
+        hostCapable = null;
+        hostProbePromise = null;
         return null;
       }
     })();
@@ -275,6 +631,7 @@
   }
 
   async function saveHostConfig(cfg) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
     if (!hasDesktopHost()) return null;
     try { return await callDesktopHost({ action: 'save-config', ...cfg }, 8000); } catch { return null; }
   }
@@ -289,6 +646,14 @@
     getActivityLog,
     appendActivity,
     clearActivityLog,
+    computeE2eeScope,
+    getE2eeBlobMap,
+    rememberE2eeBlob,
+    withRetry,
+    isAbortError,
+    formatSpeedEta,
+    uploadMissingBlobs,
+    runBlobGc,
     requestJson,
     putBlob,
     getBlob,

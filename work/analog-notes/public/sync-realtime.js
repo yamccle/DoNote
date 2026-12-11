@@ -94,14 +94,18 @@
     }).join('');
   }
 
-  function updateVisualState(stateOverride, messageOverride) {
+  function updateVisualState(stateOverride, messageOverride, percentOverride) {
     const api = syncApi();
     if (!api) return;
     const cfg = api.getConfig?.() || {};
     const configured = api.isConfigured?.();
     const e2ee = !!cryptoApi()?.isE2eeEnabled?.();
-    const last = api.getLastStatus?.() || { state: 'idle', message: '' };
-    const state = stateOverride || (configured ? last.state : 'unconfigured');
+    const last = api.getLastStatus?.() || { state: 'idle', message: '', percent: null };
+    const isActiveSync = !!api.isSyncing?.();
+    let state = stateOverride || (configured ? last.state : 'unconfigured');
+    if (isActiveSync && state !== 'error') state = 'syncing';
+    const pct = typeof percentOverride === 'number' ? percentOverride : (typeof last.percent === 'number' ? last.percent : null);
+    const liveMsg = messageOverride || last.message || '';
 
     const hero = document.getElementById('privateSyncHeroCard');
     const title = document.getElementById('syncHeroTitle');
@@ -109,6 +113,13 @@
     const badge = document.getElementById('privateSyncBadge');
     const navDot = document.getElementById('settingsSyncNavDot');
     const topPill = document.getElementById('privateSyncTopBtn');
+    const nowBtn = document.getElementById('privateSyncNowBtn');
+    const cancelBtn = document.getElementById('privateSyncCancelBtn');
+    const progWrap = document.getElementById('syncHeroProgressWrap');
+    const progText = document.getElementById('syncHeroProgressText');
+    const progPct = document.getElementById('syncHeroProgressPct');
+    const progFill = document.getElementById('syncHeroProgressFill');
+    const progTrack = document.getElementById('syncHeroProgressTrack');
 
     if (hero) hero.dataset.state = state;
     if (navDot) navDot.dataset.state = configured ? state : 'unconfigured';
@@ -118,14 +129,15 @@
         title.textContent = '尚未连接私有云服务器';
         sub.textContent = '配置阿里云 ECS 地址与访问令牌后，即可开启跨设备全量加密增量同步';
       } else if (state === 'syncing') {
-        title.textContent = '正在同步资料库…';
-        sub.textContent = messageOverride || '正在核对 SHA-256 附件指纹并交换增量变更';
+        title.textContent = pct !== null ? `正在同步资料库 · ${pct}%` : '正在同步资料库…';
+        const securityTag = (e2ee ? 'E2EE 端到端加密' : '增量同步') + (cfg.dpapiProtected ? ' · DPAPI 保护' : '');
+        sub.textContent = `${cfg.endpoint} · ${securityTag}`;
       } else if (state === 'error') {
         title.textContent = '私有云同步遇到问题';
-        sub.textContent = messageOverride || last.message || '请检查服务器连通性、令牌或加密口令';
+        sub.textContent = liveMsg || '请检查服务器连通性、令牌或加密口令';
       } else if (state === 'dirty') {
         title.textContent = '检测到本地变更，等待推送';
-        sub.textContent = messageOverride || '将在 5 秒内自动静默推送，也可立即点击右侧同步';
+        sub.textContent = liveMsg || '将在 5 秒内自动静默推送，也可立即点击右侧同步';
       } else {
         title.textContent = '私有云同步已就绪';
         const securityTag = (e2ee ? 'E2EE 端到端加密' : '建议开启 E2EE')
@@ -134,9 +146,33 @@
       }
     }
 
+    if (progWrap) {
+      const showProg = configured && state === 'syncing';
+      progWrap.hidden = !showProg;
+      if (showProg) {
+        const clamped = pct !== null ? Math.max(2, Math.min(100, Math.round(pct))) : 8;
+        if (progText) {
+          progText.textContent = liveMsg || '正在准备同步…';
+          progText.title = liveMsg || '';
+        }
+        if (progPct) progPct.textContent = pct !== null ? `${Math.round(pct)}%` : '进行中';
+        if (progFill) progFill.style.width = `${clamped}%`;
+        if (progTrack) progTrack.setAttribute('aria-valuenow', String(pct !== null ? Math.round(pct) : 0));
+      }
+    }
+
+    if (nowBtn) {
+      nowBtn.disabled = state === 'syncing';
+      nowBtn.textContent = state === 'syncing' ? (pct !== null ? `同步中 ${Math.round(pct)}%` : '同步中…') : '立即同步';
+    }
+    if (cancelBtn) {
+      cancelBtn.hidden = state !== 'syncing';
+      cancelBtn.disabled = false;
+    }
+
     if (badge) {
       if (!configured) { badge.textContent = '未配置'; badge.dataset.tone = 'muted'; }
-      else if (state === 'syncing') { badge.textContent = '同步中…'; badge.dataset.tone = 'busy'; }
+      else if (state === 'syncing') { badge.textContent = pct !== null ? `同步中 ${Math.round(pct)}%` : '同步中…'; badge.dataset.tone = 'busy'; }
       else if (state === 'error') { badge.textContent = '连接异常'; badge.dataset.tone = 'error'; }
       else if (state === 'dirty') { badge.textContent = '待推送'; badge.dataset.tone = 'warn'; }
       else { badge.textContent = e2ee ? 'E2EE 已保护' : '已连接'; badge.dataset.tone = 'ok'; }
@@ -156,9 +192,9 @@
       topPill.dataset.state = state;
       const label = topPill.querySelector('.private-sync-top-label');
       if (label) {
-        label.textContent = state === 'syncing' ? '同步中…' : state === 'error' ? '同步异常' : state === 'dirty' ? '待同步' : '云同步';
+        label.textContent = state === 'syncing' ? (pct !== null ? `同步 ${Math.round(pct)}%` : '同步中…') : state === 'error' ? '同步异常' : state === 'dirty' ? '待同步' : '云同步';
       }
-      topPill.title = messageOverride || last.message || '私有云同步 · 点击立即同步';
+      topPill.title = liveMsg || '私有云同步 · 点击立即同步';
     }
   }
 
@@ -193,7 +229,8 @@
 
     document.querySelectorAll('[data-sync-policy]').forEach(btn => {
       const key = btn.dataset.syncPolicy;
-      btn.setAttribute('aria-checked', String(policy[key] !== false));
+      const checked = key === 'onDemandBlobs' ? policy[key] === true : policy[key] !== false;
+      btn.setAttribute('aria-checked', String(checked));
     });
 
     const maxSel = document.getElementById('privateSyncMaxFileMb');
@@ -257,7 +294,7 @@
       btn.addEventListener('click', event => {
         event.stopPropagation();
         const key = btn.dataset.syncPolicy;
-        const cur = btn.getAttribute('aria-checked') !== 'false';
+        const cur = btn.getAttribute('aria-checked') === 'true';
         syncApi()?.setSyncPolicy?.({ [key]: !cur });
         refreshCard(false);
       });
@@ -305,7 +342,7 @@
         const res = await syncApi().probeNode();
         const msg = `连接正常 · 云端记录 ${res.totalRecords ?? res.recordCount ?? 0} 条 · 游标 #${res.cursor ?? 0}`;
         setStatusMessage(msg, 'ok');
-        updateVisualState('synced', msg);
+        if (!syncApi().isSyncing?.()) updateVisualState('synced', msg);
         if (typeof toast === 'function') toast('私有云节点连接正常');
       } catch (err) {
         const msg = err?.message || '连接失败，请检查服务器地址、端口与令牌。';
@@ -325,6 +362,66 @@
       void runProbe(event.currentTarget);
     });
 
+    document.getElementById('privateSyncCancelBtn')?.addEventListener('click', event => {
+      event.stopPropagation();
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      if (syncApi()?.cancelSync?.()) {
+        if (typeof toast === 'function') toast('正在暂停同步，已传分片将自动保留…');
+      }
+    });
+
+    const gcBar = document.getElementById('privateSyncGcBar');
+    const gcMsg = document.getElementById('privateSyncGcMsg');
+    const gcConfirm = document.getElementById('privateSyncGcConfirmBtn');
+    const gcDismiss = document.getElementById('privateSyncGcDismissBtn');
+    gcDismiss?.addEventListener('click', event => {
+      event.stopPropagation();
+      if (gcBar) gcBar.hidden = true;
+    });
+    document.getElementById('privateSyncGcBtn')?.addEventListener('click', async event => {
+      event.stopPropagation();
+      if (!syncApi()?.isConfigured?.()) {
+        if (typeof toast === 'function') toast('请先配置私有云服务器。');
+        return;
+      }
+      if (gcBar) gcBar.hidden = false;
+      if (gcConfirm) gcConfirm.hidden = true;
+      if (gcDismiss) gcDismiss.textContent = '关闭';
+      if (gcMsg) gcMsg.textContent = '正在扫描云端未引用的孤儿附件…';
+      try {
+        const res = await syncApi().runOrphanGc({ dryRun: true, graceHours: 0 });
+        if (!res.reclaimableCount) {
+          if (gcMsg) gcMsg.textContent = `云端非常干净，无孤儿文件（当前共 ${res.totalBlobCount || 0} 个有效附件）。`;
+        } else {
+          if (gcMsg) gcMsg.textContent = `发现 ${res.reclaimableCount} 个云端孤儿附件（共 ${formatBytes(res.reclaimableBytes)}），确认释放空间？`;
+          if (gcConfirm) gcConfirm.hidden = false;
+          if (gcDismiss) gcDismiss.textContent = '取消';
+        }
+      } catch (err) {
+        if (gcMsg) gcMsg.textContent = err?.status === 404
+          ? '请先更新阿里云同步容器后再使用孤儿清理功能。'
+          : (err?.message || '扫描云端孤儿文件失败。');
+      }
+    });
+    gcConfirm?.addEventListener('click', async event => {
+      event.stopPropagation();
+      gcConfirm.disabled = true;
+      if (gcMsg) gcMsg.textContent = '正在清理云端孤儿附件…';
+      try {
+        const res = await syncApi().runOrphanGc({ dryRun: false, graceHours: 0 });
+        if (gcMsg) gcMsg.textContent = `已释放 ${res.deletedCount || 0} 个孤儿附件（共 ${formatBytes(res.freedBytes)}）。`;
+        gcConfirm.hidden = true;
+        if (gcDismiss) gcDismiss.textContent = '关闭';
+        refreshCard(false);
+        if (typeof toast === 'function') toast(`已释放云端空间 ${formatBytes(res.freedBytes)}`);
+      } catch (err) {
+        if (gcMsg) gcMsg.textContent = err?.message || '清理失败。';
+      } finally {
+        gcConfirm.disabled = false;
+      }
+    });
+
     document.getElementById('privateSyncNowBtn')?.addEventListener('click', async event => {
       event.stopPropagation();
       const btn = event.currentTarget;
@@ -335,15 +432,24 @@
           setStatusMessage('请先填写服务器地址与访问令牌。', 'error');
           return;
         }
-        persistFormConfig();
+        if (!document.getElementById('privateSyncConnForm')?.hidden) persistFormConfig();
         btn.disabled = true;
+        updateVisualState('syncing', '正在准备同步…', 2);
         setStatusMessage('正在执行增量双向同步…', 'busy');
         const res = await syncApi().syncNow();
-        const msg = `同步完成 · 游标 #${res.cursor} · 拉取记录 ${res.pulledCount} 条`
-          + (res.mergedMdCount ? ` · 合并 MD 高亮 ${res.mergedMdCount} 份` : '')
+        if (res?.paused) {
+          setStatusMessage('同步已暂停，下次点击将继续断点续传。', '');
+          if (typeof toast === 'function') toast('同步已暂停，进度已保存');
+          return;
+        }
+        const msg = `同步完成 · 游标 #${res.cursor}`
+          + (res.uploadedCount ? ` · 新传 ${res.uploadedCount} 个` : '')
+          + (res.skippedCount ? ` · 秒过 ${res.skippedCount} 个` : '')
+          + ` · 拉取 ${res.pulledCount} 条`
+          + (res.failedCount ? ` · ${res.failedCount} 个跳过` : '')
           + (res.e2ee ? '（E2EE）' : '');
-        setStatusMessage(msg, 'ok');
-        if (typeof toast === 'function') toast('私有云同步完成');
+        setStatusMessage(msg, res.failedCount ? '' : 'ok');
+        if (typeof toast === 'function') toast(res.failedCount ? `同步完成（${res.failedCount} 个附件跳过）` : '私有云同步完成');
       } catch (err) {
         const msg = err?.message || '同步失败。';
         setStatusMessage(msg, 'error');
@@ -385,18 +491,19 @@
     bindSettingsEvents();
 
     if (window.DoNoteSync) {
-      window.DoNoteSync.refreshSettingsCard = () => refreshCard(false);
+      window.DoNoteSync.refreshSettingsCard = force => refreshCard(Boolean(force));
     }
 
     window.addEventListener('donote:sync-status', e => {
       const detail = e?.detail || {};
-      updateVisualState(detail.state, detail.message);
+      updateVisualState(detail.state, detail.message, detail.percent);
       if (detail.message) {
         setStatusMessage(detail.message, detail.state === 'error' ? 'error' : detail.state === 'synced' ? 'ok' : '');
       }
     });
 
-    document.querySelector('[data-settings-group="sync"]')?.addEventListener('click', () => {
+    document.querySelector('[data-settings-group="sync"]')?.addEventListener('click', async () => {
+      if (!syncApi()?.getConfig?.()?.token) await syncApi()?.hydrateHostConfig?.();
       refreshCard(true);
     });
 

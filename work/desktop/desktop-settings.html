@@ -277,14 +277,27 @@
       </div>
       <div class="sync-hero-actions">
        <button type="button" class="settings-pill-action" id="privateSyncLogToggleBtn">活动日志</button>
+       <button type="button" class="settings-pill-action sync-cancel-btn" id="privateSyncCancelBtn" hidden>暂停</button>
        <button type="button" class="primary settings-mini-btn" id="privateSyncNowBtn">立即同步</button>
+      </div>
+      <div class="sync-hero-progress" id="syncHeroProgressWrap" hidden>
+       <div class="sync-hero-progress-row">
+        <span id="syncHeroProgressText">正在准备同步…</span>
+        <strong id="syncHeroProgressPct">0%</strong>
+       </div>
+       <div class="sync-hero-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="syncHeroProgressTrack">
+        <span class="sync-hero-progress-fill" id="syncHeroProgressFill" style="width:0%"></span>
+       </div>
       </div>
      </div>
 
      <div class="settings-group-block">
       <div class="sync-group-head-row">
        <h4 class="settings-group-title">云端资料库空间</h4>
-       <button type="button" class="sync-text-action" id="privateSyncProbeBtn">刷新状态</button>
+       <div class="sync-head-actions">
+        <button type="button" class="sync-text-action" id="privateSyncGcBtn">清理孤儿空间</button>
+        <button type="button" class="sync-text-action" id="privateSyncProbeBtn">刷新状态</button>
+       </div>
       </div>
       <div class="settings-card sync-storage-card">
        <div class="sync-storage-top">
@@ -302,6 +315,13 @@
         <span><i class="sync-dot is-media"></i>视频与音频 <b id="syncSizeMedia">0 B</b></span>
         <span><i class="sync-dot is-image"></i>图片与附件 <b id="syncSizeImage">0 B</b></span>
         <span><i class="sync-dot is-free"></i>剩余可用 <b id="syncSizeFree">—</b></span>
+       </div>
+       <div class="sync-gc-bar" id="privateSyncGcBar" hidden>
+        <span id="privateSyncGcMsg">正在扫描云端孤儿附件…</span>
+        <div class="sync-gc-btns">
+         <button type="button" class="settings-pill-action" id="privateSyncGcDismissBtn">取消</button>
+         <button type="button" class="primary settings-mini-btn" id="privateSyncGcConfirmBtn" hidden>确认释放</button>
+        </div>
        </div>
       </div>
      </div>
@@ -377,6 +397,10 @@
        </button>
        <button type="button" class="settings-row settings-switch-row" data-sync-policy="images" role="switch" aria-checked="true">
         <span class="settings-row-text"><strong>图片与其余附件</strong><small>同步笔记插图、Markdown 附带图片、PPT 讲义等全部资料库附件</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-switch-row" data-sync-policy="onDemandBlobs" role="switch" aria-checked="false">
+        <span class="settings-row-text"><strong>大文件按需拉取（省本机空间）</strong><small>跨设备拉取时跳过大于 10 MB 的未打开大附件，适合未来手机/平板或小容量设备</small></span>
         <span class="desktop-switch" aria-hidden="true"></span>
        </button>
        <div class="settings-row">

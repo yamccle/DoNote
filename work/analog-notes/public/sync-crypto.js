@@ -216,7 +216,7 @@
         baseKey,
         256
       );
-      return crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+      return crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey', 'deriveBits']);
     })().catch(err => {
       masterKeyCache.delete(pass);
       throw err;
@@ -293,9 +293,30 @@
     return openJson(envelopeRecord.e2ee, passphrase, 'record:' + envelopeRecord.id);
   }
 
-  async function encryptBlob(blob, passphrase) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
+  async function deriveDeterministicBlobSaltIv(passphrase, plainSha256) {
+    const hkdfKey = await getHkdfMasterKey(passphrase);
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: encoder.encode('donote-e2ee-det-blob-v1'),
+        info: encoder.encode('blob-nonce:' + String(plainSha256).toLowerCase())
+      },
+      hkdfKey,
+      224
+    );
+    const arr = new Uint8Array(bits);
+    return { salt: arr.slice(0, 16), iv: arr.slice(16, 28) };
+  }
+
+  async function encryptBlob(blob, passphrase, plainSha256 = '') {
+    let salt, iv;
+    if (/^[a-f0-9]{64}$/i.test(String(plainSha256 || ''))) {
+      ({ salt, iv } = await deriveDeterministicBlobSaltIv(passphrase, plainSha256));
+    } else {
+      salt = crypto.getRandomValues(new Uint8Array(16));
+      iv = crypto.getRandomValues(new Uint8Array(12));
+    }
     const aesKey = await deriveItemAesKey(passphrase, salt, 'blob');
     const plainBytes = await blob.arrayBuffer();
     const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plainBytes);

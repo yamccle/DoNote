@@ -25,6 +25,7 @@
 /* ── Sync Health Hero Card (Obsidian Sync × Linear) ── */
 .sync-hero-card {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  min-width: 0; max-width: 100%; box-sizing: border-box;
   padding: 16px 18px; border-radius: 14px;
   border: 1px solid var(--st-border); background: var(--st-card-bg);
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
@@ -54,13 +55,23 @@
 .sync-hero-card[data-state="dirty"] .sync-hero-dot {
   background: #3b82f6; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.22);
 }
+.sync-hero-card[data-state="syncing"] .sync-hero-dot {
+  animation: syncPulseDot 1.3s ease-in-out infinite;
+}
+@keyframes syncPulseDot {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18); }
+  50% { box-shadow: 0 0 0 7px rgba(59, 130, 246, 0.34); }
+}
 .sync-hero-card[data-state="error"] .sync-hero-dot {
   background: #ef4444; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.2);
 }
-.sync-hero-copy { display: grid; gap: 3px; min-width: 0; }
+.sync-hero-copy { display: grid; gap: 3px; min-width: 0; overflow: hidden; }
 .sync-hero-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sync-hero-title-row strong { font-size: 14.5px; font-weight: 650; color: var(--ink); }
-.sync-hero-copy small { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.sync-hero-copy small {
+  font-size: 12px; color: var(--muted); line-height: 1.45;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .sync-hero-badge {
   padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
   border: 1px solid var(--st-border); background: var(--st-pill-bg); color: var(--muted);
@@ -82,11 +93,50 @@
 }
 :root[data-theme="dark"] .sync-hero-badge[data-tone="error"] { color: #f87171; }
 .sync-hero-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.sync-cancel-btn[hidden] { display: none; }
+.sync-cancel-btn {
+  color: #dc2626; border-color: color-mix(in srgb, #ef4444 35%, var(--st-border));
+}
+:root[data-theme="dark"] .sync-cancel-btn { color: #f87171; }
+.sync-hero-progress {
+  flex: 1 0 100%; width: 100%; max-width: 100%; min-width: 0; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, #3b82f6 18%, var(--st-row-divider));
+}
+.sync-hero-progress[hidden] { display: none; }
+.sync-hero-progress-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  width: 100%; min-width: 0; overflow: hidden; font-size: 12px;
+}
+.sync-hero-progress-row span {
+  flex: 1 1 0; min-width: 0; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sync-hero-progress-row strong {
+  color: #2563eb; font-weight: 650; flex: none; font-variant-numeric: tabular-nums;
+}
+:root[data-theme="dark"] .sync-hero-progress-row strong { color: #60a5fa; }
+.sync-hero-progress-track {
+  height: 6px; width: 100%; border-radius: 999px; overflow: hidden;
+  background: color-mix(in srgb, #3b82f6 14%, var(--st-seg-track));
+}
+.sync-hero-progress-fill {
+  display: block; height: 100%; width: 0%; border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #6366f1);
+  transition: width 220ms ease;
+}
 
 /* ── Apple iCloud-Style Storage Bar ── */
 .sync-group-head-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
+.sync-head-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.sync-gc-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding-top: 10px; border-top: 1px solid var(--st-row-divider); font-size: 12px; color: var(--ink);
+}
+.sync-gc-bar[hidden] { display: none; }
+.sync-gc-btns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .sync-text-action {
   border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 500;
   padding: 2px 6px; border-radius: 6px; cursor: pointer;

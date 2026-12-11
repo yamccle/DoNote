@@ -7,8 +7,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -30,7 +32,172 @@ internal sealed partial class WorkspaceWindow
 {
     private static readonly byte[] PrivateSyncEntropy = Encoding.UTF8.GetBytes("DoNote.PrivateSync.v1");
     private static readonly HttpClient PrivateSyncHttp = CreatePrivateSyncHttpClient();
-    private readonly JavaScriptSerializer privateSyncJson = new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 };
+    private readonly JavaScriptSerializer privateSyncJson = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+    private readonly object privateSyncProxyLock = new object();
+    private HttpListener privateSyncProxy;
+    private string privateSyncProxyUrl;
+    private string privateSyncProxyKey;
+
+    private void EnsurePrivateSyncProxy(out string url, out string key)
+    {
+        lock (privateSyncProxyLock)
+        {
+            if (privateSyncProxy != null && privateSyncProxy.IsListening)
+            {
+                url = privateSyncProxyUrl;
+                key = privateSyncProxyKey;
+                return;
+            }
+            int port;
+            var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+
+            var bytes = new byte[24];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(bytes);
+            var sb = new StringBuilder(bytes.Length * 2);
+            for (int i = 0; i < bytes.Length; i++) sb.Append(bytes[i].ToString("x2"));
+
+            privateSyncProxyKey = sb.ToString();
+            privateSyncProxyUrl = "http://127.0.0.1:" + port;
+            privateSyncProxy = new HttpListener();
+            privateSyncProxy.Prefixes.Add(privateSyncProxyUrl + "/");
+            privateSyncProxy.Start();
+            Task.Run(() => RunPrivateSyncProxyLoop(privateSyncProxy));
+            url = privateSyncProxyUrl;
+            key = privateSyncProxyKey;
+        }
+    }
+
+    private void StopPrivateSyncProxy()
+    {
+        lock (privateSyncProxyLock)
+        {
+            if (privateSyncProxy == null) return;
+            try { privateSyncProxy.Stop(); privateSyncProxy.Close(); }
+            catch { }
+            privateSyncProxy = null;
+            privateSyncProxyUrl = null;
+        }
+    }
+
+    private async Task RunPrivateSyncProxyLoop(HttpListener listener)
+    {
+        while (listener != null && listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try { ctx = await listener.GetContextAsync(); }
+            catch { break; }
+            var captured = ctx;
+            var _ = Task.Run(() => HandlePrivateSyncProxyRequest(captured));
+        }
+    }
+
+    private static void WriteProxyCorsHeaders(HttpListenerRequest req, HttpListenerResponse resp)
+    {
+        var origin = req.Headers["Origin"];
+        if (origin == "https://" + WorkspaceHost || (origin != null && (origin.StartsWith("http://127.0.0.1:", StringComparison.Ordinal) || origin.StartsWith("http://localhost:", StringComparison.Ordinal))))
+        {
+            resp.Headers["Access-Control-Allow-Origin"] = origin;
+            resp.Headers["Vary"] = "Origin";
+        }
+        resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, OPTIONS";
+        resp.Headers["Access-Control-Allow-Headers"] = "Content-Type, X-DoNote-Proxy-Key, X-DoNote-Target-Base, X-DoNote-Sync-Token, X-Profile-Id, X-Blob-Category";
+        resp.Headers["Access-Control-Max-Age"] = "600";
+    }
+
+    private async Task HandlePrivateSyncProxyRequest(HttpListenerContext ctx)
+    {
+        var req = ctx.Request;
+        var resp = ctx.Response;
+        WriteProxyCorsHeaders(req, resp);
+        try
+        {
+            if (string.Equals(req.HttpMethod, "OPTIONS", StringComparison.OrdinalIgnoreCase))
+            {
+                resp.StatusCode = 204;
+                resp.Close();
+                return;
+            }
+            var providedKey = req.Headers["X-DoNote-Proxy-Key"] ?? "";
+            if (string.IsNullOrEmpty(privateSyncProxyKey) || !string.Equals(providedKey, privateSyncProxyKey, StringComparison.Ordinal))
+            {
+                resp.StatusCode = 403;
+                resp.Close();
+                return;
+            }
+            var route = req.Url != null ? req.Url.PathAndQuery : "";
+            if (!route.StartsWith("/api/sync/v1/", StringComparison.Ordinal))
+            {
+                resp.StatusCode = 400;
+                resp.Close();
+                return;
+            }
+            var cfg = ReadPrivateSyncConfig();
+            var rawBase = req.Headers["X-DoNote-Target-Base"];
+            var baseUri = ValidatePrivateSyncEndpoint(string.IsNullOrWhiteSpace(rawBase) ? cfg.endpoint : rawBase);
+            var token = (req.Headers["X-DoNote-Sync-Token"] ?? cfg.token ?? "").Trim();
+            if (baseUri == null || string.IsNullOrEmpty(token))
+            {
+                resp.StatusCode = 400;
+                var errBytes = Encoding.UTF8.GetBytes("{\"error\":\"尚未配置私有云服务器地址或令牌。\"}");
+                resp.ContentType = "application/json; charset=utf-8";
+                resp.ContentLength64 = errBytes.Length;
+                await resp.OutputStream.WriteAsync(errBytes, 0, errBytes.Length);
+                resp.Close();
+                return;
+            }
+
+            var targetUri = new Uri(baseUri, route);
+            using (var msg = new HttpRequestMessage(new HttpMethod(req.HttpMethod.ToUpperInvariant()), targetUri))
+            {
+                msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                var profileHeader = req.Headers["X-Profile-Id"];
+                if (!string.IsNullOrEmpty(profileHeader)) msg.Headers.TryAddWithoutValidation("X-Profile-Id", profileHeader);
+                var catHeader = req.Headers["X-Blob-Category"];
+                if (!string.IsNullOrEmpty(catHeader)) msg.Headers.TryAddWithoutValidation("X-Blob-Category", catHeader);
+
+                if (req.HasEntityBody)
+                {
+                    var streamContent = new StreamContent(req.InputStream, 65536);
+                    var ct = string.IsNullOrWhiteSpace(req.ContentType) ? "application/octet-stream" : req.ContentType;
+                    MediaTypeHeaderValue parsedCt;
+                    if (MediaTypeHeaderValue.TryParse(ct, out parsedCt)) streamContent.Headers.ContentType = parsedCt;
+                    if (req.ContentLength64 >= 0) streamContent.Headers.ContentLength = req.ContentLength64;
+                    msg.Content = streamContent;
+                }
+
+                using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(30)))
+                using (var upstream = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, cts.Token))
+                {
+                    resp.StatusCode = (int)upstream.StatusCode;
+                    if (upstream.Content != null)
+                    {
+                        if (upstream.Content.Headers.ContentType != null)
+                            resp.ContentType = upstream.Content.Headers.ContentType.ToString();
+                        if (upstream.Content.Headers.ContentLength.HasValue)
+                            resp.ContentLength64 = upstream.Content.Headers.ContentLength.Value;
+                        await upstream.Content.CopyToAsync(resp.OutputStream);
+                    }
+                }
+            }
+            resp.Close();
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                resp.StatusCode = 502;
+                resp.ContentType = "application/json; charset=utf-8";
+                var payload = Encoding.UTF8.GetBytes(privateSyncJson.Serialize(new { error = ex.Message }));
+                resp.ContentLength64 = payload.Length;
+                resp.OutputStream.Write(payload, 0, payload.Length);
+                resp.Close();
+            }
+            catch { }
+        }
+    }
 
     private string PrivateSyncConfigPath { get { return Path.Combine(dataRoot, "PrivateSync.bin"); } }
 
@@ -42,7 +209,7 @@ internal sealed partial class WorkspaceWindow
             UseCookies = false
         };
         var client = new HttpClient(handler);
-        client.Timeout = TimeSpan.FromMinutes(15);
+        client.Timeout = TimeSpan.FromMinutes(30);
         return client;
     }
 
@@ -137,6 +304,14 @@ internal sealed partial class WorkspaceWindow
 
         try
         {
+            if (action == "get-proxy")
+            {
+                string proxyUrl, proxyKey;
+                EnsurePrivateSyncProxy(out proxyUrl, out proxyKey);
+                PostPrivateSyncReply(web, id, true, new { proxyUrl = proxyUrl, proxyKey = proxyKey }, null);
+                return true;
+            }
+
             if (action == "load-config")
             {
                 var cfg = ReadPrivateSyncConfig();
@@ -219,7 +394,7 @@ internal sealed partial class WorkspaceWindow
                         message.Content = new StringContent(bodyText, Encoding.UTF8, "application/json");
                     }
 
-                    using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10)))
+                    using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(30)))
                     using (var response = await PrivateSyncHttp.SendAsync(message, HttpCompletionOption.ResponseContentRead, cts.Token))
                     {
                         int status = (int)response.StatusCode;
