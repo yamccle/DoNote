@@ -63,7 +63,11 @@
 - **行动导向指标与每日使用足迹**：计划仅统计进行中项、问题仅统计未解决项、文献仅统计近 7 天新增；右侧足迹图自动记录每日活跃陪伴。
 - **顶栏常驻 `快捷指令 Ctrl+K` 与后台任务入口**：一键全库聚光灯检索（覆盖记录、PDF 正文/OCR、PPT 讲义与视频字幕）并统一追踪后台识别、翻译、备份与更新进度。
 
-![总览首屏：低饱和莫兰迪继续阅读、行动导向指标与每日足迹](docs/screenshots/workspace.png)
+![经典学术模式总览：低饱和莫兰迪继续阅读、行动导向指标与每日足迹](docs/screenshots/workspace.png)
+
+| 新一代空间工作台（多标签 · `@` 联想 · Neo-Bento） | 课题研究工坊（`Ctrl+Shift+S` · 秒开实证问答） |
+| --- | --- |
+| ![新一代空间工作台](docs/screenshots/spatial-workspace.png) | ![课题研究工坊](docs/screenshots/research-studio.png) |
 
 ### 2. PDF 深度精读、智能重排对照与双向选区回跳
 
@@ -112,24 +116,19 @@
 
 ### 快速获取路径
 
-- **全新安装 / 较早版本升级**：下载下方最新完整基线 **[r167](https://github.com/yamccle/DoNote/releases/tag/r167)** 安装向导或便携包，安装启动后在「设置 → 资料与系统 → **检查在线更新**」中一键自动多步无损升至最新 **`r169`**。
-- **已安装 `r168`（`26.1168.0114`）**：直接在软件内点「检查在线更新」，或下载下方 `r168 → r169` 增量补丁（仅 **759 KB**）选择本地 ZIP 安装。
+- **全新安装 / 较早版本升级**：下载下方最新完整基线 **[r172（`26.1172.0118`）](https://github.com/yamccle/DoNote/releases/tag/r172)** 安装向导或便携压缩包，直接一步到位；已安装旧版（如 `r167`～`r171`）亦可在软件内「设置 → 存储与更新 → **检查在线更新**」一键无损升至 **`r172`**。
+- **已安装 `r171`（`26.1171.0117`）**：直接在软件内点「检查在线更新」，或下载下方 `r171 → r172` 增量补丁（仅 **617 KB**）选择本地 ZIP 安装。
 - **离线模型分卷**：按需从 [模型包发行页 `models-2026-11-23`](https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23) 单独下载。
 
-### 最新增量补丁：`r169`（`26.1169.0115`，基于 `r168`）
+### 最新完整版与增量补丁：`r172`（`26.1172.0118`）
 
 | 文件 | 用途 | 大小 | SHA-256 |
 | --- | --- | ---: | --- |
-| [r168 → r169 增量包](https://github.com/yamccle/DoNote/releases/download/r169/DoNote-Update-26.1168.0114-to-r169.zip) | 本机已安装 `r168`（亦可软件内自动检查更新） | 776,961 字节 | `2af1060529456a41793bb55f0188f549dca1374e77415b495e8d0bf961a80386` |
-| [r169 发布记录](https://github.com/yamccle/DoNote/releases/download/r169/DoNote-r169-release.json) | 源码提交、依赖锁、RSA-2048 签名与 9/9 全量门禁记录 | 1,666 字节 | `10937cc68579dea97628d87f3875a854b767c42546050aa18da2f57fa7b6b914` |
-| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r169/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对下载指纹 |
-
-### 最新完整安装包基线：`r167`（`26.1167.0113`）
-
-| 文件 | 用途 | 大小 | SHA-256 |
-| --- | --- | ---: | --- |
-| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Setup-x64-r167.exe) | **推荐首次安装**（免管理员权限，自动建快捷方式与注册卸载项） | 1,096,694,723 字节 | `5a0d68334b39f62aecc2ed054c9a4d97a6d65c9f16f9e4a6110db290022815c4` |
-| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r167/DoNote-Windows-x64-r167.zip) | 绿色免安装解压即用（适合移动硬盘或自定义路径） | 1,096,502,155 字节 | `0f0c776ebc12e642e0089ce6410e3587be30632cc1e26c2804bc69eeaa8a33a8` |
+| [Windows x64 安装向导](https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe) | **推荐首次安装**（免管理员权限，自动建快捷方式与注册卸载项） | 1,081,598,179 字节 | `96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000` |
+| [Windows x64 便携完整包](https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Windows-x64-r172.zip) | 绿色免安装解压即用（适合移动硬盘或自定义路径） | 1,081,405,611 字节 | `0d276bfa13a06d1507af6a5c7b6b8dcd8305837e344662bce18fb11a3c2f5ffa` |
+| [r171 → r172 增量补丁](https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Update-26.1171.0117-to-r172.zip) | 本机已安装 `r171`（亦可软件内自动检查更新） | 631,710 字节 | `cfcbe629a7c0461eb3b9971bd9085cf5ec939e7e278121b32902e05fcb88fcf3` |
+| [r172 发布记录](https://github.com/yamccle/DoNote/releases/download/r172/DoNote-r172-release.json) | 源码提交、依赖锁、RSA-2048 签名与 9/9 全量门禁记录 | 2,208 字节 | `af4ec0985e3a21edc794fed89a0ddbd5d5ad84d4afe77de71e592b73f00296ef` |
+| [SHA256SUMS.txt](https://github.com/yamccle/DoNote/releases/download/r172/SHA256SUMS.txt) | 发行产物公开 SHA-256 校验文本 | 382 字节 | 核对下载指纹 |
 
 ### 安装校验与无损升级说明
 
@@ -238,19 +237,22 @@ pwsh -File tools/release.ps1 -Revision r169 -Version 26.1169.0115 `
 
 DoNote 基于以下优秀的开源软件与公开模型权重构建（各组件完整许可证文本随发布包附于 `docs/licenses/`、`ai-bridge/Node-LICENSE.txt`、`video-runtime/LICENSE.txt` 及 `workspace/` 对应目录）：
 
-### 1. 桌面宿主与内嵌运行时
+### 1. 桌面宿主、协议规范与内嵌运行时
 - **Microsoft Edge WebView2 SDK**（[developer.microsoft.com](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)）：Microsoft Edge WebView2 SDK License
 - **Node.js `v24.22.1`**（[github.com/nodejs/node](https://github.com/nodejs/node)）：MIT License
 - **Python `3.12.10`**（[github.com/python/cpython](https://github.com/python/cpython)）：PSF-2.0
+- **AG-UI Protocol (`AG-UI 1.0`)**（[github.com/ag-ui-protocol/ag-ui](https://github.com/ag-ui-protocol/ag-ui)）：MIT License（本地科研 Agent 流式事件与 HITL/JSON Patch 运行时遵循其协议规范）
+- **Model Context Protocol (`MCP`)**（[github.com/modelcontextprotocol](https://github.com/modelcontextprotocol)）：MIT License（AI 助手连接器与课题研究工坊工具遵循其协议规范）
 
-### 2. 工作台、写作台、思维导图与多格式阅读器组件
+### 2. 工作台、写作台、思维导图、OCR 与多格式阅读器组件
 - **PDF.js `5.6.205`**（[github.com/mozilla/pdf.js](https://github.com/mozilla/pdf.js)）：Apache-2.0（含解码器与标准字体对应 BSD / GPLv2 with Font Exception）
 - **Milkdown Crepe (`@milkdown/crepe` `7.23.1`)**（[github.com/Milkdown/milkdown](https://github.com/Milkdown/milkdown)）· **MindBraid `v0.1.12`**（[github.com/Soren-ac/MindBraid](https://github.com/Soren-ac/MindBraid)）：MIT License
-- **pdf-lib** · **KaTeX** · **Marked** · **MiniSearch** · **`@web-ppt/core` & `fflate`** · **js-sha256**：MIT License
+- **pdf-lib** · **KaTeX**（含 KaTeX 数学字体）· **Marked** · **MiniSearch** · **`@web-ppt/core 0.6.0` & `fflate 0.8.2`** · **js-sha256**：MIT License
 - **Citation.js（含 `moo`）**：MIT License（`moo` 为 BSD-3-Clause）
 - **markdown-it** · **markdown-it-footnote**：MIT License；**markdown-it-task-lists**：ISC License；**highlight.js**：BSD-3-Clause
 - **JSZip**：MIT / GPL-3.0 双重许可（本项目按 MIT 使用）
-- **Tesseract.js** · **Mozilla Readability**：Apache-2.0
+- **Tesseract.js `7.0.0` & `tesseract.js-core 7.0.0`**（[github.com/naptha/tesseract.js](https://github.com/naptha/tesseract.js)）：Apache-2.0；**`@tesseract.js-data/eng` & `@tesseract.js-data/chi_sim 1.0.0`**（Tesseract 4.0.0 离线中英文识别数据）：MIT License
+- **Mozilla Readability**（[github.com/mozilla/readability](https://github.com/mozilla/readability)）：Apache-2.0
 
 ### 3. 版面解析、离线语音、翻译推理与字体
 - **MinerU `4.2.1`**（[github.com/opendatalab/MinerU](https://github.com/opendatalab/MinerU)）：MinerU Open Source License

@@ -27,7 +27,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r171 / 26.1171.0117**（`outputs/r171/`；基于 `r169` 打包 `r169 → r171` 增量补丁 `DoNote-Update-26.1169.0115-to-r171.zip`、RSA 签名发布记录与 `SHA256SUMS.txt`，完整安装包继续沿用 `r167` 桥接）。
+- 最新发布 **r172 / 26.1172.0118**（`outputs/r172/`；**完整发布（安装向导 + 便携包）+ `r171 → r172` 增量补丁**，包含 `PrivateSyncHost.cs` DPAPI 私有云同步代理、全量资料库同步策略、Obsidian/Linear/iCloud 风格重构后的「设置 → 多端协同」UI、RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
 - 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。
