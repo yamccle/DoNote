@@ -567,7 +567,8 @@ export async function verifyRefinementsAndSyncProR140(page) {
     assert.equal(diskStateRaw.includes('亚阈值带隙基准'), false);
     assert.equal(diskStateRaw.includes('alpha=0.418'), false);
     assert.equal(diskStateRaw.includes('机密曲率公式原文'), false);
-    const diskBlobRaw = await fs.readFile(path.join(bridgeTmp, 'sync-v1', 'blobs', `${sealedBundle.cipherSha256}.blob`));
+    const blobSha = sealedBundle.cipherSha256;
+    const diskBlobRaw = await fs.readFile(path.join(bridgeTmp, 'sync-v1', 'blobs', blobSha.slice(0, 2), blobSha.slice(2, 4), `${blobSha}.blob`));
     assert.equal(diskBlobRaw.includes(Buffer.from('CONFIDENTIAL_CIRCUIT_SCHEMATIC')), false);
 
     const deltaPull = await (await fetch(`${baseUrl}/api/sync/v1/delta`, {
