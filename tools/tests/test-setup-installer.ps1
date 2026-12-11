@@ -7,6 +7,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -36,7 +37,14 @@ function New-SyntheticPackageZip {
     }
     [IO.File]::WriteAllText((Join-Path $StageDir 'release-manifest.json'), ($manifest | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
     if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
-    [IO.Compression.ZipFile]::CreateFromDirectory($StageDir, $ZipPath)
+    $zip = [IO.Compression.ZipFile]::Open($ZipPath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $base = $StageDir.TrimEnd('\')
+        foreach ($f in (Get-ChildItem -LiteralPath $base -Recurse -File)) {
+            $entryName = $f.FullName.Substring($base.Length + 1).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $entryName)
+        }
+    } finally { $zip.Dispose() }
 }
 
 function Invoke-Setup {

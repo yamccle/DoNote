@@ -592,3 +592,16 @@ main[data-view] #records:not(.library-gallery, .achievement-display, .kanban-hos
   .backup-health-strip, .backup-primary-grid { grid-template-columns: minmax(0, 1fr); }
   .backup-health-metric + .backup-health-metric { padding-inline-start: 0; padding-top: 6px; border-inline-start: 0; border-top: 1px solid var(--line); }
 }
+
+/* ── 顶栏私有云同步状态胶囊（仅已配置时显示） ── */
+.private-sync-top-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  font-size: 12px; border-radius: 999px;
+}
+.private-sync-top-pill[hidden] { display: none !important; }
+.private-sync-top-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none;
+}
+.private-sync-top-pill[data-state="syncing"] .private-sync-top-dot,
+.private-sync-top-pill[data-state="dirty"] .private-sync-top-dot { background: var(--accent); }
+.private-sync-top-pill[data-state="error"] .private-sync-top-dot { background: var(--danger-ink); }

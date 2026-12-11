@@ -399,6 +399,7 @@ internal sealed partial class WorkspaceWindow : Form
             if (await HandleDocumentTranslationMessage(web, objectMessage)) return;
             if (await HandleMinerUReflowMessage(web, objectMessage)) return;
             if (await HandleFolderSyncMessage(web, objectMessage)) return;
+            if (await HandlePrivateSyncMessage(web, objectMessage)) return;
             if (await HandleCloudBackupMessage(web, objectMessage)) return;
             if (await HandleOnlineUpdateMessage(web, objectMessage)) return;
             if (await HandleLargeBackupMessage(web, objectMessage)) return;

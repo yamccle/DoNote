@@ -69,7 +69,7 @@ for (const [binding, filename] of [['PDFJS_SOURCE', 'pdf.mjs'], ['PDFJS_WORKER_S
 if (!webOnly && existsSync(path.join(desktopDir, 'desktop-settings.html'))) {
   const cspMeta =
     '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'wasm-unsafe-eval\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob: data: https: http://127.0.0.1:* http://localhost:*; worker-src \'self\' blob:; frame-src \'self\' blob: data:; object-src \'none\'; base-uri \'none\'">';
-  const headInject = cspMeta + '<link rel="stylesheet" href="startup-splash.css"><link rel="stylesheet" href="desktop-settings.css">';
+  const headInject = cspMeta + '<link rel="stylesheet" href="startup-splash.css"><link rel="stylesheet" href="desktop-settings.css"><link rel="stylesheet" href="desktop-sync.css">';
   const settingsHtml = readFileSync(path.join(desktopDir, 'desktop-settings.html'), 'utf8').replaceAll('{{DONOTE_VERSION}}', releaseVersion);
   const desktopScripts = [
     'startup-wordmark.js',
@@ -91,6 +91,7 @@ if (!webOnly && existsSync(path.join(desktopDir, 'desktop-settings.html'))) {
   const desktopFiles = [
     'startup-splash.css',
     'desktop-settings.css',
+    'desktop-sync.css',
     'analog-flashcard.png',
     ...desktopScripts
   ];

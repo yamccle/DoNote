@@ -12,8 +12,34 @@ import { pipeline } from 'node:stream/promises';
 
 const PROTOCOL_VERSION = 'donote-sync-v1';
 const MAX_SYNC_BLOB = 2 * 1024 * 1024 * 1024; // 2 GiB per content-addressed attachment
-const DEFAULT_ACCOUNT_BLOB_QUOTA = 10 * 1024 * 1024 * 1024; // 10 GiB per account
+const DEFAULT_ACCOUNT_BLOB_QUOTA = 32 * 1024 * 1024 * 1024; // 32 GiB per account (fits 40 GiB ECS with OS headroom)
 const SHA_RE = /^[a-f0-9]{64}$/;
+const ALLOWED_BLOB_CATEGORIES = new Set(['pdf', 'media', 'image', 'other']);
+
+function inferBlobCategory(categoryHeader, mime) {
+  const explicit = String(categoryHeader || '').trim().toLowerCase();
+  if (ALLOWED_BLOB_CATEGORIES.has(explicit)) return explicit;
+  const m = String(mime || '').toLowerCase();
+  if (m.includes('pdf')) return 'pdf';
+  if (m.startsWith('video/') || m.startsWith('audio/')) return 'media';
+  if (m.startsWith('image/')) return 'image';
+  return 'other';
+}
+
+function computeStorageBreakdown(syncBlobs, ownerKey, quotaBytes) {
+  const categories = { pdf: 0, media: 0, image: 0, other: 0 };
+  let usedBytes = 0;
+  let blobCount = 0;
+  for (const meta of Object.values(syncBlobs || {})) {
+    if (!meta || !hasBlobOwnerAccess(meta, ownerKey)) continue;
+    const size = Number(meta.size) || 0;
+    const cat = inferBlobCategory(meta.category, meta.mime);
+    categories[cat] = (categories[cat] || 0) + size;
+    usedBytes += size;
+    blobCount++;
+  }
+  return { usedBytes, quotaBytes, blobCount, categories };
+}
 
 function resolveBlobOwnerKey(who) {
   return who?.accountId ? 'acct:' + who.accountId : 'local-owner';
@@ -130,21 +156,29 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
 
   const { blobsDir } = syncStore;
 
+  const ownerKey = resolveBlobOwnerKey(who);
+  const maxAccountQuota = Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES) > 0
+    ? Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES)
+    : DEFAULT_ACCOUNT_BLOB_QUOTA;
+
   if (route === '/api/sync/v1/status' && req.method === 'GET') {
     const profileId = accountProfile(url.searchParams.get('profileId'));
     const state = getState();
     const space = state.syncSpaces?.[profileId];
-    const blobCount = Object.keys(state.syncBlobs || {}).length;
+    const storage = computeStorageBreakdown(state.syncBlobs, ownerKey, maxAccountQuota);
     reply({
       ok: true,
       protocol: PROTOCOL_VERSION,
-      capabilities: ['delta-v1', 'crdt-annotations', 'sse-events', 'e2ee-v1'],
+      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1'],
       profileId,
       cursor: space?.cursor || 0,
       recordCount: Object.keys(space?.records || {}).length,
+      totalRecords: Object.keys(space?.records || {}).length,
       annotationBundleCount: Object.keys(space?.annotations || {}).length,
+      mdAnnotationBundleCount: Object.keys(space?.mdAnnotations || {}).length,
       tombstoneCount: Object.keys(space?.tombstones || {}).length,
-      blobCount,
+      blobCount: storage.blobCount,
+      storage,
       e2eeActive: !!space?.e2eeActive,
       realtimeSubscribers: syncStore.subscribers?.get(profileId)?.size || 0,
       devices: Object.values(space?.devices || {})
@@ -185,11 +219,6 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     req.on('error', cleanup);
     return true;
   }
-
-  const ownerKey = resolveBlobOwnerKey(who);
-  const maxAccountQuota = Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES) > 0
-    ? Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES)
-    : DEFAULT_ACCOUNT_BLOB_QUOTA;
 
   if (route === '/api/sync/v1/blobs/check' && req.method === 'POST') {
     const body = await jsonBody(req, 2 * 1024 * 1024);
@@ -243,6 +272,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         else throw err;
       });
       const mime = bounded(req.headers['content-type'], 150) ? req.headers['content-type'] : 'application/octet-stream';
+      const category = inferBlobCategory(req.headers['x-blob-category'], mime);
       await transact(s => {
         s.syncBlobs ??= {};
         const prev = s.syncBlobs[expectedSha];
@@ -251,10 +281,11 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
           sha256: expectedSha,
           size,
           mime: prev?.mime || mime,
+          category: prev?.category || category,
           storedAt: prev?.storedAt || new Date().toISOString(),
           owners
         };
-        log(s, 'owner', 'sync-blob-stored', { sha256: expectedSha.slice(0, 16), size, ownerKey });
+        log(s, 'owner', 'sync-blob-stored', { sha256: expectedSha.slice(0, 16), size, category, ownerKey });
       });
       reply({ ok: true, sha256: expectedSha, size }, 201);
     } catch (error) {
@@ -295,13 +326,15 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     const incomingRecords = Array.isArray(input.records) ? input.records : [];
     const incomingTombstones = Array.isArray(input.tombstones) ? input.tombstones : [];
     const incomingAnnotations = Array.isArray(input.annotations) ? input.annotations : [];
-    if (incomingRecords.length > 50000 || incomingAnnotations.length > 20000) {
+    const incomingMdAnnotations = Array.isArray(input.mdAnnotations) ? input.mdAnnotations : [];
+    if (incomingRecords.length > 50000 || incomingAnnotations.length > 20000 || incomingMdAnnotations.length > 20000) {
       throw fail('单次同步条目数量超出上限。');
     }
     if (who.accountId) {
       if (incomingRecords.some(rec => !validE2eeEnvelope(rec?.e2ee))) throw fail('账号中转只接受密文记录。');
       if (incomingAnnotations.some(ann => !validE2eeEnvelope(ann?.e2ee))) throw fail('账号中转只接受密文批注。');
-      if (input.topics || input.folders || input.categories) throw fail('账号中转不接受明文目录。');
+      if (incomingMdAnnotations.some(ann => !validE2eeEnvelope(ann?.e2ee))) throw fail('账号中转只接受密文 Markdown 批注。');
+      if (input.topics || input.folders || input.categories || input.reading) throw fail('账号中转不接受明文目录。');
     }
 
     let changedCursor = 0;
@@ -312,6 +345,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         cursor: 0,
         topics: [],
         folders: [],
+        reading: {},
         metaEnvelope: null,
         metaSeq: 0,
         e2eeActive: false,
@@ -319,11 +353,16 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         recordSeq: {},
         annotations: {},
         annotationSeq: {},
+        mdAnnotations: {},
+        mdAnnotationSeq: {},
         tombstones: {},
         devices: {}
       });
       space.annotations ??= {};
       space.annotationSeq ??= {};
+      space.mdAnnotations ??= {};
+      space.mdAnnotationSeq ??= {};
+      space.reading ??= {};
 
       const cursorBefore = space.cursor;
       let metaChanged = false;
@@ -360,6 +399,18 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
           if (JSON.stringify(nextFolders) !== JSON.stringify(space.folders || [])) {
             space.folders = nextFolders;
             metaChanged = true;
+          }
+        }
+        if (input.reading && typeof input.reading === 'object' && !Array.isArray(input.reading)) {
+          for (const [fileId, entry] of Object.entries(input.reading)) {
+            if (!identifier(fileId) || !entry || typeof entry !== 'object') continue;
+            const prev = space.reading[fileId];
+            const inTime = String(entry.lastOpened || entry.updatedAt || '');
+            const prevTime = String(prev?.lastOpened || prev?.updatedAt || '');
+            if (!prev || (inTime && inTime > prevTime)) {
+              space.reading[fileId] = entry;
+              metaChanged = true;
+            }
           }
         }
       }
@@ -427,6 +478,39 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         }
       }
 
+      let acceptedMdAnnotations = 0;
+      for (const ann of incomingMdAnnotations) {
+        if (!ann || !identifier(ann.fileId)) continue;
+        const curAnn = space.mdAnnotations[ann.fileId];
+        if (validE2eeEnvelope(ann.e2ee)) {
+          space.e2eeActive = true;
+          if (!curAnn || !curAnn.e2ee || isNewerRevision(ann, curAnn) && JSON.stringify(ann.e2ee) !== JSON.stringify(curAnn.e2ee)) {
+            space.cursor += 1;
+            space.mdAnnotations[ann.fileId] = {
+              fileId: ann.fileId,
+              updatedAt: String(ann.updatedAt || new Date().toISOString()),
+              syncMeta: ann.syncMeta || { rev: 1, deviceId },
+              e2ee: ann.e2ee
+            };
+            space.mdAnnotationSeq[ann.fileId] = space.cursor;
+            acceptedMdAnnotations++;
+          }
+        } else if (Array.isArray(ann.marks)) {
+          const merged = mergeServerPlainAnnotations(curAnn?.e2ee ? {} : curAnn, ann);
+          if (!curAnn || curAnn.e2ee || merged.changed) {
+            space.cursor += 1;
+            space.mdAnnotations[ann.fileId] = {
+              fileId: ann.fileId,
+              updatedAt: String(ann.updatedAt || new Date().toISOString()),
+              marks: merged.marks.slice(0, 1000),
+              tombstones: merged.tombstones
+            };
+            space.mdAnnotationSeq[ann.fileId] = space.cursor;
+            acceptedMdAnnotations++;
+          }
+        }
+      }
+
       if (metaChanged) {
         if (space.cursor === cursorBefore) space.cursor += 1;
         space.metaSeq = space.cursor;
@@ -439,6 +523,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
           deviceId,
           accepted,
           acceptedAnnotations,
+          acceptedMdAnnotations,
           e2ee: !!space.e2eeActive,
           cursor: space.cursor
         });
@@ -446,19 +531,23 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
 
       const deltaRecords = Object.values(space.records).filter(r => (space.recordSeq[r.id] || 0) > sinceSeq);
       const deltaAnnotations = Object.values(space.annotations).filter(a => (space.annotationSeq[a.fileId] || 0) > sinceSeq);
+      const deltaMdAnnotations = Object.values(space.mdAnnotations).filter(a => (space.mdAnnotationSeq[a.fileId] || 0) > sinceSeq);
       const deltaTombstones = Object.values(space.tombstones).filter(t => (t.seq || 0) > sinceSeq);
       return {
         protocol: PROTOCOL_VERSION,
         cursor: space.cursor,
         accepted,
         acceptedAnnotations,
+        acceptedMdAnnotations,
         e2eeActive: !!space.e2eeActive,
         totalRecords: Object.keys(space.records).length,
         topics: space.topics,
         folders: space.folders,
+        reading: space.reading,
         metaEnvelope: (space.metaSeq || 0) > sinceSeq ? space.metaEnvelope : null,
         records: deltaRecords,
         annotations: deltaAnnotations,
+        mdAnnotations: deltaMdAnnotations,
         tombstones: deltaTombstones
       };
     });

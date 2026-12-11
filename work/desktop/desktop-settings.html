@@ -17,18 +17,18 @@
    <nav class="settings-nav" role="tablist" aria-label="设置分类">
     <div class="settings-nav-group">
      <div class="settings-nav-label">设置</div>
-     <button type="button" role="tab" data-settings-group="general" aria-selected="true" aria-controls="desktopSettingsPage-general">通用</button>
-     <button type="button" role="tab" data-settings-group="appearance" aria-selected="false" aria-controls="desktopSettingsPage-appearance">阅读与外观</button>
+     <button type="button" role="tab" data-settings-group="general" aria-selected="true" aria-controls="desktopSettingsPage-general"><span class="settings-nav-item"><svg class="settings-nav-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1"/></svg><span>通用</span></span></button>
+     <button type="button" role="tab" data-settings-group="appearance" aria-selected="false" aria-controls="desktopSettingsPage-appearance"><span class="settings-nav-item"><svg class="settings-nav-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2A1.7 1.7 0 0 1 4.2 2.5h3.1v11H4.2a1.7 1.7 0 0 1-1.7-1.7V4.2Z"/><path d="M13.5 4.2a1.7 1.7 0 0 0-1.7-1.7H8.7v11h3.1a1.7 1.7 0 0 0 1.7-1.7V4.2Z"/></svg><span>阅读与外观</span></span></button>
     </div>
     <div class="settings-nav-group">
      <div class="settings-nav-label">AI 与智能</div>
-     <button type="button" role="tab" data-settings-group="models" aria-selected="false" aria-controls="desktopSettingsPage-models">AI 模型</button>
-     <button type="button" role="tab" data-settings-group="services" aria-selected="false" aria-controls="desktopSettingsPage-services">翻译与语音</button>
+     <button type="button" role="tab" data-settings-group="models" aria-selected="false" aria-controls="desktopSettingsPage-models"><span class="settings-nav-item"><svg class="settings-nav-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12l-1.4-3.6L3 7l3.6-1.4L8 2Z"/><path d="M12.5 11.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4Z"/></svg><span>AI 模型</span></span></button>
+     <button type="button" role="tab" data-settings-group="services" aria-selected="false" aria-controls="desktopSettingsPage-services"><span class="settings-nav-item"><svg class="settings-nav-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h6M5.5 2.5V4M3.5 4c.4 2.4 1.8 4.4 3.8 5.6M7.5 4c-.6 2.1-2 4.1-4 5.5M9.5 13.5l2-5.5 2 5.5M10.1 11.8h2.8"/></svg><span>翻译与语音</span></span></button>
     </div>
     <div class="settings-nav-group">
      <div class="settings-nav-label">数据与系统</div>
-     <button type="button" role="tab" data-settings-group="sync" aria-selected="false" aria-controls="desktopSettingsPage-sync">多端协同</button>
-     <button type="button" role="tab" data-settings-group="storage" aria-selected="false" aria-controls="desktopSettingsPage-storage">存储与更新</button>
+     <button type="button" role="tab" data-settings-group="sync" aria-selected="false" aria-controls="desktopSettingsPage-sync"><span class="settings-nav-item"><svg class="settings-nav-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 11.8h7.4a2.4 2.4 0 0 0 .4-4.76A3.6 3.6 0 0 0 5 6.1a2.8 2.8 0 0 0-.8 5.7Z"/></svg><span>多端协同</span></span><span class="settings-sync-nav-dot" id="settingsSyncNavDot" data-state="unconfigured" aria-hidden="true"></span></button>
+     <button type="button" role="tab" data-settings-group="storage" aria-selected="false" aria-controls="desktopSettingsPage-storage"><span class="settings-nav-item"><svg class="settings-nav-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v4c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8v4c0 1.1 2.2 2 5 2s5-.9 5-2V8"/></svg><span>存储与更新</span></span></button>
     </div>
    </nav>
    <div class="settings-sidebar-foot">
@@ -261,14 +261,157 @@
     <section id="desktopSettingsPage-sync" data-settings-page="sync" role="tabpanel" class="settings-pane" hidden>
      <header class="settings-page-head">
       <h3>多端协同</h3>
-      <p>绑定第三方云盘客户端已同步的文件夹，实现多设备资料目录对齐与按需加载。</p>
+      <p>直连自有私有云服务器（如阿里云 ECS），全量同步你的资料库、批注与阅读进度，默认端到端加密保护。</p>
      </header>
 
+     <div class="sync-hero-card" id="privateSyncHeroCard" data-state="unconfigured">
+      <div class="sync-hero-left">
+       <span class="sync-hero-dot" id="syncHeroDot" aria-hidden="true"></span>
+       <div class="sync-hero-copy">
+        <div class="sync-hero-title-row">
+         <strong id="syncHeroTitle">尚未连接私有云服务器</strong>
+         <span class="sync-hero-badge" id="privateSyncBadge" data-tone="muted">未配置</span>
+        </div>
+        <small id="syncHeroSub">配置自建服务器地址与令牌后，即可实现跨设备秒级增量加密同步</small>
+       </div>
+      </div>
+      <div class="sync-hero-actions">
+       <button type="button" class="settings-pill-action" id="privateSyncLogToggleBtn">活动日志</button>
+       <button type="button" class="primary settings-mini-btn" id="privateSyncNowBtn">立即同步</button>
+      </div>
+     </div>
+
      <div class="settings-group-block">
-      <h4 class="settings-group-title">云盘文件夹 <span class="settings-experimental-badge">实验性</span></h4>
+      <div class="sync-group-head-row">
+       <h4 class="settings-group-title">云端资料库空间</h4>
+       <button type="button" class="sync-text-action" id="privateSyncProbeBtn">刷新状态</button>
+      </div>
+      <div class="settings-card sync-storage-card">
+       <div class="sync-storage-top">
+        <strong id="syncStorageHeadline">等待连接服务器读取空间占用</strong>
+        <span id="syncStorageMeta">配额上限 32.0 GB</span>
+       </div>
+       <div class="sync-storage-bar" role="img" aria-label="云端存储空间占用条">
+        <span class="sync-seg is-pdf" id="syncBarPdf" style="width:0%"></span>
+        <span class="sync-seg is-media" id="syncBarMedia" style="width:0%"></span>
+        <span class="sync-seg is-image" id="syncBarImage" style="width:0%"></span>
+        <span class="sync-seg is-other" id="syncBarOther" style="width:0%"></span>
+       </div>
+       <div class="sync-storage-legend">
+        <span><i class="sync-dot is-pdf"></i>PDF 文档 <b id="syncSizePdf">0 B</b></span>
+        <span><i class="sync-dot is-media"></i>视频与音频 <b id="syncSizeMedia">0 B</b></span>
+        <span><i class="sync-dot is-image"></i>图片与附件 <b id="syncSizeImage">0 B</b></span>
+        <span><i class="sync-dot is-free"></i>剩余可用 <b id="syncSizeFree">—</b></span>
+       </div>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">服务器连接与端到端加密</h4>
+      <div class="settings-card sync-conn-card">
+       <div class="settings-row sync-conn-summary-row">
+        <span class="settings-row-text">
+         <strong id="syncConnSummaryTitle">私有云节点未设置</strong>
+         <small id="syncConnSummarySub">支持阿里云 ECS 公网 IP 或 HTTPS 域名 · 凭据通过 Windows DPAPI 加密保护</small>
+        </span>
+        <button type="button" class="settings-pill-action" id="privateSyncEditConnBtn">编辑连接</button>
+       </div>
+       <div class="sync-conn-form" id="privateSyncConnForm">
+        <div class="sync-form-grid">
+         <div class="sync-field">
+          <label for="privateSyncEndpoint">服务器地址</label>
+          <input id="privateSyncEndpoint" class="settings-inline-input" type="url" spellcheck="false" autocomplete="off" placeholder="http://47.102.62.49:4318 或 https://sync.你的域名">
+         </div>
+         <div class="sync-field">
+          <label for="privateSyncDeviceName">本机设备名称</label>
+          <input id="privateSyncDeviceName" class="settings-inline-input" type="text" maxlength="40" placeholder="例如：办公室 Windows">
+         </div>
+         <div class="sync-field">
+          <label for="privateSyncToken">访问令牌（Bearer Token）</label>
+          <div class="sync-secret-row">
+           <input id="privateSyncToken" class="settings-inline-input" type="password" autocomplete="off" placeholder="填入服务端生成的访问令牌">
+           <button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncToken">显示</button>
+          </div>
+         </div>
+         <div class="sync-field">
+          <label for="privateSyncPassphrase">端到端加密口令（E2EE · 强烈推荐）</label>
+          <div class="sync-secret-row">
+           <input id="privateSyncPassphrase" class="settings-inline-input" type="password" autocomplete="off" placeholder="本机 AES-256-GCM 加密，服务器仅存密文">
+           <button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncPassphrase">显示</button>
+          </div>
+         </div>
+        </div>
+        <div class="sync-form-foot">
+         <p class="sync-status-msg" id="privateSyncStatusMsg" role="status"></p>
+         <div class="sync-form-btns">
+          <button type="button" class="settings-pill-action" id="privateSyncTestConnBtn">测试连接</button>
+          <button type="button" class="primary settings-mini-btn" id="privateSyncSaveBtn">保存配置</button>
+         </div>
+        </div>
+       </div>
+      </div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">同步内容与策略（资料库默认全量上传）</h4>
+      <div class="settings-card">
+       <button type="button" class="settings-row settings-switch-row" id="privateSyncAutoToggle" role="switch" aria-checked="false">
+        <span class="settings-row-text"><strong>编辑与批注后自动增量同步</strong><small>新增笔记、修改内容或打 Markdown 6 色高亮后 5 秒后台静默推送，启动时自动拉取</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-switch-row" data-sync-policy="reading" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>阅读进度与页码接力</strong><small>同步每篇 PDF 当前页码与 Markdown 滚动位置，换设备无缝续读</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-switch-row" data-sync-policy="annotations" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>PDF 批注、手写与 Markdown 6 色高亮</strong><small>元素级 CRDT 无冲突合并，多设备同时批注不覆盖丢失</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-switch-row" data-sync-policy="pdf" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>PDF 文献与学术文档</strong><small>SHA-256 去重上传，同一篇文献绝不重复占用服务器空间</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-switch-row" data-sync-policy="media" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>视频与音频文献（含双语字幕与定格截图）</strong><small>完整保留视频课件与科研录像，跨设备随时回看与检索字幕</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <button type="button" class="settings-row settings-switch-row" data-sync-policy="images" role="switch" aria-checked="true">
+        <span class="settings-row-text"><strong>图片与其余附件</strong><small>同步笔记插图、Markdown 附带图片、PPT 讲义等全部资料库附件</small></span>
+        <span class="desktop-switch" aria-hidden="true"></span>
+       </button>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>单文件上传上限</strong><small>默认设为 2048 MB（与服务端上限对齐），不限制大体积 PDF 与教学视频</small></span>
+        <select id="privateSyncMaxFileMb" class="settings-pill-select" aria-label="单文件上传上限">
+         <option value="2048">2048 MB（默认）</option>
+         <option value="1024">1024 MB</option>
+         <option value="512">512 MB</option>
+         <option value="200">200 MB</option>
+        </select>
+       </div>
+      </div>
+     </div>
+
+     <div class="settings-group-block" id="privateSyncLogPanel" hidden>
+      <div class="sync-group-head-row">
+       <h4 class="settings-group-title">最近同步活动日志</h4>
+       <button type="button" class="sync-text-action" id="privateSyncClearLogBtn">清空日志</button>
+      </div>
+      <div class="settings-card sync-log-card" id="privateSyncLogList"></div>
+     </div>
+
+     <div class="settings-group-block">
+      <h4 class="settings-group-title">已连接设备与本地指纹状态</h4>
+      <div class="settings-card sync-devices-card">
+       <div class="sync-devices-list" id="privateSyncDevicesList"></div>
+       <div class="sync-readiness-foot" id="privateSyncStats">游标 #0 · 等待首次同步</div>
+      </div>
+     </div>
+
+     <details class="sync-fallback-fold">
+      <summary>备选同步方式：第三方云盘文件夹对齐（坚果云 / Nextcloud / Google Drive）</summary>
       <div class="settings-card" id="settingsFolderSyncCard">
        <div class="settings-row settings-sync-endpoint-row">
-        <span class="settings-row-text"><strong>对齐已同步的文件夹</strong><small id="settingsFolderSyncStatus">实验性功能（首次启用前建议先在「存储与更新 → 备份与恢复」创建本地完整快照）。选择坚果云、Nextcloud 或 Google Drive 桌面版正在同步的文件夹，目录自动对齐，附件按需读取。</small></span>
+        <span class="settings-row-text"><strong>对齐已同步的文件夹</strong><small id="settingsFolderSyncStatus">若暂不启用私有云服务器，也可选择第三方网盘客户端正在同步的本地文件夹进行目录对齐。</small></span>
         <div class="settings-sync-field-grid">
          <input id="settingsFolderSyncPath" class="settings-inline-input" readonly placeholder="尚未选择文件夹" aria-label="同步文件夹">
         </div>
@@ -278,7 +421,7 @@
         </div>
        </div>
       </div>
-     </div>
+     </details>
     </section>
 
     <section id="desktopSettingsPage-storage" data-settings-page="storage" role="tabpanel" class="settings-pane" hidden>

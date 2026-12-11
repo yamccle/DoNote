@@ -126,6 +126,7 @@
       if (!ok) throw new Error('原 Markdown 附件已移除。');
       try { if (recovery && localStorage.getItem(recKey) === recovery) localStorage.removeItem(recKey); } catch {}
       onStatus?.('高亮与批注已保存到本机');
+      window.DoNoteSync?.scheduleAutoSync?.();
     }).catch(error => {
       onStatus?.('保存失败，已本地暂存');
       if (typeof toast === 'function') toast(error?.message || '批注保存失败');
