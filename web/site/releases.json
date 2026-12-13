@@ -1,9 +1,9 @@
 {
-  "latestTag": "r173",
-  "latestVersion": "26.1173.0119",
-  "latestDate": "2026-12-11",
-  "latestSummary": "私有云同步 v2（4 MB 分片断点续传、确定性 E2EE 去重、孤儿块 GC 与 DPAPI 冷启动修复）",
-  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r173",
+  "latestTag": "r174",
+  "latestVersion": "26.1174.0120",
+  "latestDate": "2026-12-13",
+  "latestSummary": "DNE2 分块随机加密全栈升级、DPAPI 内存零落盘、零知识网页端 PPTX/PDF 流式预览与私有云运维控制台",
+  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r174",
   "fullBaselineTag": "r172",
   "fullBaselineVersion": "26.1172.0118",
   "fullBaselineUrl": "https://github.com/yamccle/DoNote/releases/tag/r172",
@@ -15,7 +15,7 @@
       "sizeLabel": "1.01 GB",
       "url": "https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe",
       "sha256": "96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000",
-      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 r173。"
+      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 r174。"
     },
     "portable": {
       "name": "DoNote-Windows-x64-r172.zip",
@@ -27,10 +27,10 @@
       "notes": "零系统写入，Data/ 与 models/ 全量随目录携带；适合移动硬盘与多机跨环境科研工作流。"
     },
     "patch": {
-      "name": "r172 → r173 增量补丁",
-      "sizeLabel": "~628 KB",
-      "url": "https://github.com/yamccle/DoNote/releases/tag/r173",
-      "notes": "已安装 r172 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
+      "name": "r173 → r174 增量补丁",
+      "sizeLabel": "~632 KB",
+      "url": "https://github.com/yamccle/DoNote/releases/tag/r174",
+      "notes": "已安装 r172/r173 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
     }
   }
 }

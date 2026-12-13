@@ -27,7 +27,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r173 / 26.1173.0119**（`outputs/r173/`；**仅发布 `r172 → r173` 增量补丁**，包含 4 MB 分片断点续传、C# 本地流式二进制代理、密钥绑定确定性 E2EE、两阶段元数据优先同步、云端孤儿空间 GC、实时进度/速率/ETA/暂停按钮与 DPAPI 冷启动令牌回填修复，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
+- 最新发布 **r174 / 26.1174.0120**（`outputs/r174/`；**仅发布 `r173 → r174` 增量补丁**，包含 PC 端 DNE2 256 KiB 分块加密与元数据持久化、DPAPI 启用后 E2EE 口令零落盘、私有云 `sync-server` 安全加固与 `Range/206` 流式支持、`donote.top` 官网与 `app.donote.top` 私人零知识网页端（含 DNE2 流式 PDF/音视频与原生 PPTX 预览），以及本地零信任 SSH 私有云桌面运维控制台，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
 - 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。

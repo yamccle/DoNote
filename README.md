@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r172%20(26.1172.0118)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
+[![Latest Release](https://img.shields.io/badge/Release-r174%20(26.1174.0120)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r174)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,15 +14,14 @@
 
 ---
 
-## 最新版本亮点：`r172`（`26.1172.0118` · 重大完整发行版）
+## 最新版本亮点：`r174`（`26.1174.0120` · DNE2 分块加密与零知识网页端全栈升级）
 
-> **[r172 · 26.1172.0118](https://github.com/yamccle/DoNote/releases/tag/r172)** 为完整安装包与增量补丁同步发布（包含 **Windows x64 安装向导 `.exe` + 便携绿色包 `.zip` + `r171 → r172` 增量补丁**），支持软件内「设置 → 存储与更新 → 检查在线更新」无损直达。
+> **[r174 · 26.1174.0120](https://github.com/yamccle/DoNote/releases/tag/r174)** 为 `r173 → r174` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`/`r173` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
 
-- **私有云服务器同步 & 凭据 DPAPI 安全代理（`PrivateSyncHost.cs`）**：支持直连自建阿里云 ECS / 私有 `/api/sync/v1` 节点，采用 **Windows DPAPI** 加密存储服务器地址、令牌与 E2EE 口令并由 C# 原生代理穿透 CSP/CORS；资料库默认**全量同步**（含笔记、目录、阅读进度、PDF 批注、**Markdown 6 色高亮**、PDF 文献、**视频/音频课件**与图片，单文件默认上限 `2048 MB`），支持 `DNE1`（AES-256-GCM）端到端加密与编辑 5 秒后自动增量推送。
-- **「设置中心 → 多端协同」全面重构（Obsidian Sync × Linear × Apple iCloud）**：侧栏 6 大分类统一配齐精致线性 SVG 图标与同步状态微点；多端协同页集成**同步健康 Hero 卡片**、**Apple iCloud 风格 4 色云端空间水位条**、折叠式服务器连接与 E2EE 卡片、全量资料库开关矩阵、已连接设备与近 20 条可追溯活动日志。
-- **课题研究工坊极速秒开（`r171`）**：点击「✦ 研究工坊」立即弹出模态窗并 8 路并发预检资料就绪度，开启延迟从数秒降至 **~29 ms**。
-- **无障碍、动效与高分屏窗框精修（`r170–r171`）**：`WindowChrome.cs` 接入 `GetDpiForWindow` 动态 DPI 缩放、消角死区与抗锯齿关闭按钮；全站对比度与热区达标、英文双行导轨补齐、Milkdown 暗色可读性优化、全站内置主题确认弹窗（彻底消除 `yams-one.example` 系统弹窗）及无边框 8 方向自由拖拽缩放。
-- **Markdown 精读 6 色高亮与批注系统（`r169`）**：划选正文即现毛玻璃 6 色浮动条，支持原地批注、上下文指纹防编辑重锚定、KaTeX 公式保护、按色过滤侧栏与批注汇总导出。
+- **DNE2 256 KiB 分块随机读取加密（`r174`）**：大体积 PDF 与视频课件支持按块随机解密与 HTTP `Range/206` 流式秒开；桌面端持久化 `DNE2` 元数据避免重复推送降级，并在 Windows DPAPI 启用后保持 E2EE 口令仅驻留内存、自动清除 `localStorage` 明文。
+- **私人零知识网页端 & 官网（`web/app` + `web/site`）**：零知识浏览器端本地 AES-256-GCM 解密，支持 DNE2 流式 PDF/音视频、原生零知识 PPTX 幻灯片渲染与全屏放映、Markdown 嵌套配图并发解锁、分屏 KaTeX 实时编辑、60 分钟免密会话恢复及桌面/平板/移动端响应式适配。
+- **私有云同步服务端加固 & 本地 SSH 运维控制台（`deploy/sync-server` + `tools/cloud-console`）**：同步节点支持 4 MB 分片断点续传（`r173`）、`X-Forwarded-For` 防伪造与 5 次错封 30 分钟限流、空拉取零写盘、存量 DNE2 无损迁移与本地零信任 SSH 桌面可视化运维控制台。
+- **私有云服务器同步 & 凭据 DPAPI 安全代理（`r172–r173`）**：采用 **Windows DPAPI** 加密存储服务器地址、令牌与 E2EE 口令并由 C# 原生流式代理穿透 CSP/CORS，资料库默认全量同步并支持云端孤儿空间 GC 与实时速率/ETA 进度监控。
 
 ---
 
