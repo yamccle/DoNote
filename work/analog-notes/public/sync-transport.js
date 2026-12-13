@@ -174,13 +174,32 @@
     return bucket && typeof bucket === 'object' ? { ...bucket } : {};
   }
 
-  function rememberE2eeBlob(scopeKey, plainSha256, cipherSha256) {
+  function getE2eeBlobMeta(scopeKey, plainSha256) {
+    const plain = String(plainSha256 || '').toLowerCase();
+    if (!scopeKey || !/^[a-f0-9]{64}$/.test(plain)) return null;
+    const all = readAllE2eeMaps();
+    const cipher = String(all[scopeKey]?.[plain] || '').toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(cipher)) return null;
+    const fmt = String(all[scopeKey + ':fmt']?.[plain] || '').toUpperCase();
+    return fmt === 'DNE2'
+      ? { v: 2, format: 'DNE2', cipherSha256: cipher }
+      : { v: 1, cipherSha256: cipher };
+  }
+
+  function rememberE2eeBlob(scopeKey, plainSha256, cipherSha256, format = '') {
     const plain = String(plainSha256 || '').toLowerCase();
     const cipher = String(cipherSha256 || '').toLowerCase();
     if (!scopeKey || !/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) return;
     const all = readAllE2eeMaps();
     if (!all[scopeKey] || typeof all[scopeKey] !== 'object') all[scopeKey] = {};
     all[scopeKey][plain] = cipher;
+    const fmtKey = scopeKey + ':fmt';
+    if (String(format || '').toUpperCase() === 'DNE2') {
+      if (!all[fmtKey] || typeof all[fmtKey] !== 'object') all[fmtKey] = {};
+      all[fmtKey][plain] = 'DNE2';
+    } else if (all[fmtKey] && typeof all[fmtKey] === 'object' && format) {
+      delete all[fmtKey][plain];
+    }
     try { localStorage.setItem(E2EE_BLOB_MAP_KEY, JSON.stringify(all)); } catch {}
   }
 
@@ -501,7 +520,13 @@
       }
       for (const item of items) {
         if (item.cipherSha256 && !missingKnown.has(item.cipherSha256)) {
-          for (const ref of item.refs) ref.e2eeBlob = { v: 1, cipherSha256: item.cipherSha256 };
+          const savedMeta = getE2eeBlobMeta(scopeKey, item.plain);
+          for (const ref of item.refs) {
+            const isDne2 = ref.e2eeBlob?.format === 'DNE2' || ref.e2eeBlob?.v === 2 || savedMeta?.format === 'DNE2';
+            ref.e2eeBlob = isDne2
+              ? { v: 2, format: 'DNE2', cipherSha256: item.cipherSha256 }
+              : { v: 1, cipherSha256: item.cipherSha256 };
+          }
           skippedCount++;
         } else {
           toUpload.push(item);
@@ -544,6 +569,7 @@
 
       try {
         let uploadHash = item.plain;
+        let uploadFormat = '';
         let payloadBlob;
         let contentType = item.att.mime || 'application/octet-stream';
         if (passphrase) {
@@ -551,6 +577,7 @@
           const rawBlob = await readBlob(item.att.id, profileId);
           const enc = await cryptoApi.encryptBlob(rawBlob, passphrase, item.plain);
           uploadHash = enc.cipherSha256;
+          uploadFormat = enc.format || '';
           payloadBlob = enc.cipherBlob;
           contentType = 'application/octet-stream';
         } else {
@@ -578,8 +605,11 @@
         batchCount++;
         batchBytes += fileBytes;
         if (passphrase) {
-          for (const ref of item.refs) ref.e2eeBlob = { v: 1, cipherSha256: uploadHash };
-          rememberE2eeBlob(scopeKey, item.plain, uploadHash);
+          const nextMeta = uploadFormat === 'DNE2'
+            ? { v: 2, format: 'DNE2', cipherSha256: uploadHash }
+            : { v: 1, cipherSha256: uploadHash };
+          for (const ref of item.refs) ref.e2eeBlob = structuredClone(nextMeta);
+          rememberE2eeBlob(scopeKey, item.plain, uploadHash, uploadFormat);
           for (const rid of item.recordIds) touchedIds.add(rid);
         }
         if (onBatchCheckpoint && touchedIds.size && (batchCount >= 15 || batchBytes >= 25 * 1024 * 1024)) {
@@ -648,6 +678,7 @@
     clearActivityLog,
     computeE2eeScope,
     getE2eeBlobMap,
+    getE2eeBlobMeta,
     rememberE2eeBlob,
     withRetry,
     isAbortError,

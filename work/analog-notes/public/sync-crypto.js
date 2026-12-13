@@ -12,9 +12,15 @@
   const MAX_MARK_TOMBS = 1000;
   const PBKDF2_ITERATIONS = 210000;
   const BLOB_MAGIC = new Uint8Array([0x44, 0x4e, 0x45, 0x31]); // "DNE1"
+  const DNE2_MAGIC = new Uint8Array([0x44, 0x4e, 0x45, 0x32]); // "DNE2"
+  const DNE2_HEADER_BYTES = 64;
+  const DNE2_TAG_BYTES = 16;
+  const DNE2_DEFAULT_CHUNK = 262144; // 256 KiB
+  const DNE2_THRESHOLD_BYTES = 8 * 1024 * 1024; // >= 8 MiB 自动启用 DNE2 随机分块加密
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const masterKeyCache = new Map();
+  let inMemoryPassphrase = '';
 
   function markTombKey(profileId, fileId) {
     return MARK_TOMB_PREFIX + profileId + '/' + fileId;
@@ -177,13 +183,16 @@
   }
 
   function getPassphrase() {
+    if (inMemoryPassphrase) return inMemoryPassphrase;
     try { return localStorage.getItem(E2EE_STORAGE_KEY) || ''; } catch { return ''; }
   }
 
-  function setPassphrase(pass) {
+  function setPassphrase(pass, opts = {}) {
     const clean = String(pass || '').trim();
+    inMemoryPassphrase = clean;
+    const memoryOnly = Boolean(opts?.memoryOnly || window.DoNoteSyncTransport?.hasDesktopHost?.());
     try {
-      if (clean) localStorage.setItem(E2EE_STORAGE_KEY, clean);
+      if (clean && !memoryOnly) localStorage.setItem(E2EE_STORAGE_KEY, clean);
       else localStorage.removeItem(E2EE_STORAGE_KEY);
     } catch {}
     return clean;
@@ -309,7 +318,86 @@
     return { salt: arr.slice(0, 16), iv: arr.slice(16, 28) };
   }
 
-  async function encryptBlob(blob, passphrase, plainSha256 = '') {
+  function buildDne2Iv(noncePrefix, chunkIndex) {
+    const iv = new Uint8Array(12);
+    iv.set(noncePrefix, 0);
+    new DataView(iv.buffer).setUint32(8, chunkIndex, false);
+    return iv;
+  }
+
+  function buildDne2Aad(plainSize, chunkIndex, isLast) {
+    const aad = new Uint8Array(17);
+    aad.set(DNE2_MAGIC, 0);
+    const view = new DataView(aad.buffer);
+    view.setBigUint64(4, BigInt(plainSize), false);
+    view.setUint32(12, chunkIndex, false);
+    aad[16] = isLast ? 1 : 0;
+    return aad;
+  }
+
+  async function encryptBlobDne2(blob, passphrase, plainSha256 = '', chunkSize = DNE2_DEFAULT_CHUNK) {
+    let salt, noncePrefix;
+    if (/^[a-f0-9]{64}$/i.test(String(plainSha256 || ''))) {
+      const hkdfKey = await getHkdfMasterKey(passphrase);
+      const bits = await crypto.subtle.deriveBits(
+        {
+          name: 'HKDF',
+          hash: 'SHA-256',
+          salt: encoder.encode('donote-e2ee-det-blob-v2'),
+          info: encoder.encode('blob-dne2-nonce:' + String(plainSha256).toLowerCase())
+        },
+        hkdfKey,
+        192
+      );
+      const arr = new Uint8Array(bits);
+      salt = arr.slice(0, 16);
+      noncePrefix = arr.slice(16, 24);
+    } else {
+      salt = crypto.getRandomValues(new Uint8Array(16));
+      noncePrefix = crypto.getRandomValues(new Uint8Array(8));
+    }
+    const aesKey = await deriveItemAesKey(passphrase, salt, 'blob-v2');
+    const plainSize = blob.size;
+    const totalChunks = Math.max(1, Math.ceil(plainSize / chunkSize));
+    const header = new Uint8Array(DNE2_HEADER_BYTES);
+    header.set(DNE2_MAGIC, 0);
+    const view = new DataView(header.buffer);
+    view.setUint32(4, chunkSize, false);
+    view.setBigUint64(8, BigInt(plainSize), false);
+    header.set(salt, 16);
+    header.set(noncePrefix, 32);
+
+    const parts = [header];
+    const streamHasher = (typeof window !== 'undefined' && typeof window.sha256?.create === 'function')
+      ? window.sha256.create()
+      : null;
+    if (streamHasher) streamHasher.update(header);
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * chunkSize;
+      const end = Math.min(plainSize, start + chunkSize);
+      const sliceBuf = plainSize > 0 ? await blob.slice(start, end).arrayBuffer() : new ArrayBuffer(0);
+      const iv = buildDne2Iv(noncePrefix, i);
+      const aad = buildDne2Aad(plainSize, i, i === totalChunks - 1);
+      const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, aesKey, sliceBuf);
+      const chunkArr = new Uint8Array(cipherBuf);
+      parts.push(chunkArr);
+      if (streamHasher) streamHasher.update(chunkArr);
+    }
+    const cipherBlob = new Blob(parts, { type: 'application/octet-stream' });
+    let cipherSha256;
+    if (streamHasher) {
+      cipherSha256 = streamHasher.hex();
+    } else {
+      const hashBuf = await crypto.subtle.digest('SHA-256', await cipherBlob.arrayBuffer());
+      cipherSha256 = [...new Uint8Array(hashBuf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return { cipherBlob, cipherSha256, format: 'DNE2' };
+  }
+
+  async function encryptBlob(blob, passphrase, plainSha256 = '', opts = {}) {
+    if (opts?.chunked || (blob && blob.size >= DNE2_THRESHOLD_BYTES && opts?.chunked !== false)) {
+      return encryptBlobDne2(blob, passphrase, plainSha256, opts?.chunkSize || DNE2_DEFAULT_CHUNK);
+    }
     let salt, iv;
     if (/^[a-f0-9]{64}$/i.test(String(plainSha256 || ''))) {
       ({ salt, iv } = await deriveDeterministicBlobSaltIv(passphrase, plainSha256));
@@ -329,12 +417,48 @@
     const cipherBlob = new Blob([framed], { type: 'application/octet-stream' });
     const hashBuf = await crypto.subtle.digest('SHA-256', framed);
     const cipherSha256 = [...new Uint8Array(hashBuf)].map(b => b.toString(16).padStart(2, '0')).join('');
-    return { cipherBlob, cipherSha256 };
+    return { cipherBlob, cipherSha256, format: 'DNE1' };
   }
 
   async function decryptBlob(cipherBlob, passphrase, mime = 'application/octet-stream') {
     if (!String(passphrase || '').trim()) {
       throw new Error('远端附件已启用端到端加密（E2EE），请先输入同步加密口令。');
+    }
+    const head = new Uint8Array(await cipherBlob.slice(0, DNE2_HEADER_BYTES).arrayBuffer());
+    if (head.length >= DNE2_HEADER_BYTES
+      && head[0] === DNE2_MAGIC[0] && head[1] === DNE2_MAGIC[1]
+      && head[2] === DNE2_MAGIC[2] && head[3] === DNE2_MAGIC[3]) {
+      const view = new DataView(head.buffer, head.byteOffset, DNE2_HEADER_BYTES);
+      const chunkSize = view.getUint32(4, false);
+      const plainSize = Number(view.getBigUint64(8, false));
+      if (chunkSize < 16384 || chunkSize > 4 * 1024 * 1024 || !Number.isSafeInteger(plainSize) || plainSize < 0) {
+        throw new Error('DNE2 附件文件头参数无效。');
+      }
+      const salt = head.slice(16, 32);
+      const noncePrefix = head.slice(32, 40);
+      const totalChunks = Math.max(1, Math.ceil(plainSize / chunkSize));
+      const stride = chunkSize + DNE2_TAG_BYTES;
+      const expectedTotal = DNE2_HEADER_BYTES + (totalChunks - 1) * stride + Math.max(0, plainSize - (totalChunks - 1) * chunkSize) + DNE2_TAG_BYTES;
+      if (cipherBlob.size !== expectedTotal) {
+        throw new Error('DNE2 附件长度校验失败（密文可能被截断或损坏）。');
+      }
+      const aesKey = await deriveItemAesKey(passphrase, salt, 'blob-v2');
+      const parts = [];
+      try {
+        for (let i = 0; i < totalChunks; i++) {
+          const cStart = DNE2_HEADER_BYTES + i * stride;
+          const expectedPlain = i < totalChunks - 1 ? chunkSize : Math.max(0, plainSize - i * chunkSize);
+          const cEnd = cStart + expectedPlain + DNE2_TAG_BYTES;
+          const chunkBytes = new Uint8Array(await cipherBlob.slice(cStart, cEnd).arrayBuffer());
+          const iv = buildDne2Iv(noncePrefix, i);
+          const aad = buildDne2Aad(plainSize, i, i === totalChunks - 1);
+          const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad }, aesKey, chunkBytes);
+          parts.push(new Uint8Array(plainBuf));
+        }
+        return new Blob(parts, { type: mime });
+      } catch {
+        throw new Error('DNE2 附件端到端解密失败：加密口令不匹配或分块数据损坏。');
+      }
     }
     const bytes = new Uint8Array(await cipherBlob.arrayBuffer());
     if (bytes.length < 48 || bytes[0] !== 0x44 || bytes[1] !== 0x4e || bytes[2] !== 0x45 || bytes[3] !== 0x31) {

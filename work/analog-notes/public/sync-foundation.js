@@ -25,20 +25,13 @@
 
   function emitSyncStatus(state, message = '', percent = null) {
     lastSyncState = { state, message, percent: typeof percent === 'number' ? Math.max(0, Math.min(100, Math.round(percent))) : null, at: new Date().toISOString() };
-    try {
-      window.dispatchEvent(new CustomEvent('donote:sync-status', { detail: lastSyncState }));
-    } catch {}
+    try { window.dispatchEvent(new CustomEvent('donote:sync-status', { detail: lastSyncState })); } catch {}
   }
 
-  function isAutoSyncEnabled() {
-    try { return localStorage.getItem(AUTO_SYNC_KEY) === '1'; } catch { return false; }
-  }
+  function isAutoSyncEnabled() { try { return localStorage.getItem(AUTO_SYNC_KEY) === '1'; } catch { return false; } }
 
   function setAutoSyncEnabled(enabled) {
-    try {
-      if (enabled) localStorage.setItem(AUTO_SYNC_KEY, '1');
-      else localStorage.removeItem(AUTO_SYNC_KEY);
-    } catch {}
+    try { if (enabled) localStorage.setItem(AUTO_SYNC_KEY, '1'); else localStorage.removeItem(AUTO_SYNC_KEY); } catch {}
     window.DoNoteSync?.refreshSettingsCard?.();
     return !!enabled;
   }
@@ -53,47 +46,26 @@
         lastSummary: localStorage.getItem(LAST_SYNC_KEY) || '',
         dpapiProtected
       };
-    } catch {
-      return { endpoint: '', token: inMemoryHostToken || '', passphrase: '', autoSync: false, lastSummary: '', dpapiProtected };
-    }
+    } catch { return { endpoint: '', token: inMemoryHostToken || '', passphrase: '', autoSync: false, lastSummary: '', dpapiProtected }; }
   }
 
-  function isConfigured() {
-    const cfg = getSavedConfig();
-    return Boolean(cfg.endpoint && cfg.token);
-  }
+  function isConfigured() { const cfg = getSavedConfig(); return Boolean(cfg.endpoint && cfg.token); }
 
   function saveConfig(patch = {}) {
     const prev = getSavedConfig();
     const { endpoint, token, passphrase, autoSync, deviceName, policy } = patch;
-    const rawEndpoint = endpoint === undefined ? prev.endpoint : endpoint;
-    const rawToken = token === undefined ? prev.token : token;
-    const cleanEndpoint = String(rawEndpoint || '').trim();
-    const normalized = cleanEndpoint ? normalizeSyncUrl(cleanEndpoint) : '';
-    const cleanToken = String(rawToken || '').trim();
+    const normalized = String(endpoint === undefined ? prev.endpoint : endpoint || '').trim() ? normalizeSyncUrl(endpoint === undefined ? prev.endpoint : endpoint) : '';
+    const cleanToken = String(token === undefined ? prev.token : token || '').trim();
     const useHost = !!transport()?.hasDesktopHost?.();
     try {
-      if (normalized) localStorage.setItem(ENDPOINT_KEY, normalized);
-      else localStorage.removeItem(ENDPOINT_KEY);
-      if (!useHost) {
-        if (cleanToken) localStorage.setItem(DEVICE_TOKEN_KEY, cleanToken);
-        else localStorage.removeItem(DEVICE_TOKEN_KEY);
-      } else {
-        localStorage.removeItem(DEVICE_TOKEN_KEY);
-      }
+      if (normalized) localStorage.setItem(ENDPOINT_KEY, normalized); else localStorage.removeItem(ENDPOINT_KEY);
+      if (!useHost && cleanToken) localStorage.setItem(DEVICE_TOKEN_KEY, cleanToken);
+      else localStorage.removeItem(DEVICE_TOKEN_KEY);
     } catch {}
-    if (useHost) {
-      inMemoryHostToken = cleanToken;
-    }
-    if (typeof passphrase === 'string') {
-      window.DoNoteSyncCrypto?.setPassphrase?.(passphrase);
-    }
-    if (typeof autoSync === 'boolean') {
-      setAutoSyncEnabled(autoSync);
-    }
-    if (typeof deviceName === 'string' && deviceName.trim()) {
-      setDeviceName(deviceName.trim());
-    }
+    if (useHost) inMemoryHostToken = cleanToken;
+    if (typeof passphrase === 'string') window.DoNoteSyncCrypto?.setPassphrase?.(passphrase);
+    if (typeof autoSync === 'boolean') setAutoSyncEnabled(autoSync);
+    if (typeof deviceName === 'string' && deviceName.trim()) setDeviceName(deviceName.trim());
     const effectivePolicy = policy ? transport()?.setSyncPolicy?.(policy) : transport()?.getSyncPolicy?.();
     if (useHost) {
       void transport().saveHostConfig({
@@ -445,8 +417,12 @@
   }
 
   function recordDigest(rec) {
-    const blobs = (rec.attachments || []).map(a => (a.sha256 || '').slice(0, 12) + ':' + (a.e2eeBlob?.cipherSha256 || '').slice(0, 12)).join(',');
+    const blobs = (rec.attachments || []).map(a => (a.sha256 || '').slice(0, 12) + ':' + (a.e2eeBlob?.cipherSha256 || '').slice(0, 12) + ':' + (a.e2eeBlob?.format || '')).join(',');
     return `${rec.updatedAt || rec.date || ''}|${rec.syncMeta?.rev || 0}|${blobs}`;
+  }
+
+  function bundleDigest(b) {
+    return `${b.updatedAt || ''}|${(b.marks || []).length}|${(b.tombstones || []).length}`;
   }
 
   function cancelSync() {
@@ -523,46 +499,42 @@
       const p = activeProfile();
       const policy = transport()?.getSyncPolicy?.() || {};
       const scopeKey = useE2ee && transport()?.computeE2eeScope ? await transport().computeE2eeScope(base, passphrase) : '';
-      const savedMap = useE2ee && transport()?.getE2eeBlobMap ? transport().getE2eeBlobMap(scopeKey) : {};
       const preparedRecords = p.records.map(r => {
         const clone = structuredClone(r);
         if (!clone.syncMeta) clone.syncMeta = { rev: 1, deviceId: getDeviceId(), updatedAt: clone.updatedAt || clone.date || new Date().toISOString() };
         if (useE2ee) {
           for (const att of clone.attachments || []) {
-            const known = savedMap[String(att.sha256 || '').toLowerCase()];
-            if (!att.e2eeBlob?.cipherSha256 && known) att.e2eeBlob = { v: 1, cipherSha256: known };
+            const knownMeta = !att.e2eeBlob?.cipherSha256 ? transport()?.getE2eeBlobMeta?.(scopeKey, att.sha256) : null;
+            if (knownMeta) att.e2eeBlob = knownMeta;
           }
         }
         return clone;
       });
       const preparedById = new Map(preparedRecords.map(r => [r.id, r]));
 
-      // Phase 1: Metadata-first commit (dirty records + annotations + MD highlights + reading progress)
+      // Phase 1: Metadata-first commit (dirty records + dirty annotations + dirty meta)
       updateTask('阶段 1/2：正在同步笔记、批注、MD 6色高亮与阅读进度…', 16);
       const sinceSeq = readSyncCursor(profileId);
       const pushedDigests = sinceSeq > 0 ? readPushedDigests(profileId) : {};
-      const dirtyRecords = sinceSeq === 0
-        ? preparedRecords
-        : preparedRecords.filter(r => pushedDigests[r.id] !== recordDigest(r));
+      const dirtyRecords = sinceSeq === 0 ? preparedRecords : preparedRecords.filter(r => pushedDigests[r.id] !== recordDigest(r));
 
       const localAnnBundles = policy.annotations !== false ? await collectLocalAnnotationBundles(p) : [];
       const localMdBundles = policy.annotations !== false ? await collectLocalMdAnnotationBundles(p) : [];
+      const dirtyAnnBundles = sinceSeq === 0 ? localAnnBundles : localAnnBundles.filter(b => pushedDigests['__ann:' + b.fileId] !== bundleDigest(b));
+      const dirtyMdBundles = sinceSeq === 0 ? localMdBundles : localMdBundles.filter(b => pushedDigests['__mdann:' + b.fileId] !== bundleDigest(b));
       const readingOut = policy.reading !== false ? (p.reading || {}) : {};
+      const metaPayload = { topics: p.topics || [], folders: p.folders || [], categories: p.categories, reading: readingOut };
+      const metaSig = JSON.stringify(metaPayload);
+      const metaDirty = sinceSeq === 0 || pushedDigests.__meta !== metaSig;
       const outboundRecords = useE2ee ? await Promise.all(dirtyRecords.map(r => cryptoApi.sealRecord(r, passphrase))) : dirtyRecords;
       const outboundAnnotations = useE2ee
-        ? await Promise.all(localAnnBundles.map(async b => ({
-            fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt },
-            e2ee: await cryptoApi.sealJson({ marks: b.marks, tombstones: b.tombstones }, passphrase, 'ann:' + b.fileId)
-          })))
-        : localAnnBundles;
+        ? await Promise.all(dirtyAnnBundles.map(async b => ({ fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt }, e2ee: await cryptoApi.sealJson({ marks: b.marks, tombstones: b.tombstones }, passphrase, 'ann:' + b.fileId) })))
+        : dirtyAnnBundles;
       const outboundMdAnnotations = useE2ee
-        ? await Promise.all(localMdBundles.map(async b => ({
-            fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt },
-            e2ee: await cryptoApi.sealJson({ marks: b.marks, tombstones: b.tombstones }, passphrase, 'mdann:' + b.fileId)
-          })))
-        : localMdBundles;
-      const metaEnvelope = useE2ee
-        ? { updatedAt: new Date().toISOString(), e2ee: await cryptoApi.sealJson({ topics: p.topics || [], folders: p.folders || [], categories: p.categories, reading: readingOut }, passphrase, 'meta:' + profileId) }
+        ? await Promise.all(dirtyMdBundles.map(async b => ({ fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt }, e2ee: await cryptoApi.sealJson({ marks: b.marks, tombstones: b.tombstones }, passphrase, 'mdann:' + b.fileId) })))
+        : dirtyMdBundles;
+      const metaEnvelope = useE2ee && metaDirty
+        ? { updatedAt: new Date().toISOString(), e2ee: await cryptoApi.sealJson(metaPayload, passphrase, 'meta:' + profileId) }
         : null;
 
       const delta = await transport().withRetry(() => syncFetchJson(base, token, '/api/sync/v1/delta', {
@@ -570,13 +542,16 @@
         signal,
         body: {
           profileId: remoteProfileId, profileName: useE2ee ? '[E2EE]' : p.name, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq,
-          ...(useE2ee ? { metaEnvelope } : { categories: p.categories, topics: p.topics, folders: p.folders || [], reading: readingOut }),
+          ...(useE2ee ? (metaEnvelope ? { metaEnvelope } : {}) : (metaDirty ? { categories: p.categories, topics: p.topics, folders: p.folders || [], reading: readingOut } : {})),
           records: outboundRecords, annotations: outboundAnnotations, mdAnnotations: outboundMdAnnotations, tombstones: readTombstones(profileId)
         }
       }), { retries: 2, signal });
 
       let finalCursor = delta.cursor || sinceSeq;
       for (const rec of dirtyRecords) pushedDigests[rec.id] = recordDigest(rec);
+      for (const b of dirtyAnnBundles) pushedDigests['__ann:' + b.fileId] = bundleDigest(b);
+      for (const b of dirtyMdBundles) pushedDigests['__mdann:' + b.fileId] = bundleDigest(b);
+      if (metaDirty) pushedDigests.__meta = metaSig;
       writePushedDigests(profileId, pushedDigests);
       writeSyncCursor(profileId, finalCursor);
 
@@ -614,19 +589,28 @@
       const existingHashes = new Map();
       for (const r of target.records) for (const a of r.attachments || []) if (a.sha256) existingHashes.set(a.sha256.toLowerCase(), a.id);
 
+      let digestsTouched = false;
       for (const rawRec of incomingRaw) {
         if (!rawRec?.id) continue;
         const remoteRec = rawRec.e2ee ? await cryptoApi.openRecord(rawRec, passphrase) : rawRec;
         const localRec = localById.get(remoteRec.id);
-        if (!isRemoteNewer(remoteRec, localRec)) continue;
-
+        const prepRec = preparedById.get(remoteRec.id);
         for (const att of remoteRec.attachments || []) {
-          if (localRec?.attachments?.some(x => x.id === att.id)) continue;
-          const plainSha = String(att.sha256 || '').toLowerCase();
-          if (!/^[a-f0-9]{64}$/.test(plainSha)) continue;
-          if (att.e2eeBlob?.cipherSha256 && scopeKey) {
-            transport()?.rememberE2eeBlob?.(scopeKey, plainSha, String(att.e2eeBlob.cipherSha256).toLowerCase());
+          const plainSha = String(att.sha256 || '').toLowerCase(), remoteCipher = String(att.e2eeBlob?.cipherSha256 || '').toLowerCase();
+          if (/^[a-f0-9]{64}$/.test(plainSha) && /^[a-f0-9]{64}$/.test(remoteCipher)) {
+            const remoteFmt = att.e2eeBlob?.format || (att.e2eeBlob?.v === 2 ? 'DNE2' : '');
+            if (scopeKey) transport()?.rememberE2eeBlob?.(scopeKey, plainSha, remoteCipher, remoteFmt);
+            const prepAtt = prepRec?.attachments?.find(x => x.id === att.id || String(x.sha256 || '').toLowerCase() === plainSha);
+            if (prepAtt) prepAtt.e2eeBlob = structuredClone(att.e2eeBlob);
           }
+        }
+        if (!isRemoteNewer(remoteRec, localRec)) {
+          if (prepRec) { pushedDigests[remoteRec.id] = recordDigest(prepRec); digestsTouched = true; }
+          continue;
+        }
+        for (const att of remoteRec.attachments || []) {
+          const plainSha = String(att.sha256 || '').toLowerCase();
+          if (localRec?.attachments?.some(x => x.id === att.id) || !/^[a-f0-9]{64}$/.test(plainSha)) continue;
           if (policy.onDemandBlobs && (Number(att.size) || 0) > 10 * 1024 * 1024) continue;
           let blob;
           const donorId = existingHashes.get(plainSha);
@@ -648,8 +632,14 @@
         }
         const cleanRec = structuredClone(remoteRec);
         for (const att of cleanRec.attachments || []) delete att.e2eeBlob;
-        if (validate(cleanRec)) { localById.set(cleanRec.id, cleanRec); pulledCount++; }
+        if (validate(cleanRec)) {
+          localById.set(cleanRec.id, cleanRec);
+          pushedDigests[cleanRec.id] = recordDigest(remoteRec);
+          digestsTouched = true;
+          pulledCount++;
+        }
       }
+      if (digestsTouched) writePushedDigests(profileId, pushedDigests);
 
       let deletedCount = 0;
       for (const tomb of remoteTombstones) {

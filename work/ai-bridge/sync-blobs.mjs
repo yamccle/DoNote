@@ -390,14 +390,43 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
     return true;
   }
 
-  if (blobMatch && req.method === 'GET') {
+  if (blobMatch && (req.method === 'GET' || req.method === 'HEAD')) {
     const sha = blobMatch[1].toLowerCase();
     const meta = getState().syncBlobs?.[sha];
     if (!meta) throw fail('远端不存在该 SHA-256 附件。', 404);
     if (!hasBlobOwnerAccess(meta, ownerKey)) throw fail('无权访问其他账号的同步附件。', 403);
     const targetPath = await findBlobFile(blobsDir, sha);
     if (!targetPath) throw fail('远端附件块文件缺失。', 404);
-    res.writeHead(200, { 'Content-Type': meta.mime || 'application/octet-stream', 'Content-Length': meta.size });
+    const st = await fs.stat(targetPath);
+    const total = st.size;
+    const baseHeaders = {
+      'Content-Type': meta.mime || 'application/octet-stream',
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'private, max-age=31536000, immutable'
+    };
+    const range = String(req.headers.range || '');
+    if (range.startsWith('bytes=')) {
+      const m = range.match(/^bytes=(\d*)-(\d*)$/);
+      if (m) {
+        const start = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2] || 0));
+        const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+        if (start >= 0 && start <= end && end < total) {
+          res.writeHead(206, {
+            ...baseHeaders,
+            'Content-Range': `bytes ${start}-${end}/${total}`,
+            'Content-Length': String(end - start + 1)
+          });
+          if (req.method === 'HEAD') { res.end(); return true; }
+          await pipeline(createReadStream(targetPath, { start, end }), res);
+          return true;
+        }
+      }
+      res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, { ...baseHeaders, 'Content-Length': String(total) });
+    if (req.method === 'HEAD') { res.end(); return true; }
     await pipeline(createReadStream(targetPath), res);
     return true;
   }

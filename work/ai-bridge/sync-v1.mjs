@@ -50,7 +50,7 @@ function isNewerRevision(incoming, existing) {
   const inRev = Number(incoming.syncMeta?.rev || 0);
   const exRev = Number(existing.syncMeta?.rev || 0);
   if (inRev !== exRev) return inRev > exRev;
-  return String(incoming.syncMeta?.deviceId || '') >= String(existing.syncMeta?.deviceId || '');
+  return String(incoming.syncMeta?.deviceId || '') > String(existing.syncMeta?.deviceId || '');
 }
 
 function validE2eeEnvelope(env) {
@@ -135,7 +135,15 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       storage,
       e2eeActive: !!space?.e2eeActive,
       realtimeSubscribers: syncStore.subscribers?.get(profileId)?.size || 0,
-      devices: Object.values(space?.devices || {})
+      devices: Object.values(space?.devices || {}),
+      ...(!who.accountId ? {
+        availableProfiles: Object.entries(state.syncSpaces || {}).map(([id, sp]) => ({
+          profileId: id,
+          recordCount: Object.keys(sp?.records || {}).length,
+          cursor: sp?.cursor || 0,
+          e2eeActive: !!sp?.e2eeActive
+        }))
+      } : {})
     });
     return true;
   }
@@ -197,6 +205,45 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       if (incomingAnnotations.some(ann => !validE2eeEnvelope(ann?.e2ee))) throw fail('账号中转只接受密文批注。');
       if (incomingMdAnnotations.some(ann => !validE2eeEnvelope(ann?.e2ee))) throw fail('账号中转只接受密文 Markdown 批注。');
       if (input.topics || input.folders || input.categories || input.reading) throw fail('账号中转不接受明文目录。');
+    }
+
+    const hasInboundMutations = incomingRecords.length > 0
+      || incomingTombstones.length > 0
+      || incomingAnnotations.length > 0
+      || incomingMdAnnotations.length > 0
+      || !!(input.metaEnvelope && validE2eeEnvelope(input.metaEnvelope.e2ee))
+      || Array.isArray(input.topics)
+      || Array.isArray(input.folders)
+      || !!(input.reading && typeof input.reading === 'object' && Object.keys(input.reading).length > 0);
+
+    const existingSpace = getState().syncSpaces?.[input.profileId];
+    const prevDev = existingSpace?.devices?.[deviceId];
+    const devSeenMs = Date.parse(prevDev?.lastSeenAt || '') || 0;
+    const deviceStale = !prevDev || prevDev.deviceName !== deviceName || (Date.now() - devSeenMs > 10 * 60 * 1000);
+
+    if (!hasInboundMutations && existingSpace && !deviceStale) {
+      const deltaRecords = Object.values(existingSpace.records || {}).filter(r => (existingSpace.recordSeq?.[r.id] || 0) > sinceSeq);
+      const deltaAnnotations = Object.values(existingSpace.annotations || {}).filter(a => (existingSpace.annotationSeq?.[a.fileId] || 0) > sinceSeq);
+      const deltaMdAnnotations = Object.values(existingSpace.mdAnnotations || {}).filter(a => (existingSpace.mdAnnotationSeq?.[a.fileId] || 0) > sinceSeq);
+      const deltaTombstones = Object.values(existingSpace.tombstones || {}).filter(t => (t.seq || 0) > sinceSeq);
+      reply({
+        protocol: PROTOCOL_VERSION,
+        cursor: existingSpace.cursor || 0,
+        accepted: 0,
+        acceptedAnnotations: 0,
+        acceptedMdAnnotations: 0,
+        e2eeActive: !!existingSpace.e2eeActive,
+        totalRecords: Object.keys(existingSpace.records || {}).length,
+        topics: existingSpace.topics || [],
+        folders: existingSpace.folders || [],
+        reading: existingSpace.reading || {},
+        metaEnvelope: (existingSpace.metaSeq || 0) > sinceSeq ? existingSpace.metaEnvelope : null,
+        records: deltaRecords,
+        annotations: deltaAnnotations,
+        mdAnnotations: deltaMdAnnotations,
+        tombstones: deltaTombstones
+      });
+      return true;
     }
 
     let changedCursor = 0;
