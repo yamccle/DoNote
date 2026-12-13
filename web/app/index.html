@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DoNote — 私人零知识工作台</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand-icon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand-icon-180.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+  <script>
+    (function () {
+      var t = localStorage.getItem('donote-web-theme') || 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <!-- ── 1. 极简私人零知识登录屏（无公开演示按钮，?demo=1 仅供调试）── -->
+  <main id="unlockScreen" class="unlock-screen">
+    <section class="unlock-card" aria-label="登录私人 DoNote 工作台">
+      <div class="unlock-head">
+        <div class="brand-row">
+          <img class="brand-app-icon" src="./assets/brand-icon.webp" alt="" width="32" height="32" />
+          <span class="brand-wm">
+            <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="71" height="23" />
+            <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="71" height="23" />
+          </span>
+        </div>
+        <span class="zk-badge">Private Vault · E2EE</span>
+      </div>
+
+      <h1>登录你的私人工作台</h1>
+      <p class="unlock-sub">输入账号与口令即可本地解密同步。密码仅在本机派生单向校验，支持浏览器自动填充。</p>
+
+      <div id="unlockError" class="unlock-error" hidden></div>
+
+      <form id="accountLoginForm">
+        <div class="field">
+          <label for="usernameInput">账号</label>
+          <input id="usernameInput" name="username" class="input" type="text" required placeholder="输入你的账号" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="passwordInput">密码（即 E2EE 加密口令）</label>
+          <input id="passwordInput" name="password" class="input" type="password" required placeholder="输入同步加密口令" autocomplete="current-password" />
+          <div class="field-hint">连续输错 5 次将锁定来源 IP 30 分钟；登录后 60 分钟内刷新页面免重复验证，点击「锁定」或关闭标签页立即清空密钥。</div>
+        </div>
+
+        <details class="advanced-box">
+          <summary>高级选项（私有云地址 / 令牌模式）</summary>
+          <div class="field" style="margin-top:10px">
+            <label for="serverUrlInput">私有云同步地址</label>
+            <input id="serverUrlInput" class="input" type="url" required placeholder="https://sync.donote.top" autocomplete="url" />
+          </div>
+          <div class="field">
+            <label for="profileIdInput">指定工作台 Profile ID（留空自动发现）</label>
+            <input id="profileIdInput" class="input" type="text" placeholder="自动检测主空间" autocomplete="off" />
+          </div>
+          <button id="switchToTokenBtn" type="button" class="link-btn">改用 Bearer Token 令牌手动连接 →</button>
+        </details>
+
+        <div class="unlock-actions">
+          <button id="accountSubmitBtn" class="btn btn-primary" type="submit">登录并解锁工作台</button>
+        </div>
+      </form>
+
+      <form id="tokenLoginForm" hidden>
+        <div class="field">
+          <label for="tokenServerUrlInput">私有云同步地址</label>
+          <input id="tokenServerUrlInput" class="input" type="url" required placeholder="https://sync.donote.top" autocomplete="url" />
+        </div>
+        <div class="field">
+          <label for="tokenInput">访问令牌（Bearer Token）</label>
+          <input id="tokenInput" class="input" type="password" required placeholder="粘贴服务端 DONOTE_SYNC_TOKEN" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="passInput">端到端加密口令（E2EE Passphrase）</label>
+          <input id="passInput" class="input" type="password" placeholder="与桌面端一致的同步加密口令" autocomplete="off" />
+        </div>
+        <div class="unlock-actions">
+          <button id="tokenSubmitBtn" class="btn btn-primary" type="submit">使用令牌连接并解锁</button>
+          <button id="switchToAccountBtn" class="btn btn-secondary" type="button">← 返回账号密码登录</button>
+        </div>
+      </form>
+
+      <div class="unlock-foot">
+        <span>Zero-Knowledge · AES-256-GCM</span>
+        <button type="button" data-theme-toggle style="font-size:0.8125rem;color:var(--muted)">切换明/暗主题</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── 2. PC 同源可折叠多标签空间工作台 ── -->
+  <div id="appShell" class="app-shell" hidden>
+    <aside class="sidebar" aria-label="工作台导航">
+      <div class="side-brand">
+        <div class="brand-row">
+          <img class="brand-app-icon sm" src="./assets/brand-icon.webp" alt="" width="24" height="24" />
+          <span class="brand-wm sm">
+            <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="58" height="19" />
+            <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="58" height="19" />
+          </span>
+        </div>
+        <button id="collapseSidebarBtn" class="icon-btn" type="button" title="折叠侧栏 ([)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M9 3v18"></path></svg>
+        </button>
+      </div>
+
+      <div class="side-quick">
+        <button id="newNoteBtn" type="button" class="btn btn-primary">+ 新建笔记</button>
+      </div>
+
+      <div class="side-scroll">
+        <div id="primaryNav"></div>
+        <div class="nav-group-label">分类视图</div>
+        <div id="typeNav"></div>
+        <div class="nav-group-label">目录文件夹</div>
+        <div id="folderNav"></div>
+      </div>
+
+      <button id="storageWidget" type="button" class="storage-widget" title="点击查看云端空间与已接入设备">
+        <div class="storage-row">
+          <span id="storageSummaryText">云端空间</span>
+          <strong id="storagePctText">—</strong>
+        </div>
+        <div id="storageBarFill" class="storage-bar"></div>
+      </button>
+
+      <div class="side-foot">
+        <span class="sse-badge" title="SSE 实时增量同步状态">
+          <i id="sseDot" class="sse-dot"></i>
+          <span id="sseLabel">已同步</span>
+        </span>
+        <div style="display:flex;gap:4px">
+          <button id="refreshSyncBtn" class="icon-btn" type="button" title="立即增量同步">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"></path><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"></path><path d="M21 3v5h-5"></path><path d="M3 21v-5h5"></path></svg>
+          </button>
+          <button id="lockBtn" class="btn btn-danger" type="button" style="padding:4px 9px;font-size:0.78rem">锁定</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header class="topbar">
+        <button id="expandSidebarBtn" class="icon-btn" type="button" title="展开侧栏 ([)" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M9 3v18"></path></svg>
+        </button>
+
+        <div id="tabStrip" class="tab-strip" role="tablist" aria-label="已打开标签页"></div>
+
+        <button id="spotlightBtn" class="spotlight-trigger" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+          <span>检索</span>
+          <span class="kbd">Ctrl+K</span>
+        </button>
+
+        <button id="toggleInspectorBtn" class="icon-btn" type="button" title="批注与附件侧栏" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M15 3v18"></path></svg>
+        </button>
+
+        <button class="icon-btn" type="button" data-theme-toggle title="切换明/暗主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </button>
+      </header>
+
+      <div class="stage-body">
+        <main id="stageScroll" class="stage-scroll"></main>
+        <aside id="inspectorPane" class="inspector" hidden aria-label="附件与批注侧栏">
+          <div class="inspector-head">
+            <span>附件与云端批注</span>
+            <button id="closeInspectorBtn" class="icon-btn" type="button" aria-label="关闭侧栏">×</button>
+          </div>
+          <div id="inspectorBody" class="inspector-body"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Ctrl+K 聚光灯检索 ── -->
+  <div id="spotlightModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="全库聚光灯检索">
+    <div class="modal-box">
+      <div class="modal-head">
+        <input id="spotlightInput" class="input" type="search" placeholder="输入关键词瞬时检索全部已解密记录、标签或附件…" />
+        <button type="button" class="btn btn-ghost" data-close-modal>ESC</button>
+      </div>
+      <div id="spotlightResults" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ── 云端空间与设备状态 ── -->
+  <div id="storageModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="云端空间与设备">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong>云端资料库空间与设备</strong>
+        <button type="button" class="btn btn-ghost" data-close-modal>关闭</button>
+      </div>
+      <div id="storageModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ── 删除记录确认弹窗（墓碑同步）── -->
+  <div id="deleteModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="确认删除记录">
+    <div class="modal-box" style="width:min(420px,100%)">
+      <div class="modal-head">
+        <strong>确认删除此记录？</strong>
+        <button type="button" class="btn btn-ghost" data-close-modal>取消</button>
+      </div>
+      <div class="modal-body">
+        <p id="deleteModalText" style="margin:0 0 18px;font-size:0.88rem;color:var(--muted)"></p>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn btn-secondary" data-close-modal>保留</button>
+          <button id="confirmDeleteBtn" type="button" class="btn btn-danger">确认删除并同步墓碑</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 全屏附件 / 配图 / 独立文档预览灯箱 ── -->
+  <div id="viewerLightboxModal" class="modal-backdrop lightbox-backdrop" hidden role="dialog" aria-modal="true" aria-label="全屏附件预览">
+    <div class="modal-box lightbox-box">
+      <div class="modal-head">
+        <strong id="viewerLightboxTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">全屏预览</strong>
+        <div style="display:flex;align-items:center;gap:8px;flex:none">
+          <div id="viewerLightboxActions" style="display:flex;gap:6px"></div>
+          <button type="button" class="btn btn-ghost" data-close-modal>关闭 (ESC)</button>
+        </div>
+      </div>
+      <div id="viewerLightboxBody" class="modal-body lightbox-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./vendor/markdown-it.min.js"></script>
+  <script src="./vendor/katex/katex.min.js"></script>
+  <script src="./vendor/katex/auto-render.min.js"></script>
+  <script type="module" src="./scripts/app.js"></script>
+</body>
+</html>

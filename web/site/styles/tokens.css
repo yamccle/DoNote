@@ -1,0 +1,84 @@
+/**
+ * [INPUT]: 融合 Notion 暖纸美学、Apple 留白比例与 DoNote 真实折纸 D / 手写字标视觉气质。
+ * [OUTPUT]: 提供 donote.top v2 全站 CSS Custom Properties（纯净白画布 + 暖纸灰 + 高定深墨 + 暗色模式）。
+ * [POS]: web/site 视觉设计系统底层 Token，所有组件仅引用本文件变量。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+:root {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --warm: #f7f6f3;
+  --warm-2: #f0eee9;
+  --warm-hover: #eae7e0;
+  --ink: #111111;
+  --ink-2: #374151;
+  --muted: #6b7280;
+  --line: rgba(17, 17, 17, 0.08);
+  --line-strong: rgba(17, 17, 17, 0.15);
+
+  /* 高定主操作与点睛色 */
+  --cta-bg: #111111;
+  --cta-hover: #292929;
+  --cta-fg: #ffffff;
+  --accent: #1f4b99;
+  --accent-soft: rgba(31, 75, 153, 0.09);
+  --teal: #2f6469;
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.1);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.09);
+
+  /* 唯一深色隐私宣言画布 */
+  --obsidian: #141518;
+  --obsidian-surface: #1c1e24;
+  --obsidian-line: rgba(255, 255, 255, 0.1);
+  --obsidian-ink: #f5f5f7;
+  --obsidian-muted: #9ca3af;
+
+  --nav-bg: rgba(255, 255, 255, 0.88);
+  --shadow-xs: 0 1px 2px rgba(17, 17, 17, 0.04);
+  --shadow-stage: 0 24px 64px -20px rgba(17, 17, 17, 0.14), 0 0 0 1px rgba(17, 17, 17, 0.07);
+  --shadow-shot: 0 16px 40px -16px rgba(17, 17, 17, 0.14), 0 0 0 1px rgba(17, 17, 17, 0.06);
+  --shadow-modal: 0 32px 80px -20px rgba(17, 17, 17, 0.34), 0 0 0 1px rgba(17, 17, 17, 0.08);
+
+  --font-sans: "Inter", "SF Pro Display", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --max-w: 1140px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #111215;
+  --surface: #181a1f;
+  --warm: #191b20;
+  --warm-2: #22252c;
+  --warm-hover: #2a2e37;
+  --ink: #f5f5f7;
+  --ink-2: #d1d5db;
+  --muted: #9ca3af;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+
+  --cta-bg: #f5f5f7;
+  --cta-hover: #ffffff;
+  --cta-fg: #111111;
+  --accent: #7da3f7;
+  --accent-soft: rgba(125, 163, 247, 0.14);
+  --teal: #72bfc4;
+  --ok: #4ade80;
+  --ok-soft: rgba(74, 222, 128, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --obsidian: #0a0b0e;
+  --obsidian-surface: #14161b;
+  --obsidian-line: rgba(255, 255, 255, 0.11);
+
+  --nav-bg: rgba(17, 18, 21, 0.86);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-stage: 0 32px 84px -20px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.09);
+  --shadow-shot: 0 20px 48px -16px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-modal: 0 36px 96px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}

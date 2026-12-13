@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DoNote — 读懂每一份资料，沉淀你的研究</title>
+  <meta name="description" content="DoNote 是本地优先的多模态知识工作台。将 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机资料库，离线可用，零知识私有云多端接力。" />
+  <meta property="og:title" content="DoNote — 读懂每一份资料，沉淀你的研究" />
+  <meta property="og:description" content="本地优先的学术精读与课题研究工作台：公式保真翻译、实证 AI 问答、视频双语字幕与零知识私有云同步。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://donote.top" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand-icon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand-icon-180.png" />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/site.css" />
+  <script>
+    (function () {
+      var t = localStorage.getItem('donote-site-theme');
+      if (!t) t = 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <!-- ── 极简顶栏 ── -->
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="DoNote 首页">
+        <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="28" height="28" />
+        <span class="brand-wordmark">
+          <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="71" height="23" />
+          <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="71" height="23" />
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#reading">精读与 AI</a>
+        <a href="#workflows">研究场景</a>
+        <a href="#privacy">隐私与同步</a>
+        <button type="button" data-open-download>下载</button>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="切换明暗主题">
+          <svg data-icon="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"></path>
+          </svg>
+          <svg data-icon="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button class="btn btn-primary" type="button" data-open-download>免费下载</button>
+        <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="展开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav id="mobileDrawer" class="mobile-drawer" aria-label="移动端导航">
+    <a href="#reading">精读与 AI</a>
+    <a href="#workflows">研究场景</a>
+    <a href="#privacy">隐私与同步</a>
+    <button type="button" data-open-download>下载 Windows 版（GitHub / 提取码）</button>
+    <a data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码仓库</a>
+  </nav>
+
+  <main id="top">
+    <!-- ── 1. Hero 首屏：极致纯净 + 1 秒直达下载 + 大画幅产品舞台 ── -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-copy">
+          <h1>读懂每一份资料，<br />沉淀你的研究。</h1>
+          <p class="hero-sub">
+            DoNote 是本地优先的知识工作台。把 PDF 论文、Markdown 笔记、视频课与讲义合而为一，离线可用，私有云端到端加密接力。
+          </p>
+          <div class="hero-cta">
+            <button class="btn btn-primary btn-lg" type="button" data-open-download>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span id="heroDlBtnText">下载 Windows 版</span>
+            </button>
+            <a class="btn btn-warm btn-lg" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">查看 GitHub 源码 →</a>
+          </div>
+          <p id="heroFootnote" class="hero-footnote">
+            Windows 10 / 11 x64 · 最新版本 r173 · 支持 GitHub 官方下载与服务器提取码直连
+          </p>
+        </div>
+
+        <div class="hero-stage">
+          <div class="stage-frame" data-zoomable>
+            <img id="stageImg" src="./assets/shots/workspace.webp" width="1366" height="840" fetchpriority="high" decoding="async" alt="DoNote 学术总览工作台：继续阅读进度环、近期计划与每日活跃足迹" />
+          </div>
+
+          <div class="stage-switcher" role="tablist" aria-label="产品界面切换">
+            <button class="switch-card" type="button" role="tab" aria-selected="true">
+              <div class="switch-head">
+                <span class="switch-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+                </span>
+                <strong>总览工作台</strong>
+              </div>
+              <p>一眼接续未读完的论文与视频，用 Ctrl+K 秒搜全库。</p>
+            </button>
+
+            <button class="switch-card" type="button" role="tab" aria-selected="false">
+              <div class="switch-head">
+                <span class="switch-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                </span>
+                <strong>PDF 精读对照</strong>
+              </div>
+              <p>双栏论文单栏重排、公式保真翻译与双向选区回跳。</p>
+            </button>
+
+            <button class="switch-card" type="button" role="tab" aria-selected="false">
+              <div class="switch-head">
+                <span class="switch-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"></path></svg>
+                </span>
+                <strong>课题研究工坊</strong>
+              </div>
+              <p>自动检索原始文献，每条结论附带可核验原文出处。</p>
+            </button>
+
+            <button class="switch-card" type="button" role="tab" aria-selected="false">
+              <div class="switch-head">
+                <span class="switch-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M8 4v16"></path></svg>
+                </span>
+                <strong>空间多标签</strong>
+              </div>
+              <p>经典学术模式与新一代空间工作台随时无损切换。</p>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 2. Chapter 1：全宽暖纸大画幅（PDF 深度精读）── -->
+    <section id="reading" class="editorial-section">
+      <div class="container">
+        <div class="editorial-canvas reveal">
+          <div class="editorial-top">
+            <div>
+              <span class="kicker">PDF 深度精读</span>
+              <h2>再长的学术论文，<br />也能读得通透。</h2>
+            </div>
+            <ul class="editorial-points">
+              <li>双栏论文智能单栏重排，支持 1 GB 以上超长文献流畅翻阅</li>
+              <li>保留数学公式结构的双语对照翻译，可选本地离线模型或云端引擎</li>
+              <li>划词摘录与课题笔记双向绑定，随时一键回到原页高亮位置</li>
+            </ul>
+          </div>
+          <div class="bleed-shot" data-zoomable>
+            <img src="./assets/shots/pdf-reflow.webp" width="1440" height="911" loading="lazy" decoding="async" alt="DoNote PDF 智能单栏重排与公式保真双语对照翻译" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 3. Chapter 2：AI 研究工坊 × 视频多模态（双栏大画幅）── -->
+    <section class="editorial-section">
+      <div class="container">
+        <div class="twin-grid">
+          <article class="twin-canvas reveal">
+            <div class="twin-copy">
+              <span class="kicker">实证 AI · 课题研究工坊</span>
+              <h3>向你的全部资料提问，句句有出处。</h3>
+              <p>先提问题，工作台自动从全库筛出原始文献。答案自带三态引文核验，点击编号直达原文高亮，告别凭空捏造。</p>
+            </div>
+            <div class="bleed-shot" data-zoomable>
+              <img src="./assets/shots/research-studio.webp" width="1366" height="840" loading="lazy" decoding="async" alt="课题研究工坊：自动找源与三态引文核验" />
+            </div>
+          </article>
+
+          <article class="twin-canvas reveal">
+            <div class="twin-copy">
+              <span class="kicker">多模态视频学习</span>
+              <h3>学术视频课，边看边出双语字幕。</h3>
+              <p>离线语音识别同步生成中英双语字幕；遇到难懂推导随时暂停提问，AI 助教结合当前画面帧给出公式解析与跳播时间码。</p>
+            </div>
+            <div class="bleed-shot" data-zoomable>
+              <img src="./assets/shots/video-ai-qa.webp" width="1440" height="900" loading="lazy" decoding="async" alt="视频双语字幕与画面帧 AI 助教问答" />
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 4. Chapter 3：Notion 经典场景用法切换 ── -->
+    <section id="workflows" class="usecase-section">
+      <div class="container">
+        <div class="usecase-head reveal">
+          <div>
+            <span class="kicker">一站式研究闭环</span>
+            <h2 class="section-title">一套工作台，覆盖每种研究日常</h2>
+          </div>
+          <div class="pill-tabs" role="tablist" aria-label="研究场景切换">
+            <button class="pill-tab" type="button" role="tab" aria-selected="true">批注与写作</button>
+            <button class="pill-tab" type="button" role="tab" aria-selected="false">资料归档</button>
+            <button class="pill-tab" type="button" role="tab" aria-selected="false">网页与讲义</button>
+            <button class="pill-tab" type="button" role="tab" aria-selected="false">长期陪伴</button>
+          </div>
+        </div>
+
+        <div class="usecase-stage reveal">
+          <div class="usecase-info">
+            <h3 id="ucTitle">6 色划词批注、长文写作与双向思维导图</h3>
+            <p id="ucDesc">在 Markdown 文献中划选段落即刻弹出 6 色批注条，编辑原文也不会丢失锚点；随时切入离线所见即所得写作台或双向思维导图，用双链直达 PDF 页码与视频时间点。</p>
+            <ul id="ucPoints" class="editorial-points">
+              <li>上下文指纹防重锚定，批注按色汇总导出</li>
+              <li>内置离线 Milkdown 写作台与 MindBraid 8 布局导图</li>
+              <li>支持 KaTeX 数学公式、代码块与本地配图</li>
+            </ul>
+          </div>
+          <div class="usecase-shot" data-zoomable>
+            <img id="ucImg" src="./assets/shots/md-annotations.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Markdown 6 色高亮浮动条与批注侧栏" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 5. Chapter 4：唯一深墨黑高反差隐私与私有云区块 ── -->
+    <section id="privacy" class="privacy-wrap">
+      <div class="container">
+        <div class="obsidian-band reveal">
+          <div class="obsidian-head">
+            <span class="obsidian-eyebrow">Local-First &amp; Zero-Knowledge</span>
+            <h2>你的知识，只属于你。</h2>
+            <p>所有文献与笔记默认保存在你的本地硬盘，断网照常工作。接入自建私有云进行多端同步时，每一份文件在离开设备前即完成 AES-256-GCM 端到端加密。</p>
+          </div>
+
+          <div class="pillars-grid">
+            <div class="pillar">
+              <div class="pillar-num">01 / LOCAL OWNERSHIP</div>
+              <h3>本地优先，永不锁死</h3>
+              <p>不绑架账号、不依赖订阅云。支持不限容量流式备份到移动硬盘或 NAS，并附带应急「离线阅读.html」。</p>
+            </div>
+            <div class="pillar">
+              <div class="pillar-num">02 / DETERMINISTIC E2EE</div>
+              <h3>确定性端到端加密同步</h3>
+              <p>服务器仅托管不可读的两级哈希密文块；支持 4 MB 断点续传与跨设备同文件自动去重，大文件可按需拉取。</p>
+            </div>
+            <div class="pillar">
+              <div class="pillar-num">03 / VERIFIABLE SECURITY</div>
+              <h3>系统级凭据隔离与签名更新</h3>
+              <p>桌面端由 Windows DPAPI 保护同步凭据；所有在线增量补丁强制校验 RSA-2048 签名，升级绝不覆盖你的资料。</p>
+            </div>
+          </div>
+
+          <div class="obsidian-foot">
+            <div>
+              <p><strong>开箱即用的个人私有云方案：</strong>一套极简 Docker 容器即可部署在你自己的云主机上，支持 4 MB 分片续传与自动 HTTPS。</p>
+              <div class="obsidian-platforms">
+                <span><i class="dot-live"></i>Windows 桌面端 · r173 已发布</span>
+                <span><i class="dot-beta"></i>私有云同步 v2 · 确定性 E2EE</span>
+                <span><i class="dot-soon"></i>Android / iOS · KMP 推进中</span>
+              </div>
+            </div>
+            <div class="obsidian-actions">
+              <button class="btn-obsidian" type="button" data-open-download>下载 Windows 版</button>
+              <a class="btn-obsidian-ghost" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 仓库 →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── 极简合规页脚 ── -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="#top" aria-label="DoNote 首页">
+            <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="26" height="26" />
+            <span class="brand-wordmark" style="height:21px">
+              <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="65" height="21" />
+              <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="65" height="21" />
+            </span>
+          </a>
+          <p>本地优先的多模态知识精读与课题研究工作台。让每一篇文献与每一次推导都长久归你所有。</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>产品</h4>
+          <ul>
+            <li><a href="#reading">PDF 精读与翻译</a></li>
+            <li><a href="#workflows">一站式研究场景</a></li>
+            <li><a href="#privacy">零知识私有云同步</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>下载与校验</h4>
+          <ul>
+            <li><button type="button" data-open-download>Windows 安装向导 / 便携包</button></li>
+            <li><a id="footerPatchLink" href="https://github.com/yamccle/DoNote/releases/tag/r173" target="_blank" rel="noopener noreferrer">r173 增量更新补丁</a></li>
+            <li><a data-models-link href="https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23" target="_blank" rel="noopener noreferrer">离线语音 / 翻译模型包</a></li>
+            <li><a data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码与发布日志</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>开源致谢</h4>
+          <ul>
+            <li><a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener noreferrer">PDF.js &amp; KaTeX</a></li>
+            <li><a href="https://milkdown.dev/" target="_blank" rel="noopener noreferrer">Milkdown &amp; faster-whisper</a></li>
+            <li><a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener noreferrer">llama.cpp &amp; MinerU</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>© <span id="copyrightYear">2026</span> DoNote · 保留所有权利</div>
+        <div id="complianceLinks" class="compliance-links"></div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ── 统一双通道下载中心弹窗（GitHub 公开 + 国内服务器临时提取码直连）── -->
+  <div id="downloadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="下载 DoNote Windows 客户端">
+    <div class="dl-modal-card">
+      <div class="dl-modal-head">
+        <div>
+          <h3>下载 DoNote for Windows</h3>
+          <p id="dlModalSub" class="dl-modal-sub">DoNote-Setup-x64-r172.exe · 1.01 GB（安装后软件内一键升级至 r173）</p>
+        </div>
+        <button id="dlModalClose" class="icon-btn" type="button" aria-label="关闭下载窗口">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <div class="pkg-segment" role="tablist" aria-label="选择安装包形态">
+        <button class="pkg-seg-btn" type="button" role="tab" data-pkg="installer" aria-selected="true">安装向导 (.exe · 推荐)</button>
+        <button class="pkg-seg-btn" type="button" role="tab" data-pkg="portable" aria-selected="false">绿色便携包 (.zip · 移动硬盘)</button>
+      </div>
+
+      <div id="dlServerStatus" class="dl-status" hidden></div>
+
+      <div class="channel-grid">
+        <div class="channel-card">
+          <div>
+            <div class="channel-title">
+              <strong>GitHub 官方通道</strong>
+              <span class="channel-tag">公开免费</span>
+            </div>
+            <p id="dlPkgNotes">直连 GitHub Releases 官方发行资产，免管理员权限安装，无损保留原有 Data/ 与 models/。</p>
+          </div>
+          <a id="dlGithubLink" class="btn btn-primary" href="https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe" target="_blank" rel="noopener noreferrer">从 GitHub 下载</a>
+        </div>
+
+        <div class="channel-card">
+          <div>
+            <div class="channel-title">
+              <strong>国内服务器直连</strong>
+              <span class="channel-tag">需临时提取码</span>
+            </div>
+            <p>面向受邀用户开放的私有高速通道，支持浏览器断点续传；输入站长提供的临时提取码即可下载。</p>
+          </div>
+          <form id="dlPasscodeForm" class="passcode-row">
+            <input id="dlPasscodeInput" class="passcode-input" type="password" required placeholder="输入临时提取码" autocomplete="off" />
+            <button id="dlPasscodeSubmit" class="btn btn-outline" type="submit" style="width:auto;padding:8px 14px">下载</button>
+          </form>
+        </div>
+      </div>
+
+      <details class="verify-details">
+        <summary>校验 SHA-256 指纹、SmartScreen 说明与离线模型包</summary>
+        <div class="verify-body">
+          <div class="sha-pill">
+            <code id="dlShaCode">96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000</code>
+            <button id="dlShaCopy" class="copy-mini" type="button">复制校验命令</button>
+          </div>
+          <div>首次运行如遇 Windows SmartScreen 拦截（独立开源项目未购置商业代码签名证书），核对上方 SHA-256 一致后点击「更多信息 → 仍要运行」即可。</div>
+          <div class="verify-links">
+            <a id="dlPatchLink" href="https://github.com/yamccle/DoNote/releases/tag/r173" target="_blank" rel="noopener noreferrer">查看 r173 增量补丁 (~628 KB) →</a>
+            <a data-models-link href="https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23" target="_blank" rel="noopener noreferrer">按需下载离线语音 / 翻译模型包 →</a>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- ── Lightbox 截图放大弹窗 ── -->
+  <div id="lightbox" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="界面大图预览">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <span id="lightboxCaption"></span>
+        <button id="lightboxClose" class="lightbox-close" type="button">关闭 (ESC)</button>
+      </div>
+      <img id="lightboxImg" alt="界面大图预览" />
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./scripts/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "DoNote 零知识网页工作台",
+  "short_name": "DoNote",
+  "description": "浏览器内端到端解密访问 DoNote 私有云知识库",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f9",
+  "theme_color": "#23479c",
+  "icons": [
+    {
+      "src": "./assets/brand-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/brand-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
