@@ -1,0 +1,43 @@
+services:
+  donote-sync:
+    build: .
+    container_name: donote-sync
+    restart: unless-stopped
+    environment:
+      - PORT=4318
+      - DATA_DIR=/data
+      - DONOTE_SYNC_TOKEN=${DONOTE_SYNC_TOKEN}
+      # 网页端零知识账号密码登录配置（用 node gen-web-auth.mjs 生成，不存明文口令）
+      - DONOTE_WEB_USER=${DONOTE_WEB_USER:-}
+      - DONOTE_WEB_AUTH_VERIFIER=${DONOTE_WEB_AUTH_VERIFIER:-}
+      # 允许浏览器端零知识网页工作台直连的 CORS 来源白名单（多个用英文逗号分隔）
+      - DONOTE_SYNC_CORS_ORIGINS=${DONOTE_SYNC_CORS_ORIGINS:-https://app.donote.top}
+      # 可选：官网「国内服务器直连下载」临时提取码（也可直接写 /opt/donote-sync/downloads/.passcode 秒级热生效）
+      - DOWNLOADS_DIR=/downloads
+      - DONOTE_DOWNLOAD_PASSCODE=${DONOTE_DOWNLOAD_PASSCODE:-}
+      # 32 GiB 默认配额（支持通过 .env 覆盖，适配 40 GiB ESSD，后续扩容硬盘可直接改大）
+      - DONOTE_SYNC_ACCOUNT_QUOTA_BYTES=${DONOTE_SYNC_ACCOUNT_QUOTA_BYTES:-34359738368}
+    volumes:
+      - ./data:/data
+      - ./downloads:/downloads:ro
+    ports:
+      # 备案审核期间可通过 http://47.102.62.49:4318 直连；
+      # 备案通过并启用下方 caddy HTTPS 后，可改为 "127.0.0.1:4318:4318" 隐藏裸端口
+      - "4318:4318"
+
+  # ── 备案通过后取消下方注释，执行 docker compose up -d 自动开启 https://sync.donote.top ──
+  # caddy:
+  #   image: caddy:2-alpine
+  #   container_name: donote-caddy
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - ./site:/srv/donote-site:ro
+  #     - ./web-app:/srv/donote-web:ro
+  #     - ./caddy_data:/data
+  #     - ./caddy_config:/config
+  #   depends_on:
+  #     - donote-sync

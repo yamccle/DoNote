@@ -1,0 +1,538 @@
+/**
+ * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
+ * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health 与鉴权保护的 /api/sync/v1/* 接口，原子落盘状态与去重附件。
+ * [POS]: 阿里云 ECS (47.102.62.49) 极轻量容器服务端入口，零第三方 npm 依赖。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import http from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import path from 'node:path';
+import { createSyncStore, handleSyncV1 } from './sync-v1.mjs';
+
+const PORT = Number(process.env.PORT || 4318);
+const HOST = process.env.HOST || '0.0.0.0';
+const DATA_DIR = path.resolve(process.env.DATA_DIR || '/data');
+const DOWNLOADS_DIR = path.resolve(process.env.DOWNLOADS_DIR || '/downloads');
+const ENV_DOWNLOAD_PASSCODE = String(process.env.DONOTE_DOWNLOAD_PASSCODE || '').trim();
+const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
+const downloadTickets = new Map(); // ticket -> { fileName, expiresAt }
+const SYNC_TOKEN = String(process.env.DONOTE_SYNC_TOKEN || '').trim();
+const WEB_USER = String(process.env.DONOTE_WEB_USER || '').trim();
+const WEB_AUTH_VERIFIER = String(process.env.DONOTE_WEB_AUTH_VERIFIER || '').trim();
+const WEB_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const webSessions = new Map(); // sessionToken -> { username, expiresAt }
+const CORS_ORIGINS = new Set(
+  String(process.env.DONOTE_SYNC_CORS_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+);
+
+function verifyWebAuthHash(authHash) {
+  if (!WEB_USER || !WEB_AUTH_VERIFIER) return false;
+  const parts = WEB_AUTH_VERIFIER.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, saltHex, expectedHex] = parts;
+  if (!/^[a-f0-9]{16,64}$/i.test(saltHex) || !/^[a-f0-9]{64}$/i.test(expectedHex)) return false;
+  try {
+    const derived = crypto.scryptSync(String(authHash || '').toLowerCase(), Buffer.from(saltHex, 'hex'), 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function isValidWebSession(token) {
+  if (!token) return false;
+  const sess = webSessions.get(token);
+  if (!sess) return false;
+  if (Date.now() > sess.expiresAt) {
+    webSessions.delete(token);
+    return false;
+  }
+  return true;
+}
+
+function issueWebSession(username) {
+  const now = Date.now();
+  for (const [k, v] of webSessions) {
+    if (now > v.expiresAt) webSessions.delete(k);
+  }
+  if (webSessions.size >= 50) {
+    const oldest = webSessions.keys().next().value;
+    if (oldest) webSessions.delete(oldest);
+  }
+  const sessionToken = 'ws_' + crypto.randomBytes(32).toString('hex');
+  const expiresAt = now + WEB_SESSION_TTL_MS;
+  webSessions.set(sessionToken, { username, expiresAt });
+  return { sessionToken, expiresAt };
+}
+
+if (SYNC_TOKEN.length < 24) {
+  console.error('[FATAL] 必须设置长度 >= 24 的环境变量 DONOTE_SYNC_TOKEN（可用 openssl rand -hex 32 生成）。');
+  process.exit(1);
+}
+
+const STATE_FILE = path.join(DATA_DIR, 'state.json');
+await fs.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
+const syncStore = await createSyncStore(DATA_DIR);
+
+let state = { syncSpaces: {}, syncBlobs: {}, audit: [] };
+try {
+  const raw = await fs.readFile(STATE_FILE, 'utf8');
+  const parsed = JSON.parse(raw);
+  if (parsed && typeof parsed === 'object') {
+    state = {
+      syncSpaces: parsed.syncSpaces || {},
+      syncBlobs: parsed.syncBlobs || {},
+      audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-200) : []
+    };
+  }
+} catch {}
+
+let txQueue = Promise.resolve();
+function transact(fn) {
+  const run = txQueue.then(async () => {
+    const result = await fn(state);
+    const tmp = STATE_FILE + '.' + crypto.randomUUID() + '.tmp';
+    await fs.writeFile(tmp, JSON.stringify(state), { encoding: 'utf8', mode: 0o600 });
+    await fs.rename(tmp, STATE_FILE);
+    return result;
+  });
+  txQueue = run.catch(() => {});
+  return run;
+}
+
+function safeTokenEquals(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+function fail(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+function identifier(value) {
+  return typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,80}$/.test(value);
+}
+
+function bounded(value, max, nonEmpty = false) {
+  return typeof value === 'string' && value.length <= max && (!nonEmpty || value.trim().length > 0);
+}
+
+async function jsonBody(req, maxBytes = 48 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) throw fail('请求体超过上限。', 413);
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    throw fail('JSON 请求体格式无效。', 400);
+  }
+}
+
+function logEvent(s, actor, action, detail) {
+  s.audit ??= [];
+  s.audit.push({ at: new Date().toISOString(), actor, action, detail });
+  if (s.audit.length > 200) s.audit = s.audit.slice(-200);
+}
+
+const authFailures = new Map();
+const AUTH_WINDOW_MS = 10 * 60 * 1000;
+const AUTH_MAX_FAILS = 20;
+
+const loginFailures = new Map();
+const LOGIN_WINDOW_MS = 30 * 60 * 1000;
+const LOGIN_MAX_FAILS = 5;
+const MAX_TRACKED_IPS = 4096;
+const MAX_DOWNLOAD_TICKETS = 2048;
+
+function isTrustedProxyAddr(addr) {
+  const raw = String(addr || '').replace(/^::ffff:/, '');
+  if (raw === '127.0.0.1' || raw === '::1') return true;
+  if (raw.startsWith('10.') || raw.startsWith('192.168.')) return true;
+  const m = raw.match(/^172\.(\d+)\./);
+  return !!(m && Number(m[1]) >= 16 && Number(m[1]) <= 31);
+}
+
+function clientIp(req) {
+  const remote = String(req.socket?.remoteAddress || 'unknown').replace(/^::ffff:/, '');
+  if (isTrustedProxyAddr(remote)) {
+    const realIp = String(req.headers['x-real-ip'] || '').trim();
+    if (realIp) return realIp;
+    const fwdParts = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+    if (fwdParts.length) return fwdParts[fwdParts.length - 1];
+  }
+  return remote || 'unknown';
+}
+
+function pruneFailMap(map, windowMs) {
+  const now = Date.now();
+  if (map.size < MAX_TRACKED_IPS) return;
+  for (const [k, v] of map) {
+    if (now - v.firstAt > windowMs) map.delete(k);
+  }
+  while (map.size >= MAX_TRACKED_IPS) {
+    const oldest = map.keys().next().value;
+    if (!oldest) break;
+    map.delete(oldest);
+  }
+}
+
+function isAuthBlocked(ip) {
+  const entry = authFailures.get(ip);
+  if (!entry) return false;
+  if (Date.now() - entry.firstAt > AUTH_WINDOW_MS) { authFailures.delete(ip); return false; }
+  return entry.count >= AUTH_MAX_FAILS;
+}
+
+function noteAuthFail(ip) {
+  pruneFailMap(authFailures, AUTH_WINDOW_MS);
+  const now = Date.now();
+  const entry = authFailures.get(ip);
+  if (!entry || now - entry.firstAt > AUTH_WINDOW_MS) authFailures.set(ip, { count: 1, firstAt: now });
+  else entry.count += 1;
+}
+
+function isLoginBlocked(ip) {
+  const entry = loginFailures.get(ip);
+  if (!entry) return false;
+  if (Date.now() - entry.firstAt > LOGIN_WINDOW_MS) { loginFailures.delete(ip); return false; }
+  return entry.count >= LOGIN_MAX_FAILS;
+}
+
+function noteLoginFail(ip) {
+  pruneFailMap(loginFailures, LOGIN_WINDOW_MS);
+  const now = Date.now();
+  const entry = loginFailures.get(ip);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) loginFailures.set(ip, { count: 1, firstAt: now });
+  else entry.count += 1;
+}
+
+function applyCorsHeaders(req, res) {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin || !CORS_ORIGINS.has(origin)) return false;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Range');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Type, Content-Range, Accept-Ranges');
+  res.setHeader('Access-Control-Max-Age', '600');
+  return true;
+}
+
+async function readActiveDownloadPasscode() {
+  try {
+    const raw = await fs.readFile(path.join(DOWNLOADS_DIR, '.passcode'), 'utf8');
+    const code = raw.split(/\r?\n/)[0].trim();
+    if (code) return code;
+  } catch {}
+  return ENV_DOWNLOAD_PASSCODE;
+}
+
+function safeDownloadName(name) {
+  return typeof name === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,140}$/.test(name) && !name.includes('..');
+}
+
+function issueDownloadTicket(fileName) {
+  const now = Date.now();
+  for (const [k, v] of downloadTickets) {
+    if (now > v.expiresAt) downloadTickets.delete(k);
+  }
+  while (downloadTickets.size >= MAX_DOWNLOAD_TICKETS) {
+    const oldest = downloadTickets.keys().next().value;
+    if (!oldest) break;
+    downloadTickets.delete(oldest);
+  }
+  const ticket = 'dl_' + crypto.randomBytes(24).toString('hex');
+  downloadTickets.set(ticket, { fileName, expiresAt: now + DOWNLOAD_TICKET_TTL_MS });
+  return ticket;
+}
+
+async function handleDownloadRoutes(req, res, url, route) {
+  if (route === '/api/downloads/ticket' && req.method === 'POST') {
+    const ip = clientIp(req);
+    if (isAuthBlocked(ip)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '600' });
+      res.end(JSON.stringify({ error: '尝试次数过多，请 10 分钟后重试。' }));
+      return true;
+    }
+    const activeCode = await readActiveDownloadPasscode();
+    if (!activeCode) {
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '服务器直连下载通道暂未开放，请使用 GitHub 官方通道下载。' }));
+      return true;
+    }
+    try {
+      const body = await jsonBody(req, 8 * 1024);
+      const fileName = String(body.file || '').trim();
+      const passcode = String(body.passcode || '').trim();
+      if (!safeDownloadName(fileName)) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '无效的下载文件名。' }));
+        return true;
+      }
+      if (!passcode || !safeTokenEquals(passcode, activeCode)) {
+        noteAuthFail(ip);
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '临时提取码无效或已失效，请联系站长获取最新提取码。' }));
+        return true;
+      }
+      const target = path.resolve(DOWNLOADS_DIR, fileName);
+      if (target !== DOWNLOADS_DIR && !target.startsWith(DOWNLOADS_DIR + path.sep)) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '禁止访问该路径。' }));
+        return true;
+      }
+      let st;
+      try { st = await fs.stat(target); } catch {}
+      if (!st?.isFile()) {
+        res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: `服务器尚未放置该安装包（${fileName}），请使用 GitHub 官方通道下载。` }));
+        return true;
+      }
+      authFailures.delete(ip);
+      const ticket = issueDownloadTicket(fileName);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        ok: true,
+        file: fileName,
+        size: st.size,
+        expiresInSec: Math.round(DOWNLOAD_TICKET_TTL_MS / 1000),
+        url: `/api/downloads/file/${encodeURIComponent(fileName)}?ticket=${encodeURIComponent(ticket)}`
+      }));
+    } catch (err) {
+      res.writeHead(err.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message || '下载请求无效。' }));
+    }
+    return true;
+  }
+
+  if (route.startsWith('/api/downloads/file/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    let fileName = '';
+    try {
+      fileName = decodeURIComponent(route.slice('/api/downloads/file/'.length));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '无效的下载路径编码。' }));
+      return true;
+    }
+    if (!safeDownloadName(fileName)) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '无效的下载文件名。' }));
+      return true;
+    }
+    const ticket = String(url.searchParams.get('ticket') || '').trim();
+    const entry = downloadTickets.get(ticket);
+    if (!entry || entry.fileName !== fileName || Date.now() > entry.expiresAt) {
+      if (entry && Date.now() > entry.expiresAt) downloadTickets.delete(ticket);
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '下载凭证已过期或无效，请重新输入临时提取码。' }));
+      return true;
+    }
+    const target = path.resolve(DOWNLOADS_DIR, fileName);
+    let st;
+    try { st = await fs.stat(target); } catch {}
+    if (!target.startsWith(DOWNLOADS_DIR + path.sep) || !st?.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '安装包不存在。' }));
+      return true;
+    }
+    const total = st.size;
+    const range = String(req.headers.range || '');
+    const commonHeaders = {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${fileName}"`,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store'
+    };
+    const pipeSafe = (stream) => {
+      stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+      res.on('close', () => { stream.destroy(); });
+      stream.pipe(res);
+    };
+    if (range.startsWith('bytes=')) {
+      const m = range.match(/^bytes=(\d*)-(\d*)$/);
+      if (m) {
+        const start = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2] || 0));
+        const end = m[2] ? Math.min(total - 1, Number(m[2])) : total - 1;
+        if (start >= 0 && start <= end && end < total) {
+          res.writeHead(206, {
+            ...commonHeaders,
+            'Content-Range': `bytes ${start}-${end}/${total}`,
+            'Content-Length': String(end - start + 1)
+          });
+          if (req.method === 'HEAD') { res.end(); return true; }
+          pipeSafe(createReadStream(target, { start, end }));
+          return true;
+        }
+      }
+      res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+      res.end();
+      return true;
+    }
+    res.writeHead(200, { ...commonHeaders, 'Content-Length': String(total) });
+    if (req.method === 'HEAD') { res.end(); return true; }
+    pipeSafe(createReadStream(target));
+    return true;
+  }
+
+  return false;
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    let url;
+    try {
+      url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '无效的请求 URL。' }));
+      return;
+    }
+    const route = url.pathname;
+    const corsAllowed = applyCorsHeaders(req, res);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(corsAllowed ? 204 : 403);
+    res.end();
+    return;
+  }
+
+  if (route === '/health' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: true, service: 'donote-sync-server', webAuthEnabled: !!(WEB_USER && WEB_AUTH_VERIFIER), uptimeSec: Math.round(process.uptime()) }));
+    return;
+  }
+
+  if (route === '/api/auth/login' && req.method === 'POST') {
+    const ip = clientIp(req);
+    if (isLoginBlocked(ip)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '1800' });
+      res.end(JSON.stringify({ error: '登录失败次数过多，请 30 分钟后重试。' }));
+      return;
+    }
+    if (!WEB_USER || !WEB_AUTH_VERIFIER) {
+      res.writeHead(501, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '服务器尚未配置网页端账号（DONOTE_WEB_USER / DONOTE_WEB_AUTH_VERIFIER），请先配置或切换为令牌登录。' }));
+      return;
+    }
+    try {
+      const body = await jsonBody(req, 16 * 1024);
+      const user = String(body.username || '').trim();
+      const authHash = String(body.authHash || '').trim().toLowerCase();
+      const userOk = safeTokenEquals(user.toLowerCase(), WEB_USER.toLowerCase());
+      const hashOk = /^[a-f0-9]{64}$/.test(authHash) && verifyWebAuthHash(authHash);
+      if (!userOk || !hashOk) {
+        noteLoginFail(ip);
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '账号或密码不正确。' }));
+        return;
+      }
+      loginFailures.delete(ip);
+      const { sessionToken, expiresAt } = issueWebSession(WEB_USER);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, token: sessionToken, username: WEB_USER, expiresAt: new Date(expiresAt).toISOString() }));
+    } catch (err) {
+      res.writeHead(err.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message || '登录请求无效。' }));
+    }
+    return;
+  }
+
+  if (route === '/api/auth/logout' && req.method === 'POST') {
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (token) webSessions.delete(token);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  if (route.startsWith('/api/downloads/')) {
+    if (await handleDownloadRoutes(req, res, url, route)) return;
+  }
+
+  if (route.startsWith('/api/sync/v1/')) {
+    const ip = clientIp(req);
+    if (isAuthBlocked(ip)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '600' });
+      res.end(JSON.stringify({ error: '鉴权失败次数过多，请 10 分钟后重试。' }));
+      return;
+    }
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (!safeTokenEquals(token, SYNC_TOKEN) && !isValidWebSession(token)) {
+      noteAuthFail(ip);
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '访问令牌无效或未提供。' }));
+      return;
+    }
+    authFailures.delete(ip);
+
+    try {
+      await handleSyncV1({
+        req,
+        res,
+        url,
+        route,
+        who: { role: 'owner' },
+        owner: () => {},
+        fail,
+        identifier,
+        bounded,
+        jsonBody,
+        transact,
+        getState: () => state,
+        log: logEvent,
+        syncStore,
+        reply: (data, code = 200) => {
+          res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(data));
+        }
+      });
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(err.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: err.message || '同步服务内部错误。' }));
+      }
+    }
+    return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ error: 'Not Found' }));
+  } catch (err) {
+    console.error('[DoNote Sync] Unhandled request error:', err?.message || err);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '服务器内部错误。' }));
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  }
+});
+
+server.requestTimeout = 0;
+server.headersTimeout = 60_000;
+server.keepAliveTimeout = 65_000;
+
+server.listen(PORT, HOST, () => {
+  console.log(`[DoNote Sync] Listening on http://${HOST}:${PORT} | dataDir=${DATA_DIR}`);
+});
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    server.close(() => process.exit(0));
+  });
+}

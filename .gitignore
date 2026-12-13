@@ -5,12 +5,24 @@
 !/README.md
 !/jsconfig.json
 !/docs/
+!/deploy/
+!/web/
 !/tools/
 !/work/
+
+/deploy/*
+!/deploy/sync-server/
+/deploy/sync-server/data/
+/deploy/sync-server/downloads/
+/deploy/sync-server/site/
+/deploy/sync-server/web-app/
+/deploy/sync-server/caddy_data/
+/deploy/sync-server/caddy_config/
 
 /tools/*
 !/tools/release.ps1
 !/tools/tests/
+!/tools/cloud-console/
 
 /work/*
 !/work/desktop/
