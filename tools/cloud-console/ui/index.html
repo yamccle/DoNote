@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="console-token" content="__CONSOLE_TOKEN__" />
+  <title>DoNote Cloud Console — 私有云可视化控制台</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand-icon-32.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      var t = localStorage.getItem('donote-console-theme') || 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <div class="shell">
+    <!-- 左侧 6 栏导航 -->
+    <aside class="sidebar" aria-label="控制台导航">
+      <div class="brand">
+        <img class="brand-icon" src="/assets/brand-icon.webp" alt="" width="28" height="28" />
+        <div class="brand-text">
+          <span class="brand-wm">
+            <img class="wm-light" src="/assets/wordmark-light.webp" alt="DoNote" height="19" />
+            <img class="wm-dark" src="/assets/wordmark-dark.webp" alt="DoNote" height="19" />
+          </span>
+          <span class="brand-sub">Cloud Console</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="navList">
+        <button type="button" class="nav-btn active" data-view="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+          <span>总览仪表盘</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="security">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+          <span>安全与配置</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>安装包与提取码</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="storage">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+          <span>存储与 DNE2</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="deploy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          <span>官网与 HTTPS</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="logs">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+          <span>实时日志与快照</span>
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <button type="button" id="openConnModalBtn" class="conn-card" title="点击修改 SSH 服务器连接设置">
+          <div class="conn-row">
+            <i id="connDot" class="dot"></i>
+            <strong id="connHostLabel">47.102.62.49</strong>
+          </div>
+          <div id="connMetaLabel" class="conn-meta">免密 SSH · 点击配置主机</div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 右侧主列 -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">总览仪表盘</h1>
+          <span id="statusPill" class="pill">连接检测中…</span>
+        </div>
+        <div class="topbar-right">
+          <span id="lastSyncLabel" class="meta-text"></span>
+          <button type="button" id="refreshBtn" class="btn btn-secondary">刷新数据</button>
+          <button type="button" id="themeBtn" class="icon-btn" title="切换亮/暗主题">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="stage" class="stage"></main>
+    </div>
+  </div>
+
+  <!-- 主机连接配置弹窗 -->
+  <div id="connModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="SSH 服务器连接配置">
+    <div class="modal-box">
+      <div class="modal-head">
+        <strong>SSH 服务器连接配置（公网零暴露）</strong>
+        <button type="button" class="btn btn-ghost" data-close-modal>关闭</button>
+      </div>
+      <form id="connForm" class="modal-body">
+        <div class="field">
+          <label for="cfgHost">服务器 IP 或域名</label>
+          <input id="cfgHost" class="input" type="text" required placeholder="47.102.62.49" />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="cfgUser">SSH 用户名</label>
+            <input id="cfgUser" class="input" type="text" required placeholder="root" />
+          </div>
+          <div class="field">
+            <label for="cfgPort">SSH 端口</label>
+            <input id="cfgPort" class="input" type="number" min="1" max="65535" value="22" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="cfgRemoteDir">远端部署目录</label>
+          <input id="cfgRemoteDir" class="input" type="text" required placeholder="/opt/donote-sync" />
+        </div>
+        <div class="field">
+          <label for="cfgKey">私钥路径（留空默认使用本机 ~/.ssh/id_ed25519）</label>
+          <input id="cfgKey" class="input" type="text" placeholder="留空自动使用系统默认免密密钥" />
+        </div>
+        <div id="connTestResult" class="notice" hidden></div>
+        <div class="modal-actions">
+          <button type="button" id="testConnBtn" class="btn btn-secondary">测试免密连通</button>
+          <button type="submit" class="btn btn-primary">保存并刷新</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 通用二次确认弹窗 -->
+  <div id="confirmModal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="modal-box" style="width:min(440px,100%)">
+      <div class="modal-head">
+        <strong id="confirmTitle">确认操作</strong>
+        <button type="button" class="btn btn-ghost" data-close-modal>取消</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmBody" style="margin:0 0 18px;font-size:0.88rem;color:var(--muted)"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
+          <button type="button" id="confirmOkBtn" class="btn btn-primary">确认执行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
