@@ -401,6 +401,39 @@
   getStyle,
   setStyle,
   preview(styleId){playSplash({preview:true,styleId:styleId||getStyle()});},
-  options:Object.values(STYLES).map(({id,label})=>({id,label}))
+  registerExternalStyle(id,cfg){
+   if(!id||!cfg||Object.hasOwn(STYLES,id))return false;
+   STYLES[id]={
+    id,
+    label:String(cfg.label||id),
+    duration:Math.max(1800,Math.min(4000,Number(cfg.duration)||2720)),
+    festive:cfg.festive!==false,
+    subtitle:String(cfg.subtitle||''),
+    inkLight:Array.isArray(cfg.inkLight)&&cfg.inkLight.length>=4?cfg.inkLight:STYLES.classic.inkLight,
+    inkDark:Array.isArray(cfg.inkDark)&&cfg.inkDark.length>=4?cfg.inkDark:STYLES.classic.inkDark,
+    goldLight:String(cfg.goldLight||'#d4a64a'),
+    goldDark:String(cfg.goldDark||'#dfb866'),
+    snowLight:String(cfg.snowLight||'rgba(212, 166, 74, 0.44)'),
+    snowDark:String(cfg.snowDark||'rgba(223, 184, 102, 0.70)'),
+    bokehLight:Array.isArray(cfg.bokehLight)&&cfg.bokehLight.length>=2?cfg.bokehLight:['rgba(212,166,74,0.18)','rgba(197,83,66,0.10)'],
+    bokehDark:Array.isArray(cfg.bokehDark)&&cfg.bokehDark.length>=2?cfg.bokehDark:['rgba(223,184,102,0.16)','rgba(87,196,179,0.12)'],
+    subLight:String(cfg.subLight||'#6b492c'),
+    subDark:String(cfg.subDark||'#dfb866'),
+    external:true
+   };
+   const sel=document.getElementById('desktopSplashStyle');
+   if(sel&&!sel.querySelector('option[value="'+CSS.escape(id)+'"]')){
+    const opt=document.createElement('option');opt.value=id;opt.textContent=STYLES[id].label;opt.dataset.externalSplash='1';sel.append(opt);
+   }
+   return true;
+  },
+  unregisterExternalStyle(id){
+   if(!id||!STYLES[id]?.external)return;
+   delete STYLES[id];
+   const sel=document.getElementById('desktopSplashStyle');
+   const opt=sel?.querySelector('option[value="'+CSS.escape(id)+'"][data-external-splash]');
+   if(opt)opt.remove();
+  },
+  get options(){return Object.values(STYLES).map(({id,label})=>({id,label}));}
  };
 }

@@ -491,10 +491,19 @@ internal sealed partial class WorkspaceWindow
                     chromeToolTip.SetToolTip(chromeSettingsButton, updateAvailableIndicator
                         ? (chromeEnglish ? "Preferences · Update available" : "偏好设置 · 发现新版本可更新")
                         : (chromeEnglish ? "Preferences" : "偏好设置"));
+                if (chromeAiStatus != null)
+                    chromeToolTip.SetToolTip(chromeAiStatus, chromeEnglish
+                        ? "AI Connected · Open AI Manager"
+                        : "AI 已连接 · 打开 AI 管理");
                 if (chromeNew != null)
                     chromeToolTip.SetToolTip(chromeNew, chromeEnglish ? "New Note (Ctrl+N)" : "新建记录 (Ctrl+N)");
                 if (chromeStudio != null)
                     chromeToolTip.SetToolTip(chromeStudio, chromeEnglish ? "Research Studio (Ctrl+Shift+S)" : "课题研究工坊 · 多资料 AI 实证问答与对比 (Ctrl+Shift+S)");
+            }
+            if (chromeSection != null)
+            {
+                if (chromeEnglish && chromeSection.Text == "总览") chromeSection.Text = "Overview";
+                else if (!chromeEnglish && chromeSection.Text == "Overview") chromeSection.Text = "总览";
             }
             if (adaptChromeLayout != null) adaptChromeLayout();
             return true;
@@ -510,28 +519,37 @@ internal sealed partial class WorkspaceWindow
             if (chromeSettingsButton != null)
             {
                 if (chromeToolTip != null)
-                    chromeToolTip.SetToolTip(chromeSettingsButton, updateAvailableIndicator ? "偏好设置 · 发现新版本可更新" : "偏好设置");
+                    chromeToolTip.SetToolTip(chromeSettingsButton, updateAvailableIndicator
+                        ? (chromeEnglish ? "Preferences · Update available" : "偏好设置 · 发现新版本可更新")
+                        : (chromeEnglish ? "Preferences" : "偏好设置"));
                 chromeSettingsButton.Invalidate();
             }
             return true;
         }
         const string prefix = "chrome:";
         if (command == null || !command.StartsWith(prefix, StringComparison.Ordinal)) return false;
-        string[] parts = command.Split(new[] { ':' }, 4);
+        string[] parts = command.Split(new[] { ':' }, 7);
         if (parts.Length >= 3 && (parts[1] == "dark" || parts[1] == "light") && parts[2].Length <= 1500)
         {
             string section = Uri.UnescapeDataString(parts[2]);
-            Color? background = null;
-            if (parts.Length == 4 && parts[3].Length == 7 && parts[3][0] == '#')
-            {
-                int rgb;
-                if (int.TryParse(parts[3].Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb))
-                    background = Color.FromArgb((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
-            }
+            Color? background = TryParseHexColor(parts, 3);
+            Color? customText = TryParseHexColor(parts, 4);
+            Color? customAccent = TryParseHexColor(parts, 5);
+            Color? customDivider = TryParseHexColor(parts, 6);
             if (!string.IsNullOrWhiteSpace(section) && section.Length <= 160)
-                ApplyChromeState(parts[1] == "dark", section, background);
+                ApplyChromeState(parts[1] == "dark", section, background, customText, customAccent, customDivider);
         }
         return true;
+    }
+
+    private static Color? TryParseHexColor(string[] parts, int index)
+    {
+        if (parts == null || parts.Length <= index) return null;
+        string hex = parts[index];
+        if (string.IsNullOrEmpty(hex) || hex.Length != 7 || hex[0] != '#') return null;
+        int rgb;
+        if (!int.TryParse(hex.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb)) return null;
+        return Color.FromArgb((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     }
 
     private void SetAiConnectionIndicator(bool connected)
@@ -541,14 +559,14 @@ internal sealed partial class WorkspaceWindow
         if (adaptChromeLayout != null) adaptChromeLayout();
     }
 
-    private void ApplyChromeState(bool dark, string section, Color? background = null)
+    private void ApplyChromeState(bool dark, string section, Color? background = null, Color? customText = null, Color? customAccent = null, Color? customDivider = null)
     {
         if (chromePanel == null) return;
         // 前端未送达颜色时的兜底必须与 --paper 一致，否则标题栏与页面之间会留一道色差带。
         chromeBackground = background ?? (dark ? Color.FromArgb(15, 19, 26) : Color.FromArgb(246, 247, 249));
-        chromeText = dark ? Color.FromArgb(241, 245, 249) : Color.FromArgb(15, 23, 42);
-        chromeAccent = dark ? Color.FromArgb(96, 165, 250) : Color.FromArgb(37, 99, 235);
-        chromeDivider = MixChromeColor(chromeBackground, chromeText, dark ? 14 : 10);
+        chromeText = customText ?? (dark ? Color.FromArgb(241, 245, 249) : Color.FromArgb(15, 23, 42));
+        chromeAccent = customAccent ?? (dark ? Color.FromArgb(96, 165, 250) : Color.FromArgb(37, 99, 235));
+        chromeDivider = customDivider ?? MixChromeColor(chromeBackground, chromeText, dark ? 14 : 10);
         Color hover = MixChromeColor(chromeBackground, chromeText, 8);
         Color pressed = MixChromeColor(chromeBackground, chromeText, 14);
         BackColor = chromeBackground;

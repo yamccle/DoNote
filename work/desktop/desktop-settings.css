@@ -117,6 +117,12 @@
   box-shadow: none !important; color: var(--ink); font-size: 13px; outline: none; padding: 0 !important; margin: 0 !important;
 }
 #desktopSettings .settings-search-input::placeholder { color: var(--muted); }
+.settings-search-clear {
+  flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: var(--muted); font-size: 12px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.settings-search-clear:hover { background: var(--st-nav-active-bg); color: var(--ink); }
 
 .settings-nav {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin;
@@ -140,15 +146,14 @@
 }
 
 .settings-sidebar-foot {
-  flex: none; padding: 10px 12px 14px; border-top: 1px solid var(--st-border);
-  display: grid; gap: 8px;
+  flex: none; padding: 10px 12px 12px; border-top: 1px solid var(--st-border);
 }
 .settings-foot-link {
-  justify-self: start; padding: 4px 8px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;
+  margin-left: auto; flex: none; padding: 4px 9px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer;
 }
 .settings-foot-link:hover { background: var(--st-nav-hover-bg); color: var(--ink); }
-.settings-foot-brand { display: flex; align-items: center; gap: 9px; padding: 2px 6px; }
+.settings-foot-brand { display: flex; align-items: center; gap: 9px; padding: 2px 4px; }
 .settings-foot-brand img { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; flex: none; }
 .settings-foot-meta { min-width: 0; display: grid; gap: 1px; }
 .settings-foot-meta strong { font-size: 13px; font-weight: 650; color: var(--ink); line-height: 1.2; }
@@ -173,9 +178,9 @@
 
 .settings-panes {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin;
-  padding: 28px 44px 36px;
+  padding: 26px 36px 34px;
 }
-.settings-pane, .settings-search-banner { max-width: 660px; margin: 0 auto; }
+.settings-pane, .settings-search-banner { max-width: 696px; margin: 0 auto; }
 .settings-pane { display: grid; gap: 22px; align-content: start; }
 #desktopSettings.is-searching .settings-pane + .settings-pane { margin-top: 16px; }
 .settings-search-banner { margin-bottom: 14px; display: grid; gap: 4px; }
@@ -247,9 +252,9 @@ button.settings-row:disabled { opacity: 0.56; cursor: default; }
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
 }
 
-.settings-palette-pills { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.settings-palette-pills { display: inline-flex; align-items: center; gap: 5px; flex-wrap: nowrap; justify-content: flex-end; flex: none; }
 .settings-palette-btn {
-  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
   border-radius: 999px; border: 1px solid var(--st-border);
   background: var(--st-card-bg); color: var(--text-soft);
   font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
@@ -328,7 +333,7 @@ button.settings-row:disabled { opacity: 0.56; cursor: default; }
   .settings-panes { padding: 18px 18px 26px; }
   .settings-page-head { padding-right: 0; }
   .settings-row { flex-wrap: wrap; gap: 10px; }
-  .settings-seg, .settings-palette-pills, .settings-inline-actions, .settings-inline-langs { justify-content: flex-start; }
+  .settings-seg, .settings-palette-pills, .settings-inline-actions, .settings-inline-langs { justify-content: flex-start; flex-wrap: wrap; }
 }
 @media (max-width: 560px) {
   .settings-choice-grid { grid-template-columns: minmax(0, 1fr); }

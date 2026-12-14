@@ -7,6 +7,7 @@
 !/docs/
 !/deploy/
 !/web/
+!/themes/
 !/tools/
 !/work/
 
@@ -21,6 +22,7 @@
 
 /tools/*
 !/tools/release.ps1
+!/tools/create-theme-pack.mjs
 !/tools/tests/
 !/tools/cloud-console/
 

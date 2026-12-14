@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-14T00:00:00Z",
+  "themes": [
+    {
+      "id": "pixel-guild",
+      "name": "像素书院 · Pixel Guild",
+      "version": "1.1.0",
+      "author": "DoNote Official",
+      "description": "清透羊皮纸呼吸感 × 4px 雕刻胡桃木纹边条、16×16 全彩像素图标、四角金铆钉与可调参数学者猫头鹰助手",
+      "hasScripts": true,
+      "downloadUrl": "https://donote.top/themes/pixel-guild-1.1.0.dntheme",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

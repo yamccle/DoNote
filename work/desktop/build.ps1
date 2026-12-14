@@ -93,7 +93,7 @@ $captionResources = @(
     "/resource:$PSScriptRoot\caption-wordmark.png,DoNote.CaptionWordmark.png"
     "/resource:$PSScriptRoot\caption-wordmark-dark.png,DoNote.CaptionWordmark.Dark.png"
 )
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$Output\DoNote.exe" "/win32icon:$iconPath" "/win32manifest:$PSScriptRoot\app.manifest" @captionResources /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Net.Http.dll /reference:System.Security.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/reference:$core" "/reference:$forms" "$PSScriptRoot\Program.cs" "$PSScriptRoot\DesktopDiagnostics.cs" "$PSScriptRoot\VideoTranscribe.cs" "$PSScriptRoot\VideoSubtitleTranslation.cs" "$PSScriptRoot\AiCredentials.cs" "$PSScriptRoot\AiModelServices.cs" "$PSScriptRoot\AiPortableVault.cs" "$PSScriptRoot\AiChatProxy.cs" "$PSScriptRoot\AiReasoning.cs" "$PSScriptRoot\AiCredentialStore.cs" "$PSScriptRoot\WindowChrome.cs" "$PSScriptRoot\WebPageWindow.cs" "$PSScriptRoot\TranslationProviders.cs" "$PSScriptRoot\LocalLlmTranslation.cs" "$PSScriptRoot\LargeBackup.cs" "$PSScriptRoot\CloudBackup.cs" "$PSScriptRoot\CloudBackupTransport.cs" "$PSScriptRoot\FolderSync.cs" "$PSScriptRoot\PrivateSyncHost.cs" "$PSScriptRoot\MinerUReflow.cs" "$PSScriptRoot\DocumentTranslation.cs" "$PSScriptRoot\InstallationLayoutMigration.cs" "$PSScriptRoot\LocalUpdate.cs" "$PSScriptRoot\UpdateSignature.cs" "$PSScriptRoot\OnlineUpdatePlan.cs" "$PSScriptRoot\UpdatePackage.cs"
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$Output\DoNote.exe" "/win32icon:$iconPath" "/win32manifest:$PSScriptRoot\app.manifest" @captionResources /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Net.Http.dll /reference:System.Security.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/reference:$core" "/reference:$forms" "$PSScriptRoot\Program.cs" "$PSScriptRoot\DesktopDiagnostics.cs" "$PSScriptRoot\VideoTranscribe.cs" "$PSScriptRoot\VideoSubtitleTranslation.cs" "$PSScriptRoot\AiCredentials.cs" "$PSScriptRoot\AiModelServices.cs" "$PSScriptRoot\AiPortableVault.cs" "$PSScriptRoot\AiChatProxy.cs" "$PSScriptRoot\AiReasoning.cs" "$PSScriptRoot\AiCredentialStore.cs" "$PSScriptRoot\WindowChrome.cs" "$PSScriptRoot\ThemePackHost.cs" "$PSScriptRoot\ThemePackSync.cs" "$PSScriptRoot\WebPageWindow.cs" "$PSScriptRoot\TranslationProviders.cs" "$PSScriptRoot\LocalLlmTranslation.cs" "$PSScriptRoot\LargeBackup.cs" "$PSScriptRoot\CloudBackup.cs" "$PSScriptRoot\CloudBackupTransport.cs" "$PSScriptRoot\FolderSync.cs" "$PSScriptRoot\PrivateSyncHost.cs" "$PSScriptRoot\MinerUReflow.cs" "$PSScriptRoot\DocumentTranslation.cs" "$PSScriptRoot\InstallationLayoutMigration.cs" "$PSScriptRoot\LocalUpdate.cs" "$PSScriptRoot\UpdateSignature.cs" "$PSScriptRoot\OnlineUpdatePlan.cs" "$PSScriptRoot\UpdatePackage.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Desktop compilation failed.' }
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$Output\DoNoteUpdater.exe" "/win32icon:$iconPath" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$PSScriptRoot\UpdateHost.cs" "$PSScriptRoot\UpdatePackage.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Updater compilation failed.' }
@@ -171,6 +171,20 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../video-runtime-build/bilingua
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination $Output
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '开始使用.md'),(Join-Path $PSScriptRoot '视频字幕使用说明.md'),(Join-Path $PSScriptRoot '视频模型下载说明.md'),(Join-Path $PSScriptRoot '本地离线翻译模型说明.md'),(Join-Path $PSScriptRoot '模型目录说明.md'),(Join-Path $PSScriptRoot 'MinerU智能排版说明.md'),(Join-Path $PSScriptRoot '../ai-bridge/AI接入指南.md') -Destination $docs
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '使用说明.md') -Destination $docs
+$themeSdkDoc = Join-Path $PSScriptRoot '../../docs/THEME-SDK.md'
+if (Test-Path -LiteralPath $themeSdkDoc) { Copy-Item -LiteralPath $themeSdkDoc -Destination $docs }
+$themeSchemaDoc = Join-Path $PSScriptRoot '../../docs/theme-pack-v1.schema.json'
+if (Test-Path -LiteralPath $themeSchemaDoc) { Copy-Item -LiteralPath $themeSchemaDoc -Destination $docs }
+$bundledThemesSrc = Join-Path $PSScriptRoot '../../themes'
+if (Test-Path -LiteralPath $bundledThemesSrc) {
+    $bundledThemesDst = Join-Path $Output 'bundled-themes'
+    $null = New-Item -ItemType Directory -Force $bundledThemesDst
+    Get-ChildItem -LiteralPath $bundledThemesSrc -Directory | ForEach-Object {
+        if (Test-Path -LiteralPath (Join-Path $_.FullName 'theme.json')) {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $bundledThemesDst $_.Name) -Recurse -Force
+        }
+    }
+}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '重置为初始状态.cmd') -Destination $tools -ErrorAction SilentlyContinue
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'enable-vulkan-gpu.ps1') -Destination $tools -ErrorAction SilentlyContinue
 

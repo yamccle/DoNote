@@ -1,0 +1,171 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css 与 html[data-theme-pack="pixel-guild"]。
+ * [OUTPUT]: 完成阅读净土（PDF/Markdown/Milkdown）、研究工坊三态猫头鹰助手、知识脉络、成就殿宇与空间工作台的像素书院精修样式。
+ * [POS]: themes/pixel-guild 外置皮肤包全模块样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 阅读净土：外框精工，正文零锯齿 ── */
+:root[data-theme-pack="pixel-guild"] #reader.reader-enhanced {
+  --pdf-chrome: var(--pg-sidebar);
+  --pdf-canvas: var(--reader-bg);
+  --pdf-active: color-mix(in srgb, var(--pg-gold) 22%, var(--surface));
+  --pdf-control-radius: 2px;
+}
+:root[data-theme-pack="pixel-guild"] #reader.reader-enhanced .reader-chrome,
+:root[data-theme-pack="pixel-guild"] #reader.reader-enhanced .pdf-unified-toolbar {
+  border-bottom: 2px solid var(--pg-wood-dark);
+}
+:root[data-theme-pack="pixel-guild"] #reader.reader-enhanced .reader-tab.active {
+  background: var(--surface);
+  border: 1.5px solid var(--pg-wood-dark);
+  box-shadow: inset 0 2px 0 var(--pg-gold);
+}
+:root[data-theme-pack="pixel-guild"] .pdf-page {
+  box-shadow: 0 0 0 1.5px var(--pg-wood-dark), 4px 4px 0 rgba(44, 32, 22, 0.18);
+  border-radius: 0;
+}
+:root[data-theme-pack="pixel-guild"] .pdf-reflow-article,
+:root[data-theme-pack="pixel-guild"] .md-preview-body,
+:root[data-theme-pack="pixel-guild"] .milkdown,
+:root[data-theme-pack="pixel-guild"] .rich-editor,
+:root[data-theme-pack="pixel-guild"] .web-reader-article {
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── 研究工坊与三态像素猫头鹰助手 ── */
+:root[data-theme-pack="pixel-guild"] #researchStudioDialog.research-studio-dialog {
+  background: var(--paper);
+  border: 2px solid var(--pg-wood-dark);
+}
+:root[data-theme-pack="pixel-guild"] .studio-context-strip,
+:root[data-theme-pack="pixel-guild"] .studio-head {
+  background: var(--pg-sidebar);
+  border-bottom: 2px solid var(--pg-wood-dark);
+}
+:root[data-theme-pack="pixel-guild"] .studio-sources,
+:root[data-theme-pack="pixel-guild"] .studio-tools {
+  background: var(--pg-sidebar);
+  border-color: var(--pg-wood-dark);
+}
+:root[data-theme-pack="pixel-guild"] .pg-studio-owl-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--pg-sidebar) 55%, var(--paper));
+  border-bottom: 1px dashed var(--pg-hairline);
+  flex: none;
+}
+:root[data-theme-pack="pixel-guild"] .pg-studio-owl-avatar {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--pg-wood-dark);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--pg-gold-soft), 2px 2px 0 rgba(107, 73, 44, 0.16);
+}
+:root[data-theme-pack="pixel-guild"] .pg-studio-owl-bar[data-state="thinking"] .pg-owl-svg {
+  animation: pgOwlHop 0.7s steps(2, end) infinite;
+}
+@keyframes pgOwlHop {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="pixel-guild"] .pg-studio-owl-bar[data-state="thinking"] .pg-owl-svg {
+    animation: none;
+  }
+}
+:root[data-theme-pack="pixel-guild"] .pg-owl-bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--pg-wood-dark);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--pg-gold-soft);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+:root[data-theme-pack="pixel-guild"] .pg-owl-bubble::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 10px;
+  background: var(--surface);
+  border-top: 1.5px solid var(--pg-wood-dark);
+  border-bottom: 1.5px solid var(--pg-wood-dark);
+  border-left: 1.5px solid var(--pg-wood-dark);
+}
+:root[data-theme-pack="pixel-guild"] .pg-owl-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 2px;
+  border: 1px solid var(--pg-wood-dark);
+  background: color-mix(in srgb, var(--pg-gold) 30%, var(--surface));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+}
+:root[data-theme-pack="pixel-guild"] .pg-owl-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+:root[data-theme-pack="pixel-guild"] .studio-msg-assistant,
+:root[data-theme-pack="pixel-guild"] .studio-card,
+:root[data-theme-pack="pixel-guild"] .studio-empty,
+:root[data-theme-pack="pixel-guild"] .agui-hitl-card {
+  border-radius: 2px;
+  border: 1.5px solid var(--pg-wood-dark);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--pg-gold-soft), var(--pg-shadow-soft);
+}
+:root[data-theme-pack="pixel-guild"] .studio-cite,
+:root[data-theme-pack="pixel-guild"] .evidence-cite-pill,
+:root[data-theme-pack="pixel-guild"] .reader-ai-cite {
+  border-radius: 2px !important;
+  border: 1.5px solid var(--pg-gold) !important;
+  background: color-mix(in srgb, var(--pg-gold) 24%, var(--surface)) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* ── 空间工作台、成就殿宇与任务托盘 ── */
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild"] body {
+  background-color: var(--paper);
+  background-image: radial-gradient(var(--pg-dot) 1.2px, transparent 1.2px);
+  background-size: 16px 16px;
+}
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild"] .spatial-tab-strip {
+  background: var(--pg-sidebar);
+  border-bottom: 2px solid var(--pg-wood-dark);
+}
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild"] .spatial-tab.is-active {
+  background: var(--surface);
+  border: 1.5px solid var(--pg-wood-dark);
+  box-shadow: inset 0 2px 0 var(--pg-gold), var(--pg-shadow-soft);
+}
+:root[data-theme-pack="pixel-guild"] .toast,
+:root[data-theme-pack="pixel-guild"] #toast,
+:root[data-theme-pack="pixel-guild"] .window-tray,
+:root[data-theme-pack="pixel-guild"] .task-tray {
+  border-radius: 2px !important;
+  border: 2px solid var(--pg-wood-dark) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 0 0 0 1px var(--pg-gold-soft), var(--pg-shadow-hard) !important;
+}

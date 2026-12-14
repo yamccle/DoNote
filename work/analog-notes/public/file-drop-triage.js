@@ -48,7 +48,7 @@
 
   function hasExternalFiles(event) {
     if (typeof categoryDragTarget !== 'undefined' && categoryDragTarget) return false;
-    if (event.target?.closest?.('#widgetEditTop, #widgetEditSide')) return false;
+    if (event.target?.closest?.('#widgetEditTop, #widgetEditSide, #desktopSettings')) return false;
     if ($('editor')?.open && event.target?.closest?.('#editor')) return false;
     const types = Array.from(event.dataTransfer?.types || []);
     return types.includes('Files');
@@ -756,6 +756,7 @@
       if (document.getElementById('researchStudioDialog')?.open) return;
       if (!hasExternalFiles(event)) return;
       event.preventDefault();
+      if (await window.DoNoteThemePacks?.tryHandleDrop?.(event.dataTransfer, false)) { hideOverlay(); return; }
       const files = await readDroppedEntries(event.dataTransfer);
       if (!files.length) {
         hideOverlay();

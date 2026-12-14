@@ -41,6 +41,7 @@
 
   function syncVisualChoices() {
     const curStyle = document.documentElement.dataset.uiStyle || document.getElementById('desktopUiStyle')?.value || 'classic';
+    const curPalette = document.documentElement.dataset.palette || 'default';
     panel.querySelectorAll('[data-ui-style-choice]').forEach(card => {
       const active = card.dataset.uiStyleChoice === curStyle;
       card.setAttribute('aria-pressed', String(active));
@@ -49,11 +50,19 @@
     panel.querySelectorAll('[data-seg-for]').forEach(group => {
       const sel = document.getElementById(group.dataset.segFor);
       if (!sel) return;
+      const isExtPalette = group.dataset.segFor === 'desktopPalette' && curPalette.startsWith('ext:');
       group.querySelectorAll('[data-seg-value]').forEach(btn => {
-        const active = btn.dataset.segValue === sel.value;
+        const active = !isExtPalette && btn.dataset.segValue === sel.value;
         btn.setAttribute('aria-pressed', String(active));
         btn.classList.toggle('is-active', active);
       });
+      if (group.dataset.segFor === 'desktopPalette') {
+        const desc = document.getElementById('settingsPaletteDesc');
+        if (desc) {
+          const msg = isExtPalette ? '当前由下方外置皮肤包接管，点击任意色板可一键切回内置方案' : '内置五套经典学术纸面色调与强调色';
+          desc.textContent = window.DoNoteI18n?.translateText ? window.DoNoteI18n.translateText(msg) : msg;
+        }
+      }
     });
   }
 
@@ -73,7 +82,9 @@
       btn.addEventListener('click', event => {
         event.stopPropagation();
         const sel = document.getElementById(group.dataset.segFor);
-        if (!sel || sel.value === btn.dataset.segValue) return;
+        if (!sel) return;
+        const isExt = group.dataset.segFor === 'desktopPalette' && String(document.documentElement.dataset.palette || '').startsWith('ext:');
+        if (!isExt && sel.value === btn.dataset.segValue) return;
         sel.value = btn.dataset.segValue;
         sel.dispatchEvent(new Event('change'));
         syncVisualChoices();
@@ -112,7 +123,18 @@
   const palette = document.getElementById('desktopPalette');
   if (palette && window.DoNoteAppearance) {
     palette.value = document.documentElement.dataset.palette || 'default';
-    palette.onchange = () => { window.DoNoteAppearance.applyPalette(palette.value, true); syncVisualChoices(); };
+    palette.onchange = () => {
+      window.DoNoteAppearance.applyPalette(palette.value, true);
+      syncVisualChoices();
+      if (typeof toast === 'function') {
+        const label = palette.selectedOptions?.[0]?.textContent || palette.value;
+        toast(`色彩方案已切换为：${label}`);
+      }
+    };
+    window.addEventListener('donote-palette-change', () => {
+      palette.value = document.documentElement.dataset.palette || 'default';
+      syncVisualChoices();
+    });
   }
   const density = document.getElementById('desktopDensity');
   if (density && window.DoNoteAppearance?.applyDensity) {
@@ -175,6 +197,106 @@
       window.DoNoteStartupSplash?.preview?.(chosen);
     });
   }
+
+  const searchInput = document.getElementById('desktopSettingsSearch');
+  const searchClear = document.getElementById('desktopSettingsSearchClear');
+  const searchBanner = document.getElementById('desktopSettingsSearchBanner');
+  const searchTitle = document.getElementById('desktopSettingsSearchTitle');
+  const searchEmpty = document.getElementById('desktopSettingsSearchEmpty');
+  const setSearchHidden = (el, hide) => {
+    if (hide) {
+      if (!el.hidden) { el.dataset.searchHidden = '1'; el.hidden = true; }
+    } else if (el.dataset.searchHidden === '1') {
+      delete el.dataset.searchHidden;
+      el.hidden = false;
+    }
+  };
+  const applySettingsSearch = () => {
+    const q = (searchInput?.value || '').trim().toLowerCase();
+    if (searchClear) searchClear.hidden = !q;
+    const allPanes = [...panel.querySelectorAll('.settings-pane')];
+    panel.classList.toggle('is-searching', !!q);
+    if (searchBanner) searchBanner.hidden = !q;
+    if (!q) {
+      const activeGroup = panel.querySelector('[data-settings-group][aria-selected="true"]')?.dataset.settingsGroup || 'general';
+      for (const pane of allPanes) {
+        pane.hidden = pane.dataset.settingsPage !== activeGroup;
+        for (const head of pane.querySelectorAll('.settings-page-head')) head.hidden = false;
+        for (const el of pane.querySelectorAll('[data-search-hidden="1"]')) setSearchHidden(el, false);
+      }
+      if (searchEmpty) searchEmpty.hidden = true;
+      return;
+    }
+    let totalHits = 0;
+    for (const pane of allPanes) {
+      let paneHits = 0;
+      for (const hero of pane.querySelectorAll(':scope > .sync-hero-card, :scope > details.sync-fallback-fold')) {
+        const matchHero = (hero.textContent || '').toLowerCase().includes(q);
+        setSearchHidden(hero, !matchHero);
+        if (matchHero) paneHits++;
+      }
+      for (const block of pane.querySelectorAll('.settings-group-block')) {
+        let blockHits = 0;
+        const choiceGrid = block.querySelector('.settings-choice-grid');
+        if (choiceGrid) {
+          const matchChoice = (block.textContent || '').toLowerCase().includes(q);
+          setSearchHidden(choiceGrid, !matchChoice);
+          if (matchChoice) blockHits++;
+        }
+        if (block.id === 'desktopThemePacksBlock') {
+          const matchTheme = (block.textContent || '').toLowerCase().includes(q);
+          if (matchTheme) blockHits++;
+        } else {
+          for (const card of block.querySelectorAll('.settings-card')) {
+            const rows = [...card.querySelectorAll('.settings-row')];
+            if (!rows.length) {
+              const matchCard = (card.textContent || '').toLowerCase().includes(q);
+              setSearchHidden(card, !matchCard);
+              if (matchCard) blockHits++;
+            } else {
+              let cardHits = 0;
+              for (const row of rows) {
+                const match = (row.textContent || '').toLowerCase().includes(q);
+                setSearchHidden(row, !match);
+                if (match) cardHits++;
+              }
+              setSearchHidden(card, cardHits === 0);
+              blockHits += cardHits;
+            }
+          }
+        }
+        setSearchHidden(block, blockHits === 0);
+        paneHits += blockHits;
+      }
+      for (const head of pane.querySelectorAll('.settings-page-head')) head.hidden = true;
+      pane.hidden = paneHits === 0;
+      totalHits += paneHits;
+    }
+    if (searchTitle) searchTitle.textContent = `搜索 “${searchInput.value.trim()}” 的结果（${totalHits} 项）`;
+    if (searchEmpty) searchEmpty.hidden = totalHits > 0;
+  };
+  searchInput?.addEventListener('input', applySettingsSearch);
+  searchInput?.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && searchInput.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      searchInput.value = '';
+      applySettingsSearch();
+    }
+  });
+  searchClear?.addEventListener('click', event => {
+    event.stopPropagation();
+    if (!searchInput) return;
+    searchInput.value = '';
+    applySettingsSearch();
+    searchInput.focus();
+  });
+  panel.addEventListener('beforetoggle', event => {
+    if (event.newState === 'open' && searchInput && searchInput.value) {
+      searchInput.value = '';
+      applySettingsSearch();
+    }
+  });
 }
 
 {
@@ -319,61 +441,7 @@
       }
     });
 
-    const searchInput = document.getElementById('desktopSettingsSearch');
-    const searchBanner = document.getElementById('desktopSettingsSearchBanner');
-    const searchTitle = document.getElementById('desktopSettingsSearchTitle');
-    const searchEmpty = document.getElementById('desktopSettingsSearchEmpty');
     let returnToSettings = false;
-    const applySettingsSearch = () => {
-      const q = (searchInput?.value || '').trim().toLowerCase();
-      const panes = [...panel.querySelectorAll('.settings-pane')];
-      panel.classList.toggle('is-searching', !!q);
-      if (searchBanner) searchBanner.hidden = !q;
-      if (!q) {
-        const activeGroup = panel.querySelector('[data-settings-group][aria-selected="true"]')?.dataset.settingsGroup || 'general';
-        for (const pane of panes) {
-          pane.hidden = pane.dataset.settingsPage !== activeGroup;
-          for (const head of pane.querySelectorAll('.settings-page-head')) head.hidden = false;
-          for (const block of pane.querySelectorAll('.settings-group-block')) block.hidden = false;
-          for (const grid of pane.querySelectorAll('.settings-choice-grid')) grid.hidden = false;
-          for (const card of pane.querySelectorAll('.settings-card')) card.hidden = false;
-          for (const row of pane.querySelectorAll('.settings-row')) row.hidden = false;
-        }
-        if (searchEmpty) searchEmpty.hidden = true;
-        return;
-      }
-      let totalHits = 0;
-      for (const pane of panes) {
-        let paneHits = 0;
-        for (const block of pane.querySelectorAll('.settings-group-block')) {
-          let blockHits = 0;
-          const choiceGrid = block.querySelector('.settings-choice-grid');
-          if (choiceGrid) {
-            const matchChoice = (block.textContent || '').toLowerCase().includes(q);
-            choiceGrid.hidden = !matchChoice;
-            if (matchChoice) blockHits++;
-          }
-          for (const card of block.querySelectorAll('.settings-card')) {
-            let cardHits = 0;
-            for (const row of card.querySelectorAll('.settings-row')) {
-              const match = (row.textContent || '').toLowerCase().includes(q);
-              row.hidden = !match;
-              if (match) cardHits++;
-            }
-            card.hidden = cardHits === 0;
-            blockHits += cardHits;
-          }
-          block.hidden = blockHits === 0;
-          paneHits += blockHits;
-        }
-        for (const head of pane.querySelectorAll('.settings-page-head')) head.hidden = true;
-        pane.hidden = paneHits === 0;
-        totalHits += paneHits;
-      }
-      if (searchTitle) searchTitle.textContent = `搜索 “${searchInput.value.trim()}” 的结果（${totalHits} 项）`;
-      if (searchEmpty) searchEmpty.hidden = totalHits > 0;
-    };
-    searchInput?.addEventListener('input', applySettingsSearch);
     const subDialogIds = ['translationSettings', 'aiProviderHubDialog', 'videoCaptionSettings', 'aiManager', 'aboutDoNote', 'categoriesDialog', 'trashDialog', 'usersDialog'];
     for (const id of subDialogIds) {
       document.getElementById(id)?.addEventListener('close', () => {
@@ -391,7 +459,6 @@
       const open = event.newState === 'open';
       gear.setAttribute('aria-expanded', String(open));
       if (open) {
-        if (searchInput && searchInput.value) { searchInput.value = ''; applySettingsSearch(); }
         updateTheme();
         refreshSpeechFields();
         syncInlineLangs();

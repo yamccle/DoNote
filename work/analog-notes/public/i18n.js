@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 依赖 window.DoNoteI18nDict 与本地 localStorage 语言偏好，读取 DOM 界面节点。
- * [OUTPUT]: 挂载 window.DoNoteI18n，提供中/英双语即时无刷新切换、可逆 DOM 翻译、Toast 翻译与桌面宿主顶栏语言同步。
+ * [INPUT]: 依赖 window.DoNoteI18nDict（含核心与分域词典扩展）及 localStorage 语言偏好，读取并监听 DOM 界面节点。
+ * [OUTPUT]: 挂载 window.DoNoteI18n，提供中/英双语即时无刷新切换、动态词典注册、可逆 DOM/属性/标题翻译、Toast 翻译与桌面宿主顶栏语言同步。
  * [POS]: 国际化运行时引擎，严守 CSP 且跳过用户正文/代码/公式区，避免误改用户数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,11 +10,14 @@
   const STORAGE_KEY = 'donote-lang';
   const SUPPORTED = new Set(['zh-CN', 'en']);
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'PRE', 'CODE', 'TEXTAREA', 'SVG', 'MATH']);
+  const SKIP_ATTR_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'MATH']);
   const SKIP_SELECTOR = '.rich-content, .md-body, .md-edit-source, .katex, .card-title, .card-excerpt, .kt-node-title, .kt-doc-content, .agui-reasoning-body, .agui-tool-drawer, [contenteditable="true"], [data-no-i18n]';
   const ATTRS = ['placeholder', 'title', 'aria-label', 'label'];
+  const CJK_RE = /[\u4e00-\u9fff]/;
 
   const textOriginals = new WeakMap();
   const attrOriginals = new WeakMap();
+  let originalDocTitle = '';
   let currentLang = readSavedLang();
   let observer = null;
   let applying = false;
@@ -29,23 +32,59 @@
     return 'zh-CN';
   }
 
+  function ensureDict() {
+    if (!window.DoNoteI18nDict) {
+      window.DoNoteI18nDict = { EXACT: Object.create(null), PATTERNS: [] };
+    }
+    return window.DoNoteI18nDict;
+  }
+
+  function registerDict(part) {
+    if (!part || typeof part !== 'object') return;
+    const dict = ensureDict();
+    if (part.EXACT && typeof part.EXACT === 'object') {
+      Object.assign(dict.EXACT, part.EXACT);
+    }
+    if (Array.isArray(part.PATTERNS) && part.PATTERNS.length) {
+      dict.PATTERNS.push(...part.PATTERNS);
+    }
+    if (currentLang === 'en' && document.body) {
+      applyToTree(document.body);
+      syncDocumentTitle();
+      syncRailInitial();
+    }
+  }
+
+  function lookupExactOrPattern(text, dict) {
+    if (Object.prototype.hasOwnProperty.call(dict.EXACT, text)) {
+      return dict.EXACT[text];
+    }
+    const normalized = text.replace(/\s+/g, ' ');
+    if (normalized !== text && Object.prototype.hasOwnProperty.call(dict.EXACT, normalized)) {
+      return dict.EXACT[normalized];
+    }
+    for (const [re, rep] of dict.PATTERNS) {
+      if (re.test(text)) {
+        return typeof rep === 'function' ? text.replace(re, rep) : text.replace(re, rep);
+      }
+      if (normalized !== text && re.test(normalized)) {
+        return typeof rep === 'function' ? normalized.replace(re, rep) : normalized.replace(re, rep);
+      }
+    }
+    return null;
+  }
+
   function translateText(raw) {
     const dict = window.DoNoteI18nDict;
     if (!dict || currentLang !== 'en') return raw;
     const str = String(raw || '');
     const trimmed = str.trim();
-    if (!trimmed) return str;
-    const lead = str.slice(0, str.indexOf(trimmed));
-    const tail = str.slice(str.indexOf(trimmed) + trimmed.length);
-    if (Object.prototype.hasOwnProperty.call(dict.EXACT, trimmed)) {
-      return lead + dict.EXACT[trimmed] + tail;
-    }
-    for (const [re, rep] of dict.PATTERNS) {
-      if (re.test(trimmed)) {
-        const out = typeof rep === 'function' ? trimmed.replace(re, rep) : trimmed.replace(re, rep);
-        return lead + out + tail;
-      }
-    }
+    if (!trimmed || !CJK_RE.test(trimmed)) return str;
+    const leadIdx = str.indexOf(trimmed);
+    const lead = str.slice(0, leadIdx);
+    const tail = str.slice(leadIdx + trimmed.length);
+    const hit = lookupExactOrPattern(trimmed, dict);
+    if (hit !== null) return lead + hit + tail;
     return str;
   }
 
@@ -56,19 +95,41 @@
   }
 
   function processElementAttrs(el) {
-    if (!el || el.nodeType !== 1 || SKIP_TAGS.has(el.tagName)) return;
+    if (!el || el.nodeType !== 1 || SKIP_ATTR_TAGS.has(el.tagName)) return;
     if (el.closest?.('[data-no-i18n]')) return;
     let map = attrOriginals.get(el);
     for (const attr of ATTRS) {
       if (!el.hasAttribute(attr)) continue;
-      const val = el.getAttribute(attr);
+      const val = el.getAttribute(attr) || '';
       if (currentLang === 'en') {
         if (!map) { map = {}; attrOriginals.set(el, map); }
-        if (!(attr in map)) map[attr] = val;
+        if (!(attr in map)) {
+          if (!CJK_RE.test(val)) continue;
+          map[attr] = val;
+        } else if (CJK_RE.test(val) && val !== translateText(map[attr])) {
+          // 业务逻辑在英文态下动态更新了中文属性时，同步刷新原值映射，避免回滚到旧文案。
+          map[attr] = val;
+        }
         const translated = translateText(map[attr]);
         if (translated !== val) el.setAttribute(attr, translated);
       } else if (map && attr in map) {
         if (val !== map[attr]) el.setAttribute(attr, map[attr]);
+      }
+    }
+    if (el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit') && el.value) {
+      if (currentLang === 'en') {
+        if (!map) { map = {}; attrOriginals.set(el, map); }
+        if (!('__value' in map)) {
+          if (CJK_RE.test(el.value)) map.__value = el.value;
+        } else if (CJK_RE.test(el.value) && el.value !== translateText(map.__value)) {
+          map.__value = el.value;
+        }
+        if ('__value' in map) {
+          const translated = translateText(map.__value);
+          if (translated !== el.value) el.value = translated;
+        }
+      } else if (map && '__value' in map && el.value !== map.__value) {
+        el.value = map.__value;
       }
     }
   }
@@ -80,7 +141,9 @@
     const cur = node.nodeValue || '';
     if (currentLang === 'en') {
       if (!textOriginals.has(node)) {
-        if (!/[\u4e00-\u9fff]/.test(cur)) return;
+        if (!CJK_RE.test(cur)) return;
+        textOriginals.set(node, cur);
+      } else if (CJK_RE.test(cur) && cur !== translateText(textOriginals.get(node))) {
         textOriginals.set(node, cur);
       }
       const orig = textOriginals.get(node);
@@ -124,9 +187,14 @@
       rafId = 0;
       const batch = [...pendingNodes];
       pendingNodes.clear();
+      let railTouched = false;
       for (const n of batch) {
-        if (n.isConnected) applyToTree(n);
+        if (!n.isConnected) continue;
+        if (!railTouched && n.nodeType === 1 && n.closest?.('#workspaceRail')) railTouched = true;
+        else if (!railTouched && n.nodeType === 3 && n.parentElement?.closest?.('#workspaceRail')) railTouched = true;
+        applyToTree(n);
       }
+      if (railTouched && currentLang === 'en') syncRailInitial();
     });
   }
 
@@ -137,7 +205,7 @@
       for (const m of mutations) {
         if (m.type === 'characterData' && m.target) {
           if (textOriginals.has(m.target) && m.target.nodeValue !== translateText(textOriginals.get(m.target))) {
-            if (/[\u4e00-\u9fff]/.test(m.target.nodeValue || '')) textOriginals.set(m.target, m.target.nodeValue);
+            if (CJK_RE.test(m.target.nodeValue || '')) textOriginals.set(m.target, m.target.nodeValue);
           }
           pendingNodes.add(m.target);
         } else if (m.type === 'childList') {
@@ -163,6 +231,13 @@
         window.chrome.webview.postMessage('ui-lang:' + lang);
       }
     } catch {}
+  }
+
+  function syncDocumentTitle() {
+    if (!originalDocTitle && document.title) originalDocTitle = document.title;
+    if (!originalDocTitle) return;
+    const nextTitle = currentLang === 'en' ? translateText(originalDocTitle) : originalDocTitle;
+    if (document.title !== nextTitle) document.title = nextTitle;
   }
 
   function wrapToast() {
@@ -200,6 +275,7 @@
     if (document.body) {
       ensureObserver();
       applyToTree(document.body);
+      syncDocumentTitle();
       syncRailInitial();
     }
     window.dispatchEvent(new CustomEvent('donote-lang-changed', { detail: { lang: next } }));
@@ -214,8 +290,9 @@
     if (currentLang === 'en') {
       ensureObserver();
       applyToTree(document.body);
+      syncDocumentTitle();
       syncRailInitial();
-      setTimeout(() => { applyToTree(document.body); syncRailInitial(); }, 350);
+      setTimeout(() => { applyToTree(document.body); syncDocumentTitle(); syncRailInitial(); }, 350);
     }
   };
 
@@ -227,6 +304,8 @@
     setLang: lang => applyLanguage(lang, { persist: true }),
     isEn: () => currentLang === 'en',
     translateText,
-    applyToTree
+    t: translateText,
+    applyToTree,
+    registerDict
   };
 })();

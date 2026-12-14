@@ -286,6 +286,7 @@ internal sealed partial class WorkspaceWindow : Form
             web.Settings.IsWebMessageEnabled = true;
             AttachScriptDialogGuard(this, web);
             web.SetVirtualHostNameToFolderMapping(WorkspaceHost, assets, CoreWebView2HostResourceAccessKind.Deny);
+            InitThemePackHost(web);
             web.NavigationStarting += (s, e) =>
             {
                 if (IsWorkspace(e.Uri))
@@ -400,6 +401,7 @@ internal sealed partial class WorkspaceWindow : Form
             if (await HandleDocumentTranslationMessage(web, objectMessage)) return;
             if (await HandleMinerUReflowMessage(web, objectMessage)) return;
             if (await HandleFolderSyncMessage(web, objectMessage)) return;
+            if (await HandleThemePackMessage(web, objectMessage)) return;
             if (await HandlePrivateSyncMessage(web, objectMessage)) return;
             if (await HandleCloudBackupMessage(web, objectMessage)) return;
             if (await HandleOnlineUpdateMessage(web, objectMessage)) return;

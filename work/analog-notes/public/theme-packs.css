@@ -1,0 +1,330 @@
+/**
+ * [INPUT]: 依赖 desktop-settings.css 定义的 --st-* 变量与 #desktopThemePacksBlock 结构。
+ * [OUTPUT]: 声明官方 CSS 级联层序 @layer donote.base, donote.theme-pack, donote.sanctuary，提供外置皮肤包拖拽区、卡片网格、Style Settings 富参数控件、社区索引面板与阅读净土护航规则。
+ * [POS]: 外置皮肤管理界面与级联保护层，确保外置皮肤无需滥用 !important 即可覆写壳层且永不破坏阅读正文。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+@layer donote.base, donote.theme-pack, donote.sanctuary;
+
+@layer donote.base {
+  .theme-packs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .theme-packs-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .theme-packs-icon-btn {
+    min-width: 30px;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .theme-packs-drop-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    flex-wrap: wrap;
+  }
+  .theme-packs-dropzone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1.5px dashed var(--st-border);
+    background: var(--st-card-bg);
+    color: var(--muted);
+    font-size: 12.5px;
+    transition: border-color 140ms ease, background-color 140ms ease;
+  }
+  .theme-packs-dropzone.is-dragover {
+    border-color: var(--st-choice-active-border);
+    background: var(--st-choice-active-bg);
+    color: var(--ink);
+  }
+  .theme-packs-dropzone-copy {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .theme-packs-dropzone-copy strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .theme-packs-dropzone-copy small {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .theme-packs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+  }
+  .theme-pack-card {
+    display: grid;
+    gap: 8px;
+    padding: 12px 13px;
+    border-radius: 10px;
+    border: 1px solid var(--st-border);
+    background: var(--st-card-bg);
+    color: var(--ink);
+    min-width: 0;
+  }
+  .theme-pack-card.is-active {
+    border-color: var(--st-choice-active-border);
+    background: var(--st-choice-active-bg);
+  }
+  .theme-pack-card.is-invalid {
+    border-color: color-mix(in srgb, var(--danger-ink) 55%, var(--st-border));
+  }
+  .theme-pack-preview {
+    width: 100%;
+    height: 112px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--st-border);
+    display: block;
+  }
+  .theme-pack-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .theme-pack-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .theme-pack-swatch {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    border-radius: 6px;
+    border: 1.5px solid var(--st-border);
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .theme-pack-swatch.is-pixel {
+    border-radius: 2px;
+    border-color: #6b492c;
+  }
+  .theme-pack-swatch::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 10px;
+    height: 10px;
+    background: var(--tp-accent, #d4a64a);
+  }
+  .theme-pack-meta {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  .theme-pack-meta strong {
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .theme-pack-meta small {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .theme-pack-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .theme-pack-badge {
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--st-border);
+    background: var(--st-pill-bg);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .theme-pack-badge.is-script {
+    color: var(--warn);
+    border-color: color-mix(in srgb, var(--warn) 42%, var(--st-border));
+  }
+  .theme-pack-badge.is-active {
+    color: var(--st-choice-active-ink);
+    border-color: var(--st-choice-active-border);
+  }
+  .theme-pack-badge.is-error {
+    color: var(--danger-ink);
+    border-color: color-mix(in srgb, var(--danger-ink) 45%, var(--st-border));
+  }
+  .theme-pack-desc {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .theme-pack-errors {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--danger-ink) 10%, var(--st-card-bg));
+    color: var(--danger-ink);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .theme-pack-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 4px;
+    border-top: 1px solid var(--st-row-divider);
+  }
+  .theme-pack-foot-left,
+  .theme-pack-foot-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .theme-pack-empty {
+    grid-column: 1 / -1;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--st-border);
+    background: var(--st-card-bg);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .theme-pack-options-card[hidden],
+  .theme-pack-registry-card[hidden] {
+    display: none !important;
+  }
+  .theme-pack-options-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--st-row-divider);
+    background: color-mix(in srgb, var(--st-pill-bg) 52%, var(--st-card-bg));
+  }
+  .theme-pack-options-head strong {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .tp-opt-range-wrap,
+  .tp-opt-color-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+  }
+  .tp-opt-range-wrap input[type="range"] {
+    width: 118px;
+    accent-color: var(--accent);
+  }
+  .tp-opt-range-val,
+  .tp-opt-color-hex {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    min-width: 44px;
+    text-align: right;
+  }
+  .tp-opt-color-wrap input[type="color"] {
+    width: 30px;
+    height: 26px;
+    padding: 2px;
+    border-radius: 4px;
+    border: 1px solid var(--st-border);
+    background: var(--st-card-bg);
+    cursor: pointer;
+  }
+  .theme-pack-registry-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--st-row-divider);
+  }
+  .theme-pack-registry-bar input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .theme-pack-registry-list {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .theme-pack-registry-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--st-row-divider);
+  }
+  .theme-pack-registry-meta {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .theme-pack-registry-meta strong { font-size: 13px; color: var(--ink); }
+  .theme-pack-registry-meta small { font-size: 12px; color: var(--muted); }
+}
+
+.dn-tp-orig-hidden {
+  display: none !important;
+}
+.dn-tp-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 0;
+}
+
+/* ── 阅读净土与安全逃生护航层（防止外置皮肤误伤 PDF / KaTeX / 代码块清晰度） ── */
+@layer donote.sanctuary {
+  :root[data-theme-pack] .pdf-page canvas,
+  :root[data-theme-pack] .textLayer,
+  :root[data-theme-pack] .katex,
+  :root[data-theme-pack] .md-preview-body,
+  :root[data-theme-pack] .milkdown,
+  :root[data-theme-pack] pre,
+  :root[data-theme-pack] code {
+    image-rendering: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  :root[data-theme-pack] #desktopSettingsClose {
+    visibility: visible;
+    pointer-events: auto;
+  }
+}

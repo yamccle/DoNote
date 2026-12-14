@@ -332,6 +332,9 @@ body:has(dialog[open]) .toast[popover], body:has(dialog[open]) .toast {
   content: '还没有助手凭证。填好名称和权限后点「创建助手凭证」。';
   color: var(--muted); font-size: var(--type-label);
 }
+html[data-lang="en"] .bridge-agent-list:empty::before {
+  content: 'No assistant tokens yet. Enter a name and permissions, then click "Create Token".';
+}
 .bridge-foot {display: flex; justify-content: flex-end}
 .bridge-audit {padding: 0}
 .bridge-audit summary {padding: 12px 14px; cursor: pointer; font-size: var(--type-control); font-weight: 600}

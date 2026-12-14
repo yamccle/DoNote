@@ -68,7 +68,7 @@ for (const [binding, filename] of [['PDFJS_SOURCE', 'pdf.mjs'], ['PDFJS_WORKER_S
 // ── 单一真相桌面壳层注入：确保热更新与正式打包永不剥离 desktop-settings.css / CSP / 桌面脚本 ──
 if (!webOnly && existsSync(path.join(desktopDir, 'desktop-settings.html'))) {
   const cspMeta =
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'wasm-unsafe-eval\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https:; media-src \'self\' blob:; font-src \'self\' data:; connect-src \'self\' blob: data: https: http://127.0.0.1:* http://localhost:*; worker-src \'self\' blob:; frame-src \'self\' blob: data:; object-src \'none\'; base-uri \'none\'">';
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'wasm-unsafe-eval\' https://themes.yams-one.example; style-src \'self\' \'unsafe-inline\' https://themes.yams-one.example; img-src \'self\' https://themes.yams-one.example data: blob: https:; media-src \'self\' https://themes.yams-one.example blob:; font-src \'self\' https://themes.yams-one.example data:; connect-src \'self\' https://themes.yams-one.example blob: data: https: http://127.0.0.1:* http://localhost:*; worker-src \'self\' blob:; frame-src \'self\' blob: data:; object-src \'none\'; base-uri \'none\'">';
   const headInject = cspMeta + '<link rel="stylesheet" href="startup-splash.css"><link rel="stylesheet" href="desktop-settings.css"><link rel="stylesheet" href="desktop-sync.css">';
   const settingsHtml = readFileSync(path.join(desktopDir, 'desktop-settings.html'), 'utf8').replaceAll('{{DONOTE_VERSION}}', releaseVersion);
   const desktopScripts = [

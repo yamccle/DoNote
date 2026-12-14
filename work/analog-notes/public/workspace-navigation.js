@@ -186,14 +186,22 @@ function animateWorkspaceView(){
 function publishDesktopChromeFor(sectionText){
  const web=window.chrome?.webview;
  if(!web)return;
- // 必须取 --paper：标题栏与页面底色同源，取 --surface-soft 会在两者之间留一道可见色差带。
- const surface=getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
- const hex=/^#[0-9a-f]{6}$/i.test(surface)?surface.toLowerCase():'';
- const text=typeof sectionText==='string'&&sectionText?sectionText:($('crumb')?.textContent||'');
- web.postMessage('chrome:'+document.documentElement.dataset.theme+':'+encodeURIComponent(text)+(hex?':'+hex:''));
+ const cs=getComputedStyle(document.documentElement);
+ const mode=document.documentElement.dataset.theme==='dark'?'dark':'light';
+ const ext=window.DoNoteThemePacks?.getActiveChromeColors?.(mode)||null;
+ const isHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
+ const rawBg=ext?.background||cs.getPropertyValue('--dn-chrome-bg').trim()||cs.getPropertyValue('--paper').trim();
+ const bg=isHex(rawBg)?rawBg.toLowerCase():'';
+ const fg=isHex(ext?.text)?ext.text.toLowerCase():'';
+ const acc=isHex(ext?.accent)?ext.accent.toLowerCase():'';
+ const div=isHex(ext?.divider)?ext.divider.toLowerCase():'';
+ const rawText=typeof sectionText==='string'&&sectionText?sectionText:($('crumb')?.textContent||'');
+ const text=window.DoNoteI18n?.translateText?window.DoNoteI18n.translateText(rawText):rawText;
+ const tail=(fg||acc||div)?(':'+(fg||'')+':'+(acc||'')+':'+(div||'')):'';
+ web.postMessage('chrome:'+mode+':'+encodeURIComponent(text)+(bg||tail?':'+bg+tail:''));
 }
 function publishDesktopChrome(){ publishDesktopChromeFor(''); }
-new MutationObserver(publishDesktopChrome).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+new MutationObserver(publishDesktopChrome).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-palette','data-ui-style','data-lang']});
 window.DoNoteDesktopChrome={ setSection: text=>publishDesktopChromeFor(text), sync: ()=>publishDesktopChromeFor('') };
 
 // Keyboard entry points: Ctrl/Cmd+F jumps to search, Ctrl/Cmd+N starts a record,

@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://donote.top/schemas/theme-pack-v1.json",
+  "title": "DoNote External Theme Pack Manifest (Schema v1)",
+  "description": "DoNote 外置热更新皮肤包清单规范（Schema v1），用于 IDE 自动补全、静态校验与宿主安全加载。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "version", "styles"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": {
+      "const": 1,
+      "description": "协议版本号，当前固定为 1。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,39}$",
+      "not": { "enum": ["default", "warm", "mist", "sage", "sand"] },
+      "description": "皮肤唯一标识，必须与皮肤文件夹名完全一致，不可占用内置 5 色板保留名。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "设置中心展示的皮肤名称。"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$",
+      "description": "SemVer 版本号，例如 1.0.0。"
+    },
+    "author": { "type": "string", "maxLength": 60 },
+    "description": { "type": "string", "maxLength": 240 },
+    "minAppVersion": { "type": "string", "maxLength": 32 },
+    "preview": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*\\.\\.)[^:]+\\.(png|jpg|jpeg|webp|svg)$",
+      "description": "可选相对路径预览图，将在设置中心皮肤卡片顶部展示。"
+    },
+    "styles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*\\.\\.)[^:]+\\.css$"
+      },
+      "description": "按加载顺序排列的本地 CSS 样式表相对路径（禁止远程 @import）。"
+    },
+    "scripts": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*\\.\\.)[^:]+\\.js$"
+      },
+      "description": "可选自定义脚本相对路径，须通过 window.DoNoteThemeSDK.register 注册并在 ctx.onCleanup 中释放副作用。"
+    },
+    "swatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "surface": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "shape": { "type": "string", "enum": ["rounded", "pixel"] }
+      }
+    },
+    "chrome": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "light": { "$ref": "#/$defs/chromeMode" },
+        "dark": { "$ref": "#/$defs/chromeMode" }
+      }
+    },
+    "splash": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "maxLength": 60 },
+        "duration": { "type": "integer", "minimum": 1800, "maximum": 4000 },
+        "festive": { "type": "boolean" },
+        "subtitle": { "type": "string", "maxLength": 60 },
+        "inkLight": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string" } },
+        "inkDark": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string" } },
+        "goldLight": { "type": "string" },
+        "goldDark": { "type": "string" },
+        "snowLight": { "type": "string" },
+        "snowDark": { "type": "string" },
+        "bokehLight": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" } },
+        "bokehDark": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" } },
+        "subLight": { "type": "string" },
+        "subDark": { "type": "string" }
+      }
+    },
+    "options": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "type", "label"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,32}$" },
+          "type": { "type": "string", "enum": ["toggle", "select", "range", "color"] },
+          "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "desc": { "type": "string", "maxLength": 160 },
+          "default": { "type": ["boolean", "string", "number"] },
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number" },
+          "unit": { "type": "string", "maxLength": 12 },
+          "choices": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "label"],
+              "properties": {
+                "value": { "type": "string", "minLength": 1, "maxLength": 40 },
+                "label": { "type": "string", "minLength": 1, "maxLength": 40 }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "chromeMode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "text": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "accent": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "divider": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+      }
+    }
+  }
+}

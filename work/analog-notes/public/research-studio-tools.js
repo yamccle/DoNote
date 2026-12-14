@@ -230,7 +230,7 @@
           <option value="custom">自定义对比维度</option>
         </select>
         <label for="studioTableCols">对比列名（逗号分隔，可自由增删）</label>
-        <input id="studioTableCols" value="${TABLE_PRESETS.general}">
+        <input id="studioTableCols" value="${window.DoNoteI18n?.translateText ? window.DoNoteI18n.translateText(TABLE_PRESETS.general) : TABLE_PRESETS.general}">
         <button type="button" class="primary" id="studioRunTableBtn">抽取带出处对比矩阵</button>
         <p class="studio-muted-note" id="studioTableStatus" role="status">将从左栏勾选资料抽取结构化表格，并逐格核验原文引文。</p>
       </div>
@@ -240,9 +240,9 @@
     const colsInput = pane.querySelector('#studioTableCols');
     const statusEl = pane.querySelector('#studioTableStatus');
     const resultHost = pane.querySelector('#studioTableResult');
-    preset.onchange = () => {
-      if (TABLE_PRESETS[preset.value]) colsInput.value = TABLE_PRESETS[preset.value];
-    };
+    const presetText = key => (window.DoNoteI18n?.translateText ? window.DoNoteI18n.translateText(TABLE_PRESETS[key] || '') : (TABLE_PRESETS[key] || ''));
+    preset.onchange = () => { if (TABLE_PRESETS[preset.value]) colsInput.value = presetText(preset.value); };
+    window.addEventListener('donote-lang-changed', () => { if (TABLE_PRESETS[preset.value]) colsInput.value = presetText(preset.value); });
 
     pane.querySelector('#studioRunTableBtn').onclick = async () => {
       const columns = colsInput.value.split(/[,，、]/).map(s => s.trim()).filter(Boolean).slice(0, 8);

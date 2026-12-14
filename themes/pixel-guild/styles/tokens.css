@@ -1,0 +1,179 @@
+/**
+ * [INPUT]: 依赖 html[data-theme-pack="pixel-guild"]、data-theme 与 data-ui-style 属性。
+ * [OUTPUT]: 定义「像素书院 · Pixel Guild」外置皮肤包的日夜语义令牌与设置中心令牌，兼容经典学术与空间工作台。
+ * [POS]: themes/pixel-guild 外置皮肤包令牌层，支持保存即热重载。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── Day Mode: ① 清透日光亚麻 × ③ 精工像素木纹金铆钉 ── */
+:root[data-theme-pack="pixel-guild"],
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild"] {
+  --dn-chrome-bg: #efe4cc;
+  --pg-outer: #e9dec7;
+  --pg-sidebar: #efe4cc;
+  --pg-wood-dark: #6b492c;
+  --pg-wood-mid: #8b623e;
+  --pg-wood-light: #b98f60;
+  --pg-gold: #d4a64a;
+  --pg-gold-hi: #f6dc93;
+  --pg-gold-soft: rgba(212, 166, 74, 0.34);
+  --pg-hairline: rgba(107, 73, 44, 0.16);
+  --pg-accent-hi: #df7765;
+  --pg-accent-lo: #8e3427;
+  --pg-emerald: #4b9468;
+  --pg-emerald-hi: #7ec296;
+  --pg-teal: #347b7d;
+  --pg-dot: rgba(107, 73, 44, 0.10);
+  --pg-shadow-depth: var(--tp-opt-card-shadow, 3px);
+  --pg-shadow-hard: var(--pg-shadow-depth) var(--pg-shadow-depth) 0 rgba(107, 73, 44, 0.22);
+  --pg-shadow-btn: 2px 2px 0 #5b3b22;
+  --pg-shadow-soft: 2px 2px 0 rgba(107, 73, 44, 0.15);
+
+  --paper: #f8f1e2;
+  --bg: #f8f1e2;
+  --surface: #fffdf7;
+  --surface-soft: #f3ead7;
+  --surface-muted: #f3ead7;
+  --surface-hover: #ebe0c9;
+  --ink: #2c2016;
+  --text: #2c2016;
+  --text-soft: #4e3b2a;
+  --muted: #6c5743;
+  --line: #cdb998;
+  --field-border: #8b623e;
+  --strong: var(--tp-opt-accent-color, #c55342);
+  --on-strong: #fffaf4;
+  --strong-hover: color-mix(in srgb, var(--strong) 86%, #000000);
+  --accent: var(--tp-opt-accent-color, #c55342);
+  --orange: var(--tp-opt-accent-color, #c55342);
+  --info: #34629c;
+  --ok: #3c7d56;
+  --green: #3c7d56;
+  --purple: #6f5396;
+  --warn: #a66c22;
+  --danger-ink: #b5342b;
+  --cover: #ede1c8;
+  --reader-bg: #efe4cc;
+  --pdf-paper: #ffffff;
+  --heat-1: #cde3ce;
+  --heat-2: #7db993;
+  --heat-3: #4b9468;
+  --scrim: rgba(44, 32, 22, 0.42);
+
+  --radius-control: 2px;
+  --radius-card: 2px;
+  --radius-float: 2px;
+  --shadow-card: 3px 3px 0 rgba(107, 73, 44, 0.20);
+  --shadow-xs: 2px 2px 0 rgba(107, 73, 44, 0.16);
+  --shadow-card-hover: 4px 4px 0 rgba(107, 73, 44, 0.28);
+  --shadow-float: 6px 6px 0 rgba(44, 32, 22, 0.28);
+
+  --glass-bg: rgba(239, 228, 204, 0.94);
+  --glass-bg-strong: rgba(255, 253, 247, 0.98);
+  --glass-border: rgba(107, 73, 44, 0.34);
+  --aurora-a: rgba(212, 166, 74, 0.08);
+  --aurora-b: rgba(75, 148, 104, 0.06);
+  --aurora-glow: 0 0 0 1px rgba(212, 166, 74, 0.42), 3px 3px 0 rgba(107, 73, 44, 0.20);
+}
+
+/* ── Night Mode: 星夜清透书房 × 哑光星金精工细节 ── */
+:root[data-theme="dark"][data-theme-pack="pixel-guild"],
+:root[data-theme="dark"][data-ui-style="spatial"][data-theme-pack="pixel-guild"] {
+  --dn-chrome-bg: #161b2b;
+  --pg-outer: #0d111d;
+  --pg-sidebar: #161b2b;
+  --pg-wood-dark: #8e7244;
+  --pg-wood-mid: #5a492e;
+  --pg-wood-light: #b89558;
+  --pg-gold: #dfb866;
+  --pg-gold-hi: #f6dc93;
+  --pg-gold-soft: rgba(223, 184, 102, 0.24);
+  --pg-hairline: rgba(223, 184, 102, 0.14);
+  --pg-accent-hi: #e28472;
+  --pg-accent-lo: #8a3a2c;
+  --pg-emerald: #57c4b3;
+  --pg-emerald-hi: #94e5d8;
+  --pg-teal: #57c4b3;
+  --pg-dot: rgba(223, 184, 102, 0.075);
+  --pg-shadow-depth: var(--tp-opt-card-shadow, 3px);
+  --pg-shadow-hard: var(--pg-shadow-depth) var(--pg-shadow-depth) 0 rgba(0, 0, 0, 0.44);
+  --pg-shadow-btn: 2px 2px 0 #090c16;
+  --pg-shadow-soft: 2px 2px 0 rgba(0, 0, 0, 0.34);
+
+  --paper: #131725;
+  --bg: #131725;
+  --surface: #1b2134;
+  --surface-soft: #222940;
+  --surface-muted: #222940;
+  --surface-hover: #2b334f;
+  --ink: #efe6d5;
+  --text: #efe6d5;
+  --text-soft: #d2c7b2;
+  --muted: #98a3be;
+  --line: #3c435a;
+  --field-border: #8e7244;
+  --strong: #c9624f;
+  --on-strong: #fffaf2;
+  --strong-hover: #db7460;
+  --accent: #dfb866;
+  --orange: #dfb866;
+  --info: #78b3e8;
+  --ok: #57c4b3;
+  --green: #57c4b3;
+  --purple: #b59be0;
+  --warn: #e8b55d;
+  --danger-ink: #ef7e73;
+  --cover: #1e253b;
+  --reader-bg: #101421;
+  --pdf-paper: #f4f1ea;
+  --heat-1: #23494a;
+  --heat-2: #39847c;
+  --heat-3: #57c4b3;
+  --scrim: rgba(6, 9, 18, 0.72);
+
+  --shadow-card: 3px 3px 0 rgba(0, 0, 0, 0.42);
+  --shadow-xs: 2px 2px 0 rgba(0, 0, 0, 0.36);
+  --shadow-card-hover: 4px 4px 0 rgba(0, 0, 0, 0.56);
+  --shadow-float: 6px 6px 0 rgba(0, 0, 0, 0.62);
+
+  --glass-bg: rgba(22, 27, 43, 0.94);
+  --glass-bg-strong: rgba(27, 33, 52, 0.98);
+  --glass-border: rgba(142, 114, 68, 0.44);
+  --aurora-a: rgba(223, 184, 102, 0.08);
+  --aurora-b: rgba(87, 196, 179, 0.06);
+  --aurora-glow: 0 0 0 1px rgba(223, 184, 102, 0.34), 3px 3px 0 rgba(0, 0, 0, 0.44);
+}
+
+/* ── 设置中心专属令牌覆写（RPG 书院手账感） ── */
+:root[data-theme-pack="pixel-guild"] #desktopSettings {
+  --st-sidebar-bg: #efe4cc;
+  --st-main-bg: #f8f1e2;
+  --st-card-bg: #fffdf7;
+  --st-border: #6b492c;
+  --st-row-divider: rgba(107, 73, 44, 0.16);
+  --st-nav-active-bg: #fffdf7;
+  --st-nav-hover-bg: rgba(255, 253, 247, 0.62);
+  --st-seg-track: #e9dec7;
+  --st-seg-active-bg: #fffdf7;
+  --st-pill-bg: #f3ead7;
+  --st-pill-hover: #e8dcc2;
+  --st-choice-active-bg: #fcf4df;
+  --st-choice-active-border: #c55342;
+  --st-choice-active-ink: #8e3427;
+}
+:root[data-theme="dark"][data-theme-pack="pixel-guild"] #desktopSettings {
+  --st-sidebar-bg: #161b2b;
+  --st-main-bg: #131725;
+  --st-card-bg: #1b2134;
+  --st-border: #8e7244;
+  --st-row-divider: rgba(223, 184, 102, 0.15);
+  --st-nav-active-bg: #1b2134;
+  --st-nav-hover-bg: rgba(34, 41, 64, 0.72);
+  --st-seg-track: #0f1320;
+  --st-seg-active-bg: #232b42;
+  --st-pill-bg: #222940;
+  --st-pill-hover: #2d3654;
+  --st-choice-active-bg: rgba(223, 184, 102, 0.14);
+  --st-choice-active-border: #dfb866;
+  --st-choice-active-ink: #f6dc93;
+}
