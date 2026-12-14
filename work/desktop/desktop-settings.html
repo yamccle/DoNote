@@ -546,14 +546,16 @@
  </div>
 </dialog>
 <dialog id="aboutDoNote" class="about-donote" aria-labelledby="aboutDoNoteTitle">
- <div class="about-donote-head"><span>关于 DoNote</span><button type="button" data-close-about aria-label="关闭">×</button></div>
+ <button type="button" class="about-close-btn" data-close-about aria-label="关闭">×</button>
  <div class="about-donote-body">
-  <img src="brand-logo.png" alt="DoNote 图标" width="86" height="86">
+  <button type="button" id="aboutLogoBadge" class="about-logo-btn" title="点击查看灵感闪卡" aria-label="DoNote 图标"><img src="brand-logo.png" alt="DoNote 图标" width="64" height="64"></button>
   <h2 id="aboutDoNoteTitle">DoNote</h2>
-  <p>版本 {{DONOTE_VERSION}}</p>
-  <p>© PJH · 本地优先跨学科知识与课题研究工作台</p>
+  <p class="about-tagline">本地优先的跨学科知识精读与课题研究工作台</p>
+  <button type="button" id="aboutVersionPill" class="about-version-pill" data-version="{{DONOTE_VERSION}}" title="点击复制版本与运行环境信息"><span id="aboutVersionText">v{{DONOTE_VERSION}} · Windows x64</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+  <div class="about-actions-row"><button type="button" id="aboutCheckUpdateBtn" class="about-action-btn">检查更新</button><a class="about-action-btn" href="https://github.com/yamccle/DoNote/releases" target="_blank" rel="noopener noreferrer">更新日志</a><a class="about-action-btn" href="https://donote.top" target="_blank" rel="noopener noreferrer">官方网站</a></div>
+  <details id="aboutOssDetails" class="about-oss-details"><summary class="about-oss-summary"><span class="about-oss-summary-title">开源致谢与协议</span><span id="aboutOssCountBadge" class="about-oss-count">31 项组件</span></summary><div class="about-oss-panel"><div class="about-oss-toolbar"><span class="about-oss-hint">完整许可证文本随包附于安装目录 docs/licenses/</span><button type="button" id="aboutOpenLicensesBtn" class="about-oss-dir-btn">打开许可证目录</button></div><div id="aboutOssList" class="about-oss-list" role="region" aria-label="开源致谢与协议清单"></div><div id="aboutOssNotice" class="about-oss-notice"></div></div></details>
+  <p class="about-copyright">© 2026 PJH · Local-First Research Workbench</p>
  </div>
- <div class="about-donote-foot"><button type="button" data-close-about>确定</button></div>
 </dialog>
 
 <dialog id="analogFlashcard" class="analog-flashcard-dialog" aria-labelledby="analogFlashcardTitle">

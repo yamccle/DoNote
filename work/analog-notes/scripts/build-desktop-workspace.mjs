@@ -75,6 +75,7 @@ if (!webOnly && existsSync(path.join(desktopDir, 'desktop-settings.html'))) {
     'startup-wordmark.js',
     'startup-splash.js',
     'desktop-settings.js',
+    'desktop-about.js',
     'desktop-translation.js',
     'desktop-ai-hub.js',
     'desktop-large-backup.js',

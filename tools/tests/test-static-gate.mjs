@@ -183,6 +183,7 @@ for (const match of notebookHtml.matchAll(scriptSrcRe)) {
 const desktopInjected = [
   'startup-splash.js',
   'desktop-settings.js',
+  'desktop-about.js',
   'desktop-translation.js',
   'desktop-ai-hub.js',
   'desktop-large-backup.js',

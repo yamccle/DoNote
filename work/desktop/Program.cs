@@ -235,6 +235,17 @@ internal sealed partial class WorkspaceWindow : Form
         }
     }
 
+    private void OpenLicensesDirectory()
+    {
+        try
+        {
+            string licDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "docs", "licenses");
+            string target = Directory.Exists(licDir) ? licDir : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "docs");
+            if (Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception error) { DesktopDiagnostics.WriteCrashLog("OpenLicensesDirectory", error); }
+    }
+
     private void ViewDataFolder()
     {
         if (dataRoot == null) return;
@@ -446,44 +457,22 @@ internal sealed partial class WorkspaceWindow : Form
         {
             case "startup-ready":
                 SendPreferences(web);
-                if (!startupHandled && splashEnabled)
-                    OfferStartupSplash(web);
+                if (!startupHandled && splashEnabled) OfferStartupSplash(web);
                 startupHandled = true;
                 return;
             case "startup-splash-enter":
-                if (startupSplashPending)
-                {
-                    startupSplashPending = false;
-                    chromePanel.Hide();
-                }
+                if (startupSplashPending) { startupSplashPending = false; chromePanel.Hide(); }
                 return;
-            case "startup-splash-exit":
-                EndStartupSplash();
-                return;
-            case "toggle-startup":
-                ToggleSplash(web);
-                return;
-            case "toggle-pdf-invert":
-                TogglePdfInvert(web);
-                return;
-            case "view-data-folder":
-                ViewDataFolder();
-                return;
-            case "choose-data-folder":
-                ChooseDataFolder();
-                return;
-            case "models:open-asr":
-                OpenAsrModelDirectory();
-                return;
-            case "install-update":
-                BeginLocalUpdate();
-                return;
-            case "exit-desktop":
-                Close();
-                return;
-            case "start-local-ai":
-                await StartLocalBridgeForWorkspace(web);
-                return;
+            case "startup-splash-exit": EndStartupSplash(); return;
+            case "toggle-startup": ToggleSplash(web); return;
+            case "toggle-pdf-invert": TogglePdfInvert(web); return;
+            case "view-data-folder": ViewDataFolder(); return;
+            case "choose-data-folder": ChooseDataFolder(); return;
+            case "models:open-asr": OpenAsrModelDirectory(); return;
+            case "open-licenses-dir": OpenLicensesDirectory(); return;
+            case "install-update": BeginLocalUpdate(); return;
+            case "exit-desktop": Close(); return;
+            case "start-local-ai": await StartLocalBridgeForWorkspace(web); return;
         }
     }
 
