@@ -27,8 +27,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r175 / 26.1175.0121**（`outputs/r175/`；**仅发布 `r174 → r175` 增量补丁**，包含外置热更新皮肤包引擎 Theme Pack SDK v1 与示范皮肤 `pixel-guild`、全站 100% 英文界面覆盖与动态属性/顶栏同步修复、研究工坊窄屏布局重叠根治，以及设置中心「通用 / 外观与阅读」信息架构与检索重构，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
-- 上一版本 **r174 / 26.1174.0120**（`outputs/r174/`；`r173 → r174` 增量补丁，包含 DNE2 256 KiB 分块加密、DPAPI 内存零落盘、私有云 `sync-server` 安全加固、`donote.top` 官网与零知识网页端及本地 SSH 运维控制台）。
+- 最新发布 **r176 / 26.1176.0122**（`outputs/r176/`；**仅发布 `r175 → r176` 增量补丁（645 KB）**，包含 DPAPI 空令牌覆盖根治、外置皮肤官方脚本 SHA-256 强制校验、`ProcessSupervisor` Windows Job Object 子进程托管与热更残留自动清理、退场旧版 WebDAV/Google Drive 云备份并完整保留自洽 `FolderSync`、`ocr/` + `katex/` + `stage-runtime.ps1` 包体瘦身，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
+- 上一版本 **r175 / 26.1175.0121**（`outputs/r175/`；`r174 → r175` 增量补丁，包含外置热更新皮肤包引擎 Theme Pack SDK v1、全站 100% 英文界面覆盖、研究工坊窄屏布局重叠根治与设置中心信息架构重构）。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
 - 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。
