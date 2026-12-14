@@ -27,8 +27,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r178 / 26.1214.002**（`outputs/r178/`；**仅发布 `r177 → r178` 增量补丁（686 KB）**，完成 AGPL-3.0 隔离桥接协议头与上游 `MODIFICATIONS.md`、完整 35 份随包 `docs/licenses/` + `video-runtime/fonts/OFL.txt` + `THIRD-PARTY-SOURCES.md` 纳入构建流水线、32 项组件关于页与 AS-IS/文献版权声明，以及公有仓库全仓公网 IP/路径/设备名零泄露脱敏，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
-- 上一版本 **r177 / 26.1214.001**（`outputs/r177/`；首版启用 `vYY.MMDD.NNN` 日期版本号规则，新版无顶栏「关于 DoNote」弹窗与完整开源致谢及 `open-licenses-dir` 目录直达、官网个人非商业学习研究合规声明）。
+- 最新发布 **r179 / 26.1214.003**（`outputs/r179/`；**仅发布 `r178 → r179` 增量补丁（622 KB）**，修复 `ThemePackHost.cs` 皮肤虚拟主机 `CoreWebView2HostResourceAccessKind.Deny → Allow` 导致的跨源 `runtime.js`/CSS 加载失败及 `theme-packs.js` 并发双挂载竞态，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
+- 上一版本 **r178 / 26.1214.002**（`outputs/r178/`；完成 AGPL-3.0 隔离桥接协议头与上游 `MODIFICATIONS.md`、完整 35 份随包 `docs/licenses/` + `video-runtime/fonts/OFL.txt` + `THIRD-PARTY-SOURCES.md` 纳入构建流水线、32 项组件关于页与 AS-IS/文献版权声明，以及公有仓库全仓公网 IP/路径/设备名零泄露脱敏）。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
 - 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。
