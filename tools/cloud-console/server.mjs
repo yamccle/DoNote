@@ -1,20 +1,22 @@
 #!/usr/bin/env node
 /**
- * [INPUT]: 监听本机 127.0.0.1 随机/指定端口，依赖 ops-api.mjs 与 ssh-runner.mjs。
- * [OUTPUT]: 启动 DoNote Cloud Console 本地控制后端与 Edge 独立无边框桌面应用窗口（公网 0 暴露、进程级随机 X-Console-Token 鉴权）。
+ * [INPUT]: 监听本机 127.0.0.1 随机/指定端口，依赖 config-utils.mjs、ops-api.mjs 与 ssh-runner.mjs。
+ * [OUTPUT]: 启动 DoNote Cloud Console 本地控制后端与独立桌面窗口（公网零暴露、严格 CSP、进程级随机 X-Console-Token 鉴权）。
  * [POS]: tools/cloud-console 桌面控制台入口服务。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { isSafeSubpath, sanitizeContainerName } from './config-utils.mjs';
 import { handleApiRequest } from './ops-api.mjs';
 import { loadConnectionConfig, spawnRemoteLogs } from './ssh-runner.mjs';
 
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.join(HERE, 'ui');
 const BRAND_ASSETS_DIR = path.resolve(HERE, '../../web/app/assets');
 const SESSION_TOKEN = crypto.randomBytes(24).toString('hex');
@@ -30,19 +32,30 @@ const MIME = {
   '.webp': 'image/webp'
 };
 
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'"
+].join('; ');
+
 function readJsonBody(req, maxBytes = 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
     req.on('data', (c) => {
       total += c.length;
-      if (total > maxBytes) { req.destroy(); reject(new Error('请求体超出限制')); return; }
+      if (total > maxBytes) { req.destroy(); reject(Object.assign(new Error('请求体超出限制'), { status: 413 })); return; }
       chunks.push(c);
     });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-      catch { reject(new Error('JSON 格式无效')); }
+      catch { reject(Object.assign(new Error('JSON 格式无效'), { status: 400 })); }
     });
     req.on('error', reject);
   });
@@ -58,6 +71,19 @@ function isLocalOrigin(origin, hostHeader) {
   }
 }
 
+const activeSseChildren = new Set();
+
+function gracefulShutdown() {
+  for (const child of activeSseChildren) {
+    try { child.kill(); } catch {}
+  }
+  activeSseChildren.clear();
+  setTimeout(() => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1500).unref();
+  }, 150);
+}
+
 const server = http.createServer(async (req, res) => {
   const host = String(req.headers.host || '');
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/i.test(host)) {
@@ -71,16 +97,23 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const url = new URL(req.url || '/', `http://${host}`);
+  let url;
+  try {
+    url = new URL(req.url || '/', `http://${host}`);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad URL');
+    return;
+  }
 
   // Live SSE container logs stream (uses query token for EventSource)
   if (url.pathname === '/api/logs/stream' && req.method === 'GET') {
     if (url.searchParams.get('token') !== SESSION_TOKEN) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: '未授权访问' }));
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: '未授权访问' }));
       return;
     }
-    const container = url.searchParams.get('container') || 'donote-sync';
+    const container = sanitizeContainerName(url.searchParams.get('container') || 'donote-sync');
     const tail = Number(url.searchParams.get('tail')) || 120;
     const conn = loadConnectionConfig();
 
@@ -91,9 +124,20 @@ const server = http.createServer(async (req, res) => {
     });
     res.write('event: ready\ndata: "connected"\n\n');
 
-    const child = spawnRemoteLogs(conn, container, tail);
+    let child;
+    try {
+      child = spawnRemoteLogs(conn, container, tail);
+    } catch (err) {
+      res.write(`data: ${JSON.stringify('[错误] ' + (err?.message || '无法启动日志流'))}\n\n`);
+      res.write('event: closed\ndata: "ended"\n\n');
+      res.end();
+      return;
+    }
+    activeSseChildren.add(child);
+
     let buf = '';
     const flushLines = (chunk) => {
+      if (res.writableEnded) return;
       buf += chunk.toString('utf8');
       const lines = buf.split(/\r?\n/);
       buf = lines.pop() || '';
@@ -103,12 +147,22 @@ const server = http.createServer(async (req, res) => {
     };
     child.stdout.on('data', flushLines);
     child.stderr.on('data', flushLines);
-    child.on('close', () => {
+    child.on('error', (err) => {
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify('[SSH 错误] ' + err.message)}\n\n`);
+      }
+    });
+    child.on('close', (code) => {
+      activeSseChildren.delete(child);
+      if (res.writableEnded) return;
       if (buf) res.write(`data: ${JSON.stringify(buf)}\n\n`);
-      res.write('event: closed\ndata: "ended"\n\n');
+      res.write(`event: closed\ndata: ${JSON.stringify({ code: code ?? 0 })}\n\n`);
       res.end();
     });
-    req.on('close', () => { try { child.kill(); } catch {} });
+    req.on('close', () => {
+      activeSseChildren.delete(child);
+      try { child.kill(); } catch {}
+    });
     return;
   }
 
@@ -121,7 +175,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     try {
-      const payload = await handleApiRequest(req, res, url, readJsonBody);
+      const payload = await handleApiRequest(req, res, url, readJsonBody, { requestShutdown: gracefulShutdown });
       if (payload !== null && !res.writableEnded) {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(payload));
@@ -140,9 +194,13 @@ const server = http.createServer(async (req, res) => {
     let rel = '';
     try { rel = path.basename(decodeURIComponent(url.pathname.slice('/assets/'.length))); } catch { res.writeHead(400); res.end('Bad path'); return; }
     const file = path.join(BRAND_ASSETS_DIR, rel);
-    if (fs.existsSync(file)) {
+    if (isSafeSubpath(BRAND_ASSETS_DIR, file) && fs.existsSync(file)) {
       const data = await fsp.readFile(file);
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'public, max-age=3600' });
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff'
+      });
       res.end(data);
       return;
     }
@@ -152,8 +210,10 @@ const server = http.createServer(async (req, res) => {
   let relPath = 'index.html';
   try { relPath = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'; } catch { res.writeHead(400); res.end('Bad path'); return; }
   const filePath = path.resolve(UI_DIR, relPath);
-  if (!filePath.startsWith(UI_DIR)) {
-    res.writeHead(403); res.end('Forbidden'); return;
+  if (!isSafeSubpath(UI_DIR, filePath)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
   }
   try {
     let data = await fsp.readFile(filePath);
@@ -165,6 +225,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': 'no-store',
+      'Content-Security-Policy': CSP_HEADER,
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff'
     });
@@ -182,16 +243,27 @@ function launchDesktopWindow(appUrl) {
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
   ];
   const browser = edgePaths.find((p) => fs.existsSync(p));
-  if (!browser) {
-    console.log(`[DoNote Cloud Console] 请在浏览器打开：${appUrl}`);
+  if (browser) {
+    const child = spawn(browser, [
+      `--app=${appUrl}`,
+      '--window-size=1280,840',
+      '--disable-features=TranslateUI'
+    ], { detached: true, stdio: 'ignore', windowsHide: false });
+    child.unref();
     return;
   }
-  const child = spawn(browser, [
-    `--app=${appUrl}`,
-    '--window-size=1280,840',
-    '--disable-features=TranslateUI'
-  ], { detached: true, stdio: 'ignore', windowsHide: false });
-  child.unref();
+  // 回退系统默认浏览器
+  try {
+    if (process.platform === 'win32') {
+      spawn('cmd', ['/c', 'start', '', appUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [appUrl], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [appUrl], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch {
+    console.log(`[DoNote Cloud Console] 请在浏览器打开：${appUrl}`);
+  }
 }
 
 const args = process.argv.slice(2);
@@ -204,6 +276,7 @@ server.headersTimeout = 60_000;
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE' && desiredPort !== 0) {
+    console.log(`[DoNote Cloud Console] 端口 ${desiredPort} 已被占用，自动切换到随机空闲端口…`);
     server.listen(0, '127.0.0.1');
     return;
   }

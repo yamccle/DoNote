@@ -7,17 +7,14 @@
   <title>DoNote Cloud Console — 私有云可视化控制台</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand-icon-32.png" />
   <link rel="stylesheet" href="./styles.css" />
-  <script>
-    (function () {
-      var t = localStorage.getItem('donote-console-theme') || 'light';
-      document.documentElement.dataset.theme = t;
-    })();
-  </script>
+  <script src="./theme-init.js"></script>
 </head>
 <body>
-  <div class="shell">
+  <div class="shell" id="appShell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
     <!-- 左侧 6 栏导航 -->
-    <aside class="sidebar" aria-label="控制台导航">
+    <aside class="sidebar" id="sidebar" aria-label="控制台导航">
       <div class="brand">
         <img class="brand-icon" src="/assets/brand-icon.webp" alt="" width="28" height="28" />
         <div class="brand-text">
@@ -48,11 +45,11 @@
         </button>
         <button type="button" class="nav-btn" data-view="deploy">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-          <span>官网与 HTTPS</span>
+          <span>发布与 HTTPS</span>
         </button>
         <button type="button" class="nav-btn" data-view="logs">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
-          <span>实时日志与快照</span>
+          <span>日志审计与快照</span>
         </button>
       </nav>
 
@@ -64,6 +61,9 @@
           </div>
           <div id="connMetaLabel" class="conn-meta">免密 SSH · 点击配置主机</div>
         </button>
+        <button type="button" id="shutdownBtn" class="btn btn-ghost side-exit-btn" title="安全关闭本地控制台后台进程">
+          退出控制台服务
+        </button>
       </div>
     </aside>
 
@@ -71,11 +71,18 @@
     <div class="main">
       <header class="topbar">
         <div class="topbar-left">
+          <button type="button" id="menuToggleBtn" class="icon-btn mobile-only" aria-label="打开导航菜单" title="导航菜单">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
           <h1 id="pageTitle">总览仪表盘</h1>
           <span id="statusPill" class="pill">连接检测中…</span>
         </div>
         <div class="topbar-right">
           <span id="lastSyncLabel" class="meta-text"></span>
+          <label class="auto-refresh-toggle" title="每 30 秒静默刷新一次状态（编辑表单时自动跳过）">
+            <input id="autoRefreshChk" type="checkbox" />
+            <span>自动刷新</span>
+          </label>
           <button type="button" id="refreshBtn" class="btn btn-secondary">刷新数据</button>
           <button type="button" id="themeBtn" class="icon-btn" title="切换亮/暗主题">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -83,6 +90,7 @@
         </div>
       </header>
 
+      <div id="globalJobBanner" class="job-banner" hidden></div>
       <main id="stage" class="stage"></main>
     </div>
   </div>
@@ -128,16 +136,32 @@
 
   <!-- 通用二次确认弹窗 -->
   <div id="confirmModal" class="modal-backdrop" hidden role="dialog" aria-modal="true">
-    <div class="modal-box" style="width:min(440px,100%)">
+    <div class="modal-box modal-sm">
       <div class="modal-head">
         <strong id="confirmTitle">确认操作</strong>
         <button type="button" class="btn btn-ghost" data-close-modal>取消</button>
       </div>
       <div class="modal-body">
-        <p id="confirmBody" style="margin:0 0 18px;font-size:0.88rem;color:var(--muted)"></p>
+        <p id="confirmBody" class="modal-desc"></p>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
           <button type="button" id="confirmOkBtn" class="btn btn-primary">确认执行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 脱敏差异预览弹窗 -->
+  <div id="diffModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="配置备份脱敏对比">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <strong id="diffTitle">配置差异预览</strong>
+        <button type="button" class="btn btn-ghost" data-close-modal>关闭</button>
+      </div>
+      <div class="modal-body">
+        <div id="diffContent"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>关闭</button>
         </div>
       </div>
     </div>

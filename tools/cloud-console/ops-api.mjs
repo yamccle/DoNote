@@ -1,25 +1,46 @@
 /**
- * [INPUT]: 接收来自 server.mjs 的已鉴权本地控制台 API 请求，依赖 ssh-runner.mjs。
- * [OUTPUT]: 实现总览采集、容器启停、零知识账号哈希更新、CORS/Token/配额治理、提取码与安装包上传、清理、官网/HTTPS 发布与快照备份 API。
- * [POS]: tools/cloud-console 运维核心业务层。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ * [INPUT]: 接收来自 server.mjs 的已鉴权本地控制台 API 请求，依赖 config-utils.mjs、ops-probe.mjs、ssh-runner.mjs 与 deploy/sync-server/gen-web-auth.mjs。
+ * [OUTPUT]: 实现并发串行写锁、容器控制、零知识账号哈希更新、CORS/Token/配额治理、流式原子安装包上传、提取码双源治理、备份 diff 与回滚、后端同步升级与备案 HTTPS 事务化切换 API。
+ * [POS]: tools/cloud-console 运维写操作与路由分发核心层。
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createWebAuthVerifier } from '../../deploy/sync-server/gen-web-auth.mjs';
 import {
+  ALLOWED_SERVICES,
+  SYNC_SERVER_MANAGED_FILES,
+  buildEnvUpdateScript,
+  diffMaskedEnv,
+  sanitizeContainerName,
+  shellSingleQuote,
+  transformComposeForHttps,
+  updateSiteConfigIcp,
+  validateConnectionConfig
+} from './config-utils.mjs';
+import { fetchOverview, runDeployPreflight } from './ops-probe.mjs';
+import {
+  DEFAULT_CONNECTION,
   loadConnectionConfig,
   readRemoteFileBuffer,
   runSshScript,
   saveConnectionConfig,
-  scpUploadFile,
+  streamUploadFileOverSsh,
   syncLocalDirOverSsh
 } from './ssh-runner.mjs';
 
-const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..');
-const uploadJobs = new Map(); // jobId -> { id, fileName, totalBytes, status, message, createdAt }
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, '../..');
+
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
+const MIN_FREE_DISK_RESERVE = 1024 * 1024 * 1024;
+const JOB_TTL_MS = 30 * 60 * 1000;
+
+const uploadJobs = new Map();
 const activeTmpFiles = new Set();
 
 for (const sig of ['SIGINT', 'SIGTERM', 'exit']) {
@@ -31,283 +52,41 @@ for (const sig of ['SIGINT', 'SIGTERM', 'exit']) {
   });
 }
 
-function computeWebAuthVerifierLocal(username, passphrase) {
-  const user = String(username || '').trim().toLowerCase();
-  const pass = String(passphrase || '').trim();
-  if (!user || !pass) throw new Error('用户名与口令均不能为空。');
-  const masterKey = crypto.pbkdf2Sync(
-    Buffer.from('donote-e2ee-pass-v1:' + pass, 'utf8'),
-    Buffer.from('donote-e2ee-master-salt-v1', 'utf8'),
-    210000,
-    32,
-    'sha256'
-  );
-  const authBits = crypto.hkdfSync(
-    'sha256',
-    masterKey,
-    Buffer.from('donote-web-auth-salt-v1', 'utf8'),
-    Buffer.from('donote-web-auth-v1:' + user, 'utf8'),
-    32
-  );
-  const authHash = Buffer.from(authBits).toString('hex');
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(authHash, salt, 32);
-  return { user, verifier: `scrypt:${salt.toString('hex')}:${derived.toString('hex')}` };
+let activeWriteLabel = '';
+let writeChain = Promise.resolve();
+
+function withRemoteWriteLock(label, fn) {
+  if (activeWriteLabel) {
+    return Promise.reject(Object.assign(
+      new Error(`当前正在执行「${activeWriteLabel}」，请等待该操作完成后再试。`),
+      { status: 409 }
+    ));
+  }
+  activeWriteLabel = label;
+  const task = writeChain.then(async () => {
+    try { return await fn(); }
+    finally { activeWriteLabel = ''; }
+  });
+  writeChain = task.catch(() => {});
+  return task;
 }
 
-function shellSingleQuote(s) {
-  return "'" + String(s || '').replace(/'/g, "'\\''") + "'";
-}
-
-export async function fetchOverview(conn) {
-  const t0 = Date.now();
-  const dir = conn.remoteDir;
-  const probeJs = `
-const fs = require('node:fs');
-const path = require('node:path');
-const dataDir = process.env.PROBE_DATA_DIR || '/data';
-const dlDir = process.env.PROBE_DL_DIR || '/downloads';
-const out = { spaces: [], blobs: { total: 0, dne1: 0, dne2: 0, other: 0, dne1Bytes: 0, dne2Bytes: 0, totalBytes: 0, categories: { pdf: 0, media: 0, image: 0, other: 0 } }, backups: [], downloads: [] };
-try {
-  const st = JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
-  for (const [id, sp] of Object.entries(st.syncSpaces || {})) {
-    out.spaces.push({
-      profileId: id,
-      recordCount: Object.keys(sp.records || {}).length,
-      cursor: Number(sp.cursor || 0),
-      e2eeActive: !!sp.e2eeActive,
-      devices: Object.values(sp.devices || {}).map(d => ({ deviceId: d.deviceId, deviceName: d.deviceName, lastSeenAt: d.lastSeenAt }))
-    });
-  }
-  for (const meta of Object.values(st.syncBlobs || {})) {
-    const cat = meta?.category || 'other';
-    const sz = Number(meta?.size || 0);
-    if (out.blobs.categories[cat] !== undefined) out.blobs.categories[cat] += sz;
-    else out.blobs.categories.other += sz;
-  }
-} catch {}
-function walk(d) {
-  let ents = [];
-  try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
-  for (const e of ents) {
-    const p = path.join(d, e.name);
-    if (e.isDirectory()) walk(p);
-    else if (e.name.endsWith('.blob')) {
-      let sz = 0;
-      try {
-        sz = fs.statSync(p).size;
-        const fd = fs.openSync(p, 'r');
-        const h = Buffer.alloc(4);
-        fs.readSync(fd, h, 0, 4, 0);
-        fs.closeSync(fd);
-        out.blobs.total++; out.blobs.totalBytes += sz;
-        const magic = h.toString('ascii');
-        if (magic === 'DNE2') { out.blobs.dne2++; out.blobs.dne2Bytes += sz; }
-        else if (magic === 'DNE1') { out.blobs.dne1++; out.blobs.dne1Bytes += sz; }
-        else out.blobs.other++;
-      } catch {}
+function pruneExpiredJobs() {
+  const now = Date.now();
+  for (const [id, job] of uploadJobs) {
+    if (job.status !== 'uploading' && now - (job.updatedAt || job.createdAt) > JOB_TTL_MS) {
+      uploadJobs.delete(id);
     }
   }
 }
-walk(path.join(dataDir, 'sync-v1', 'blobs'));
-try {
-  for (const name of fs.readdirSync(dataDir)) {
-    if (name.startsWith('state.json.pre-dne2-bak.')) {
-      const s = fs.statSync(path.join(dataDir, name));
-      out.backups.push({ scope: 'data', name, size: s.size, mtime: s.mtime.toISOString() });
-    }
-  }
-} catch {}
-try {
-  for (const name of fs.readdirSync(dlDir)) {
-    if (name.startsWith('.')) continue;
-    const p = path.join(dlDir, name);
-    const s = fs.statSync(p);
-    if (s.isFile()) out.downloads.push({ name, size: s.size, mtime: s.mtime.toISOString() });
-  }
-} catch {}
-process.stdout.write(JSON.stringify(out));
-`;
-  const probeB64 = Buffer.from(probeJs, 'utf8').toString('base64');
 
-  const script = `
-set -uo pipefail
-DIR=${shellSingleQuote(dir)}
-HOST_UPTIME=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)
-CPU_CORES=$(nproc 2>/dev/null || echo 1)
-LOAD_AVG=$(awk '{print $1","$2","$3}' /proc/loadavg 2>/dev/null || echo "0,0,0")
-MEM_LINE=$(free -b 2>/dev/null | awk '/^Mem:/{print $2","$3","$7}' || echo "0,0,0")
-DISK_LINE=$(df -B1 "$DIR" 2>/dev/null | tail -n 1 | awk '{print $2","$3","$4","$5}' || echo "0,0,0,0%")
-DOCKER_PS=$(docker ps -a --filter "name=donote-" --format "{{.Names}}|{{.Status}}|{{.Ports}}" 2>/dev/null || true)
-HEALTH_JSON=$(curl -sS --max-time 3 http://127.0.0.1:4318/health 2>/dev/null || echo '{"ok":false}')
-
-ENV_FILE="$DIR/.env"
-WEB_USER=$(grep -E '^DONOTE_WEB_USER=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
-CORS_ORIGINS=$(grep -E '^DONOTE_SYNC_CORS_ORIGINS=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
-QUOTA_BYTES=$(grep -E '^DONOTE_SYNC_ACCOUNT_QUOTA_BYTES=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
-RAW_TOKEN=$(grep -E '^DONOTE_SYNC_TOKEN=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
-TOKEN_MASK=""
-if [ \${#RAW_TOKEN} -ge 10 ]; then
-  TOKEN_MASK="\${RAW_TOKEN:0:6}...\${RAW_TOKEN: -4}"
-elif [ -n "$RAW_TOKEN" ]; then
-  TOKEN_MASK="***"
-fi
-HAS_VERIFIER=0
-grep -qE '^DONOTE_WEB_AUTH_VERIFIER=scrypt:' "$ENV_FILE" 2>/dev/null && HAS_VERIFIER=1 || true
-
-PASSCODE=""
-if [ -f "$DIR/downloads/.passcode" ]; then
-  PASSCODE=$(head -n 1 "$DIR/downloads/.passcode" | tr -d '\\r\\n' || true)
-fi
-CADDY_ENABLED=0
-grep -qE '^  caddy:' "$DIR/docker-compose.yml" 2>/dev/null && CADDY_ENABLED=1 || true
-SITE_EXISTS=0
-[ -f "$DIR/site/index.html" ] && SITE_EXISTS=1 || true
-WEBAPP_EXISTS=0
-[ -f "$DIR/web-app/index.html" ] && WEBAPP_EXISTS=1 || true
-
-PROBE_CODE=$(echo ${shellSingleQuote(probeB64)} | base64 -d)
-if docker ps --filter "name=^donote-sync$" --filter "status=running" --format '{{.Names}}' | grep -q '^donote-sync$'; then
-  DATA_JSON=$(printf '%s' "$PROBE_CODE" | docker exec -i donote-sync node - 2>/dev/null || echo '{}')
-elif command -v node >/dev/null 2>&1; then
-  DATA_JSON=$(printf '%s' "$PROBE_CODE" | PROBE_DATA_DIR="$DIR/data" PROBE_DL_DIR="$DIR/downloads" node - 2>/dev/null || echo '{}')
-else
-  DATA_JSON=$(printf '%s' "$PROBE_CODE" | docker run --rm -i -v "$DIR/data:/data:ro" -v "$DIR/downloads:/downloads:ro" node:22-alpine node - 2>/dev/null || echo '{}')
-fi
-
-ENV_BAKS=$(stat -c '%n|%s|%y' "$DIR"/.env.bak.* "$DIR"/docker-compose.yml.bak.* 2>/dev/null || true)
-
-echo '<<<META>>>'
-echo "HOST_UPTIME=$HOST_UPTIME"
-echo "CPU_CORES=$CPU_CORES"
-echo "LOAD_AVG=$LOAD_AVG"
-echo "MEM_LINE=$MEM_LINE"
-echo "DISK_LINE=$DISK_LINE"
-echo "WEB_USER=$WEB_USER"
-echo "CORS_ORIGINS=$CORS_ORIGINS"
-echo "QUOTA_BYTES=$QUOTA_BYTES"
-echo "TOKEN_MASK=$TOKEN_MASK"
-echo "HAS_VERIFIER=$HAS_VERIFIER"
-echo "PASSCODE=$PASSCODE"
-echo "CADDY_ENABLED=$CADDY_ENABLED"
-echo "SITE_EXISTS=$SITE_EXISTS"
-echo "WEBAPP_EXISTS=$WEBAPP_EXISTS"
-echo '<<<DOCKER>>>'
-printf '%s\\n' "$DOCKER_PS"
-echo '<<<HEALTH>>>'
-printf '%s\\n' "$HEALTH_JSON"
-echo '<<<DATA>>>'
-printf '%s\\n' "$DATA_JSON"
-echo '<<<ENVBAKS>>>'
-printf '%s\\n' "$ENV_BAKS"
-`;
-
-  const { stdout } = await runSshScript(conn, script, { timeoutMs: 30000 });
-  const latencyMs = Date.now() - t0;
-
-  const section = (name, nextName) => {
-    const startTag = `<<<${name}>>>\n`;
-    const i = stdout.indexOf(startTag);
-    if (i < 0) return '';
-    const from = i + startTag.length;
-    const end = nextName ? stdout.indexOf(`<<<${nextName}>>>`, from) : stdout.length;
-    return (end >= 0 ? stdout.slice(from, end) : stdout.slice(from)).trim();
-  };
-
-  const meta = {};
-  for (const line of section('META', 'DOCKER').split('\n')) {
-    const eq = line.indexOf('=');
-    if (eq > 0) meta[line.slice(0, eq)] = line.slice(eq + 1);
-  }
-
-  const [load1, load5, load15] = (meta.LOAD_AVG || '0,0,0').split(',').map(Number);
-  const [memTotal, memUsed, memAvail] = (meta.MEM_LINE || '0,0,0').split(',').map(Number);
-  const [diskTotal, diskUsed, diskAvail, diskPctStr] = (meta.DISK_LINE || '0,0,0,0%').split(',');
-
-  const containers = section('DOCKER', 'HEALTH').split('\n').filter(Boolean).map((line) => {
-    const [name, status, ports] = line.split('|');
-    return { name, status, ports: ports || '' };
-  });
-
-  let health = { ok: false };
-  try { health = JSON.parse(section('HEALTH', 'DATA') || '{}'); } catch {}
-
-  let data = { spaces: [], blobs: {}, backups: [], downloads: [] };
-  try { data = JSON.parse(section('DATA', 'ENVBAKS') || '{}'); } catch {}
-
-  const envBackups = section('ENVBAKS', null).split('\n').filter(Boolean).map((line) => {
-    const [full, sz, mtime] = line.split('|');
-    return { scope: 'root', name: path.posix.basename(full || ''), size: Number(sz) || 0, mtime: mtime || '' };
-  });
-
-  return {
-    ok: true,
-    checkedAt: new Date().toISOString(),
-    latencyMs,
-    connection: { host: conn.host, user: conn.user, port: conn.port, remoteDir: conn.remoteDir },
-    host: {
-      uptimeSec: Number(meta.HOST_UPTIME) || 0,
-      cpuCores: Number(meta.CPU_CORES) || 1,
-      load: [load1 || 0, load5 || 0, load15 || 0],
-      mem: { total: memTotal || 0, used: memUsed || 0, avail: memAvail || 0 },
-      disk: {
-        total: Number(diskTotal) || 0,
-        used: Number(diskUsed) || 0,
-        avail: Number(diskAvail) || 0,
-        pct: parseInt(diskPctStr || '0', 10) || 0
-      }
-    },
-    containers,
-    health,
-    config: {
-      webUser: meta.WEB_USER || '',
-      hasVerifier: meta.HAS_VERIFIER === '1',
-      corsOrigins: meta.CORS_ORIGINS || 'https://app.donote.top',
-      quotaBytes: Number(meta.QUOTA_BYTES) || 34359738368,
-      tokenMask: meta.TOKEN_MASK || '',
-      passcode: meta.PASSCODE || '',
-      caddyEnabled: meta.CADDY_ENABLED === '1',
-      siteExists: meta.SITE_EXISTS === '1',
-      webAppExists: meta.WEBAPP_EXISTS === '1'
-    },
-    spaces: data.spaces || [],
-    blobs: data.blobs || {},
-    downloads: data.downloads || [],
-    backups: [...(data.backups || []), ...envBackups]
-  };
-}
-
-async function updateRemoteEnvVars(conn, updates, recreate = true) {
-  const dir = conn.remoteDir;
-  const keysRegex = Object.keys(updates).map((k) => k.replace(/[^A-Z0-9_]/g, '')).join('|');
-  const lines = Object.entries(updates)
-    .map(([k, v]) => `${k}=${String(v ?? '').replace(/[\r\n]/g, '')}`)
-    .join('\n');
-
-  const script = `
-set -euo pipefail
-cd ${shellSingleQuote(dir)}
-BAK=".env.bak.$(date +%Y%m%d%H%M%S)"
-cp -a .env "$BAK"
-chmod 600 "$BAK"
-grep -vE '^(${keysRegex})=' .env > .env.tmp || true
-if [ -s .env.tmp ] && [ "$(tail -c 1 .env.tmp | wc -l)" -eq 0 ]; then
-  printf '\\n' >> .env.tmp
-fi
-cat <<'DONOTE_ENV_EOF' >> .env.tmp
-${lines}
-DONOTE_ENV_EOF
-mv .env.tmp .env
-chmod 600 .env
-${recreate ? 'docker compose up -d --force-recreate donote-sync' : ''}
-sleep 1
-curl -sS --max-time 4 http://127.0.0.1:4318/health || true
-`;
-  const { stdout } = await runSshScript(conn, script, { timeoutMs: 45000 });
+async function updateRemoteEnvVars(conn, updates, { recreate = true, removeKeys = [] } = {}) {
+  const script = buildEnvUpdateScript(conn.remoteDir, updates, { recreate, removeKeys });
+  const { stdout } = await runSshScript(conn, script, { timeoutMs: 60000 });
   return { ok: true, output: stdout.trim() };
 }
 
-export async function handleApiRequest(req, res, url, readJsonBody) {
+export async function handleApiRequest(req, res, url, readJsonBody, hooks = {}) {
   const conn = loadConnectionConfig();
 
   if (url.pathname === '/api/settings/connection' && req.method === 'GET') {
@@ -315,91 +94,153 @@ export async function handleApiRequest(req, res, url, readJsonBody) {
   }
   if (url.pathname === '/api/settings/connection' && req.method === 'PUT') {
     const body = await readJsonBody(req);
-    const saved = saveConnectionConfig(body);
-    return { ok: true, connection: saved };
+    return { ok: true, connection: saveConnectionConfig(body) };
   }
   if (url.pathname === '/api/settings/test' && req.method === 'POST') {
     const body = await readJsonBody(req);
-    const probeConn = { ...conn, ...(body || {}) };
+    const probeConn = validateConnectionConfig({ ...conn, ...(body || {}) }, DEFAULT_CONNECTION, { checkIdentityExists: true });
     const t0 = Date.now();
     const { stdout } = await runSshScript(probeConn, 'hostname && uname -r', { timeoutMs: 12000 });
     return { ok: true, latencyMs: Date.now() - t0, info: stdout.trim().replace(/\n/g, ' · ') };
   }
 
   if (url.pathname === '/api/overview' && req.method === 'GET') {
-    return await fetchOverview(conn);
+    pruneExpiredJobs();
+    const activeJobs = Array.from(uploadJobs.values()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
+    return await fetchOverview(conn, { repoRoot: REPO_ROOT, activeJobs });
+  }
+
+  if (url.pathname === '/api/system/shutdown' && req.method === 'POST') {
+    if (typeof hooks.requestShutdown === 'function') hooks.requestShutdown();
+    return { ok: true, message: '控制台后端服务正在安全关闭…' };
   }
 
   if (url.pathname === '/api/container/action' && req.method === 'POST') {
     const { action, service = 'donote-sync' } = await readJsonBody(req);
-    const svc = ['donote-sync', 'caddy'].includes(service) ? service : 'donote-sync';
+    const svc = ALLOWED_SERVICES.includes(service) ? service : 'donote-sync';
     const cmdMap = {
       restart: `docker compose restart ${svc}`,
       recreate: `docker compose up -d --force-recreate ${svc}`,
       start: `docker compose start ${svc}`,
       stop: `docker compose stop ${svc}`
     };
-    if (!cmdMap[action]) throw new Error('不支持的容器操作类型。');
-    const { stdout } = await runSshScript(conn, `set -euo pipefail\ncd ${shellSingleQuote(conn.remoteDir)}\n${cmdMap[action]}\ndocker ps --filter name=donote- --format "{{.Names}} {{.Status}}"`, { timeoutMs: 45000 });
-    return { ok: true, output: stdout.trim() };
+    if (!cmdMap[action]) throw Object.assign(new Error('不支持的容器操作类型。'), { status: 400 });
+    return await withRemoteWriteLock(`容器操作 (${action} ${svc})`, async () => {
+      const { stdout } = await runSshScript(
+        conn,
+        `set -euo pipefail\ncd ${shellSingleQuote(conn.remoteDir)}\n${cmdMap[action]}\ndocker ps --filter name=donote- --format "{{.Names}} {{.Status}}"`,
+        { timeoutMs: 45000 }
+      );
+      return { ok: true, output: stdout.trim() };
+    });
   }
 
   if (url.pathname === '/api/config/web-auth' && req.method === 'POST') {
     const { username, passphrase } = await readJsonBody(req);
-    const { user, verifier } = computeWebAuthVerifierLocal(username, passphrase);
-    await updateRemoteEnvVars(conn, { DONOTE_WEB_USER: user, DONOTE_WEB_AUTH_VERIFIER: verifier }, true);
-    return { ok: true, webUser: user };
+    const user = String(username || '').trim().toLowerCase();
+    const pass = String(passphrase || '').trim();
+    if (!user || !pass) throw Object.assign(new Error('用户名与口令均不能为空。'), { status: 400 });
+    const verifier = createWebAuthVerifier(user, pass);
+    return await withRemoteWriteLock('更新网页端登录账号', async () => {
+      await updateRemoteEnvVars(conn, { DONOTE_WEB_USER: user, DONOTE_WEB_AUTH_VERIFIER: verifier }, { recreate: true });
+      return { ok: true, webUser: user };
+    });
   }
 
   if (url.pathname === '/api/config/cors' && req.method === 'POST') {
     const { origins } = await readJsonBody(req);
     const clean = String(origins || '').split(',').map((s) => s.trim()).filter((s) => /^https?:\/\/[^,\s]+$/i.test(s)).join(',');
-    if (!clean) throw new Error('请至少填写一个合法的 http:// 或 https:// 来源域名。');
-    await updateRemoteEnvVars(conn, { DONOTE_SYNC_CORS_ORIGINS: clean }, true);
-    return { ok: true, corsOrigins: clean };
+    if (!clean) throw Object.assign(new Error('请至少填写一个合法的 http:// 或 https:// 来源域名。'), { status: 400 });
+    return await withRemoteWriteLock('更新 CORS 白名单', async () => {
+      await updateRemoteEnvVars(conn, { DONOTE_SYNC_CORS_ORIGINS: clean }, { recreate: true });
+      return { ok: true, corsOrigins: clean };
+    });
   }
 
   if (url.pathname === '/api/config/quota' && req.method === 'POST') {
     const { quotaGiB } = await readJsonBody(req);
     const gib = Math.max(5, Math.min(2048, Number(quotaGiB) || 32));
     const bytes = Math.round(gib * 1024 * 1024 * 1024);
-    await updateRemoteEnvVars(conn, { DONOTE_SYNC_ACCOUNT_QUOTA_BYTES: String(bytes) }, true);
-    return { ok: true, quotaBytes: bytes, quotaGiB: gib };
+    return await withRemoteWriteLock('更新云端存储配额', async () => {
+      await updateRemoteEnvVars(conn, { DONOTE_SYNC_ACCOUNT_QUOTA_BYTES: String(bytes) }, { recreate: true });
+      return { ok: true, quotaBytes: bytes, quotaGiB: gib };
+    });
   }
 
   if (url.pathname === '/api/config/rotate-token' && req.method === 'POST') {
     const newToken = crypto.randomBytes(32).toString('hex');
-    await updateRemoteEnvVars(conn, { DONOTE_SYNC_TOKEN: newToken }, true);
-    return { ok: true, newToken };
+    return await withRemoteWriteLock('轮换 Bearer Token', async () => {
+      await updateRemoteEnvVars(conn, { DONOTE_SYNC_TOKEN: newToken }, { recreate: true });
+      return { ok: true, newToken };
+    });
   }
 
   if (url.pathname === '/api/security/reset-ratelimit' && req.method === 'POST') {
-    await runSshScript(conn, `set -euo pipefail\ncd ${shellSingleQuote(conn.remoteDir)}\ndocker compose restart donote-sync`, { timeoutMs: 30000 });
-    return { ok: true, message: '已重启同步服务并清空全部内存限流与临时封禁表。' };
+    return await withRemoteWriteLock('重置限流拦截表', async () => {
+      await runSshScript(conn, `set -euo pipefail\ncd ${shellSingleQuote(conn.remoteDir)}\ndocker compose restart donote-sync`, { timeoutMs: 30000 });
+      return { ok: true, message: '已重启同步服务并清空全部内存限流与临时封禁表。' };
+    });
   }
 
   if (url.pathname === '/api/downloads/passcode' && req.method === 'POST') {
     const { passcode } = await readJsonBody(req);
     const clean = String(passcode || '').trim().replace(/[\r\n]/g, '');
-    if (clean.length > 64) throw new Error('提取码不能超过 64 位。');
-    const script = clean
-      ? `set -euo pipefail\nmkdir -p ${shellSingleQuote(conn.remoteDir + '/downloads')}\nprintf '%s\\n' ${shellSingleQuote(clean)} > ${shellSingleQuote(conn.remoteDir + '/downloads/.passcode')}\nchmod 644 ${shellSingleQuote(conn.remoteDir + '/downloads/.passcode')}`
-      : `set -euo pipefail\nrm -f ${shellSingleQuote(conn.remoteDir + '/downloads/.passcode')}`;
-    await runSshScript(conn, script, { timeoutMs: 15000 });
-    return { ok: true, passcode: clean, active: !!clean };
+    if (clean.length > 64) throw Object.assign(new Error('提取码不能超过 64 位。'), { status: 400 });
+    return await withRemoteWriteLock(clean ? '设置临时提取码' : '作废临时提取码', async () => {
+      if (clean) {
+        const script = `set -euo pipefail\nmkdir -p ${shellSingleQuote(conn.remoteDir + '/downloads')}\nprintf '%s\\n' ${shellSingleQuote(clean)} > ${shellSingleQuote(conn.remoteDir + '/downloads/.passcode')}\nchmod 644 ${shellSingleQuote(conn.remoteDir + '/downloads/.passcode')}`;
+        await runSshScript(conn, script, { timeoutMs: 15000 });
+        return { ok: true, passcode: clean, active: true };
+      }
+      const { stdout: hasEnvPass } = await runSshScript(
+        conn,
+        `grep -E '^DONOTE_DOWNLOAD_PASSCODE=.+' ${shellSingleQuote(conn.remoteDir + '/.env')} >/dev/null 2>&1 && echo 1 || echo 0`,
+        { timeoutMs: 10000 }
+      );
+      await runSshScript(conn, `rm -f ${shellSingleQuote(conn.remoteDir + '/downloads/.passcode')}`, { timeoutMs: 10000 });
+      if (hasEnvPass.trim() === '1') {
+        await updateRemoteEnvVars(conn, {}, { recreate: true, removeKeys: ['DONOTE_DOWNLOAD_PASSCODE'] });
+      }
+      return { ok: true, passcode: '', active: false, clearedEnvFallback: hasEnvPass.trim() === '1' };
+    });
   }
 
   if (url.pathname === '/api/downloads/upload' && req.method === 'POST') {
     let rawName = 'package.bin';
     try { rawName = decodeURIComponent(req.headers['x-file-name'] || 'package.bin'); } catch {}
     const safeName = path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, '_');
-    if (!safeName || safeName.startsWith('.')) throw new Error('文件名不合法。');
-    const totalBytes = Number(req.headers['content-length'] || 0);
+    if (!safeName || safeName.startsWith('.')) throw Object.assign(new Error('文件名不合法。'), { status: 400 });
+
+    const declaredBytes = Number(req.headers['content-length'] || 0);
+    if (declaredBytes > MAX_UPLOAD_BYTES) throw Object.assign(new Error('单文件体积不能超过 2 GiB。'), { status: 413 });
+
+    const { stdout: freeOut } = await runSshScript(
+      conn,
+      `df -B1 ${shellSingleQuote(conn.remoteDir)} | tail -n 1 | awk '{print $4}'`,
+      { timeoutMs: 10000 }
+    );
+    const remoteAvail = Number(freeOut.trim()) || 0;
+    if (declaredBytes > 0 && remoteAvail > 0 && remoteAvail < declaredBytes + MIN_FREE_DISK_RESERVE) {
+      throw Object.assign(
+        new Error(`服务器剩余空间不足（剩余 ${(remoteAvail / 1073741824).toFixed(2)} GB，需要至少预留文件体积 + 1 GB 安全余量）。`),
+        { status: 507 }
+      );
+    }
+
     const tmpFile = path.join(os.tmpdir(), `donote-console-up-${Date.now()}-${safeName}`);
     activeTmpFiles.add(tmpFile);
+    let receivedBytes = 0;
     const ws = fs.createWriteStream(tmpFile);
     try {
       await new Promise((resolve, reject) => {
+        req.on('data', (chunk) => {
+          receivedBytes += chunk.length;
+          if (receivedBytes > MAX_UPLOAD_BYTES) {
+            req.destroy();
+            ws.destroy();
+            reject(Object.assign(new Error('文件体积超出 2 GiB 限制'), { status: 413 }));
+          }
+        });
         req.pipe(ws);
         ws.on('finish', resolve);
         ws.on('error', reject);
@@ -412,23 +253,47 @@ export async function handleApiRequest(req, res, url, readJsonBody) {
       throw err;
     }
 
+    pruneExpiredJobs();
+    const actualSize = fs.statSync(tmpFile).size;
     const jobId = crypto.randomUUID().slice(0, 12);
-    const job = { id: jobId, fileName: safeName, totalBytes: totalBytes || fs.statSync(tmpFile).size, status: 'uploading', message: '正在通过 SCP 上传到服务器…', createdAt: Date.now() };
+    const job = {
+      id: jobId,
+      fileName: safeName,
+      totalBytes: actualSize,
+      sentBytes: 0,
+      percent: 0,
+      speedBps: 0,
+      etaSec: 0,
+      status: 'uploading',
+      message: `正在流式上传 ${safeName}（0%）…`,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
     uploadJobs.set(jobId, job);
 
     (async () => {
       try {
-        await runSshScript(conn, `mkdir -p ${shellSingleQuote(conn.remoteDir + '/downloads')}`);
-        await scpUploadFile(conn, tmpFile, `${conn.remoteDir}/downloads/${safeName}`, {
-          onProgress: (txt) => {
-            const m = txt.match(/(\d+%)/);
-            if (m) job.message = `正在通过 SCP 上传 ${safeName}（${m[1]}）…`;
+        await streamUploadFileOverSsh(conn, tmpFile, `${conn.remoteDir}/downloads/${safeName}`, {
+          onProgress: ({ sentBytes, totalBytes, percent, speedBps, etaSec }) => {
+            job.sentBytes = sentBytes;
+            job.totalBytes = totalBytes;
+            job.percent = percent;
+            job.speedBps = speedBps;
+            job.etaSec = etaSec;
+            job.updatedAt = Date.now();
+            const spd = speedBps >= 1048576 ? `${(speedBps / 1048576).toFixed(2)} MB/s` : `${(speedBps / 1024).toFixed(0)} KB/s`;
+            job.message = percent >= 100
+              ? `正在校验并原子落盘 ${safeName}…`
+              : `正在上传 ${safeName}：${percent}% · ${spd}${etaSec > 0 ? ` · 约剩 ${etaSec}s` : ''}`;
           }
         });
         job.status = 'done';
-        job.message = `已成功上传 ${safeName}`;
+        job.percent = 100;
+        job.updatedAt = Date.now();
+        job.message = `已原子上传并校验完成：${safeName}`;
       } catch (err) {
         job.status = 'error';
+        job.updatedAt = Date.now();
         job.message = err?.message || '上传失败';
       } finally {
         activeTmpFiles.delete(tmpFile);
@@ -438,24 +303,34 @@ export async function handleApiRequest(req, res, url, readJsonBody) {
     return { ok: true, jobId, fileName: safeName };
   }
 
+  if (url.pathname === '/api/jobs' && req.method === 'GET') {
+    pruneExpiredJobs();
+    return { ok: true, jobs: Array.from(uploadJobs.values()).sort((a, b) => b.createdAt - a.createdAt) };
+  }
+
   if (url.pathname.startsWith('/api/jobs/') && req.method === 'GET') {
+    pruneExpiredJobs();
     const id = url.pathname.slice('/api/jobs/'.length);
     const job = uploadJobs.get(id);
-    if (!job) throw new Error('未找到上传任务。');
+    if (!job) throw Object.assign(new Error('未找到上传任务。'), { status: 404 });
     return { ok: true, job };
   }
 
   if (url.pathname === '/api/downloads/file' && req.method === 'DELETE') {
     const { name } = await readJsonBody(req);
     const safeName = path.basename(String(name || ''));
-    if (!safeName || safeName.startsWith('.') || !/^[a-zA-Z0-9._-]+$/.test(safeName)) throw new Error('无效的文件名。');
-    await runSshScript(conn, `rm -f ${shellSingleQuote(conn.remoteDir + '/downloads/' + safeName)}`);
-    return { ok: true, deleted: safeName };
+    if (!safeName || safeName.startsWith('.') || !/^[a-zA-Z0-9._-]+$/.test(safeName)) {
+      throw Object.assign(new Error('无效的文件名。'), { status: 400 });
+    }
+    return await withRemoteWriteLock(`删除安装包 ${safeName}`, async () => {
+      await runSshScript(conn, `rm -f ${shellSingleQuote(conn.remoteDir + '/downloads/' + safeName)}`);
+      return { ok: true, deleted: safeName };
+    });
   }
 
   if (url.pathname === '/api/storage/cleanup' && req.method === 'POST') {
     const { items } = await readJsonBody(req);
-    if (!Array.isArray(items) || !items.length) throw new Error('请选择要清理的备份文件。');
+    if (!Array.isArray(items) || !items.length) throw Object.assign(new Error('请选择要清理的备份文件。'), { status: 400 });
     const cmds = ['set -euo pipefail'];
     for (const it of items) {
       const name = path.basename(String(it?.name || ''));
@@ -465,8 +340,62 @@ export async function handleApiRequest(req, res, url, readJsonBody) {
         cmds.push(`rm -f ${shellSingleQuote(conn.remoteDir + '/' + name)}`);
       }
     }
-    await runSshScript(conn, cmds.join('\n'), { timeoutMs: 20000 });
-    return { ok: true, cleaned: cmds.length - 1 };
+    if (cmds.length === 1) throw Object.assign(new Error('没有符合白名单规则的可清理备份文件。'), { status: 400 });
+    return await withRemoteWriteLock('清理历史备份', async () => {
+      await runSshScript(conn, cmds.join('\n'), { timeoutMs: 20000 });
+      return { ok: true, cleaned: cmds.length - 1 };
+    });
+  }
+
+  if (url.pathname === '/api/storage/backup-diff' && req.method === 'GET') {
+    const name = path.basename(String(url.searchParams.get('name') || ''));
+    if (!/^\.env\.bak\.[0-9]+$/.test(name)) {
+      throw Object.assign(new Error('仅支持对比 .env.bak.* 配置文件备份。'), { status: 400 });
+    }
+    const [curBuf, bakBuf] = await Promise.all([
+      readRemoteFileBuffer(conn, `${conn.remoteDir}/.env`),
+      readRemoteFileBuffer(conn, `${conn.remoteDir}/${name}`)
+    ]);
+    return { ok: true, name, rows: diffMaskedEnv(curBuf.toString('utf8'), bakBuf.toString('utf8')) };
+  }
+
+  if (url.pathname === '/api/storage/rollback-env' && req.method === 'POST') {
+    const { name } = await readJsonBody(req);
+    const safeName = path.basename(String(name || ''));
+    if (!/^\.env\.bak\.[0-9]+$/.test(safeName)) {
+      throw Object.assign(new Error('无效的 .env 备份文件名。'), { status: 400 });
+    }
+    return await withRemoteWriteLock(`回滚配置 ${safeName}`, async () => {
+      const script = `
+set -euo pipefail
+cd ${shellSingleQuote(conn.remoteDir)}
+[ -f ${shellSingleQuote(safeName)} ] || { echo "备份文件不存在" >&2; exit 1; }
+PRE=".env.bak.$(date +%Y%m%d%H%M%S)"
+cp -a .env "$PRE"
+chmod 600 "$PRE"
+cp -a ${shellSingleQuote(safeName)} .env
+chmod 600 .env
+if ! docker compose up -d --force-recreate donote-sync; then
+  cp -a "$PRE" .env && chmod 600 .env
+  docker compose up -d --force-recreate donote-sync >/dev/null 2>&1 || true
+  echo "回滚后容器重启失败，已恢复原配置" >&2
+  exit 1
+fi
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if curl -sS --max-time 2 http://127.0.0.1:4318/health 2>/dev/null | grep -q '"ok":true'; then
+    echo "ROLLBACK_OK"
+    exit 0
+  fi
+  sleep 1
+done
+cp -a "$PRE" .env && chmod 600 .env
+docker compose up -d --force-recreate donote-sync >/dev/null 2>&1 || true
+echo "回滚后健康检查未通过，已恢复原配置" >&2
+exit 1
+`;
+      await runSshScript(conn, script, { timeoutMs: 60000 });
+      return { ok: true, rolledBackTo: safeName };
+    });
   }
 
   if (url.pathname === '/api/snapshot/state' && req.method === 'GET') {
@@ -481,86 +410,181 @@ export async function handleApiRequest(req, res, url, readJsonBody) {
     return null;
   }
 
+  if (url.pathname === '/api/deploy/preflight' && req.method === 'GET') {
+    return await runDeployPreflight(conn, REPO_ROOT);
+  }
+
+  if (url.pathname === '/api/deploy/pull-caddy' && req.method === 'POST') {
+    return await withRemoteWriteLock('预拉取 Caddy 镜像', async () => {
+      const { stdout } = await runSshScript(conn, 'set -euo pipefail\ndocker pull caddy:2-alpine\ndocker image inspect caddy:2-alpine --format "{{.Id}}"', { timeoutMs: 300000 });
+      return { ok: true, output: stdout.trim() };
+    });
+  }
+
+  if (url.pathname === '/api/deploy/sync-server' && req.method === 'POST') {
+    return await withRemoteWriteLock('同步并重建后端 sync-server', async () => {
+      const localDir = path.join(REPO_ROOT, 'deploy', 'sync-server');
+      const entries = [];
+      for (const name of SYNC_SERVER_MANAGED_FILES) {
+        const p = path.join(localDir, name);
+        if (!fs.existsSync(p)) continue;
+        const content = (await fsp.readFile(p, 'utf8')).replace(/\r\n/g, '\n');
+        entries.push({ name, b64: Buffer.from(content, 'utf8').toString('base64'), exec: name.endsWith('.sh') });
+      }
+      if (!entries.length) throw Object.assign(new Error('本地未找到 deploy/sync-server 核心源码。'), { status: 400 });
+
+      const writeCmds = entries.map((e) => (
+        `printf '%s' ${shellSingleQuote(e.b64)} | base64 -d > ${shellSingleQuote(e.name)}` +
+        (e.exec ? ` && chmod 755 ${shellSingleQuote(e.name)}` : ` && chmod 644 ${shellSingleQuote(e.name)}`)
+      )).join('\n');
+
+      const script = `
+set -euo pipefail
+cd ${shellSingleQuote(conn.remoteDir)}
+SNAP=".sync-src-bak.$(date +%Y%m%d%H%M%S)"
+mkdir -p "$SNAP"
+for f in ${entries.map((e) => shellSingleQuote(e.name)).join(' ')}; do
+  [ -f "$f" ] && cp -a "$f" "$SNAP/$f" || true
+done
+
+rollback_src() {
+  cp -a "$SNAP"/. . 2>/dev/null || true
+  rm -rf "$SNAP"
+  docker compose up -d --build donote-sync >/dev/null 2>&1 || true
+}
+
+${writeCmds}
+
+if ! docker compose up -d --build donote-sync; then
+  rollback_src
+  echo "后端镜像构建或启动失败，已自动回滚源码" >&2
+  exit 1
+fi
+
+HEALTH_OK=0
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if curl -sS --max-time 2 http://127.0.0.1:4318/health 2>/dev/null | grep -q '"ok":true'; then
+    HEALTH_OK=1
+    break
+  fi
+  sleep 1
+done
+if [ "$HEALTH_OK" -ne 1 ]; then
+  rollback_src
+  echo "后端服务升级后健康检查未通过，已自动回滚源码" >&2
+  exit 1
+fi
+rm -rf "$SNAP"
+docker ps --filter name=donote- --format "{{.Names}} {{.Status}}"
+`;
+      const { stdout } = await runSshScript(conn, script, { timeoutMs: 180000 });
+      return { ok: true, files: entries.map((e) => e.name), output: stdout.trim() };
+    });
+  }
+
   if (url.pathname === '/api/deploy/web' && req.method === 'POST') {
     const { target = 'both' } = await readJsonBody(req);
-    const deployed = [];
-    if (target === 'site' || target === 'both') {
-      const siteDir = path.join(REPO_ROOT, 'web', 'site');
-      if (!fs.existsSync(path.join(siteDir, 'index.html'))) throw new Error('未找到本地官网目录 web/site。');
-      await syncLocalDirOverSsh(conn, siteDir, `${conn.remoteDir}/site`);
-      deployed.push('donote.top 官网 -> /site');
-    }
-    if (target === 'app' || target === 'both') {
-      const appDir = path.join(REPO_ROOT, 'web', 'app');
-      if (!fs.existsSync(path.join(appDir, 'index.html'))) throw new Error('未找到本地网页端目录 web/app。');
-      await syncLocalDirOverSsh(conn, appDir, `${conn.remoteDir}/web-app`);
-      deployed.push('app.donote.top 网页端 -> /web-app');
-    }
-    return { ok: true, deployed };
+    return await withRemoteWriteLock(`发布前端 (${target})`, async () => {
+      const deployed = [];
+      if (target === 'site' || target === 'both') {
+        const siteDir = path.join(REPO_ROOT, 'web', 'site');
+        if (!fs.existsSync(path.join(siteDir, 'index.html'))) throw Object.assign(new Error('未找到本地官网目录 web/site。'), { status: 400 });
+        await syncLocalDirOverSsh(conn, siteDir, `${conn.remoteDir}/site`);
+        deployed.push('donote.top 官网 -> /site');
+      }
+      if (target === 'app' || target === 'both') {
+        const appDir = path.join(REPO_ROOT, 'web', 'app');
+        if (!fs.existsSync(path.join(appDir, 'index.html'))) throw Object.assign(new Error('未找到本地网页端目录 web/app。'), { status: 400 });
+        await syncLocalDirOverSsh(conn, appDir, `${conn.remoteDir}/web-app`);
+        deployed.push('app.donote.top 网页端 -> /web-app');
+      }
+      return { ok: true, deployed };
+    });
   }
 
   if (url.pathname === '/api/deploy/icp-https' && req.method === 'POST') {
-    const { icpNumber = '', hideBarePort = true } = await readJsonBody(req);
-    const cleanIcp = String(icpNumber || '').trim();
-    if (cleanIcp) {
+    const { icpNumber = '', mpsNumber = '', mpsCode = '', hideBarePort = true, tightenCors = false } = await readJsonBody(req);
+    return await withRemoteWriteLock('备案通过切换正式 HTTPS', async () => {
+      let updatedLocalSiteConfig = false;
       const cfgPath = path.join(REPO_ROOT, 'web', 'site', 'scripts', 'site-config.js');
-      if (fs.existsSync(cfgPath)) {
+      if ((icpNumber || mpsNumber || mpsCode) && fs.existsSync(cfgPath)) {
         const raw = await fsp.readFile(cfgPath, 'utf8');
-        const updated = raw.replace(/icpNumber:\s*'[^']*'/, `icpNumber: '${cleanIcp.replace(/'/g, '')}'`);
-        await fsp.writeFile(cfgPath, updated, 'utf8');
+        const next = updateSiteConfigIcp(raw, { icpNumber, mpsNumber, mpsCode });
+        if (next !== raw) {
+          await fsp.writeFile(cfgPath, next, 'utf8');
+          updatedLocalSiteConfig = true;
+        }
       }
-    }
-    // 1. Sync both site & web-app first
-    await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'site'), `${conn.remoteDir}/site`);
-    await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'app'), `${conn.remoteDir}/web-app`);
 
-    // 2. Transform docker-compose.yml locally (remote host does NOT need node installed!) & sync Caddyfile
-    const localComposePath = path.join(REPO_ROOT, 'deploy', 'sync-server', 'docker-compose.yml');
-    const localCaddyPath = path.join(REPO_ROOT, 'deploy', 'sync-server', 'Caddyfile');
-    let yml = fs.existsSync(localComposePath)
-      ? await fsp.readFile(localComposePath, 'utf8')
-      : (await readRemoteFileBuffer(conn, `${conn.remoteDir}/docker-compose.yml`)).toString('utf8');
-    yml = yml.replace(/\r\n/g, '\n');
-    const lines = yml.split('\n');
-    let inCaddy = false;
-    for (let i = 0; i < lines.length; i++) {
-      if (/^  #\s*caddy:/.test(lines[i])) {
-        lines[i] = lines[i].replace(/^  #\s*/, '  ');
-        inCaddy = true;
-        continue;
+      await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'site'), `${conn.remoteDir}/site`);
+      await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'app'), `${conn.remoteDir}/web-app`);
+
+      const localComposePath = path.join(REPO_ROOT, 'deploy', 'sync-server', 'docker-compose.yml');
+      const localCaddyPath = path.join(REPO_ROOT, 'deploy', 'sync-server', 'Caddyfile');
+      const fallbackCompose = fs.existsSync(localComposePath) ? await fsp.readFile(localComposePath, 'utf8') : '';
+      let remoteCompose = '';
+      try {
+        remoteCompose = (await readRemoteFileBuffer(conn, `${conn.remoteDir}/docker-compose.yml`)).toString('utf8');
+      } catch {
+        remoteCompose = fallbackCompose;
       }
-      if (/^  caddy:/.test(lines[i])) { inCaddy = true; continue; }
-      if (inCaddy && /^  # /.test(lines[i])) lines[i] = lines[i].replace(/^  # /, '  ');
-      else if (inCaddy && lines[i].trim() && !lines[i].startsWith('  ')) inCaddy = false;
-    }
-    yml = lines.join('\n');
-    if (hideBarePort) {
-      yml = yml.replace(/"4318:4318"/g, '"127.0.0.1:4318:4318"');
-    }
-    const ymlB64 = Buffer.from(yml, 'utf8').toString('base64');
-    const caddyB64 = fs.existsSync(localCaddyPath)
-      ? Buffer.from((await fsp.readFile(localCaddyPath, 'utf8')).replace(/\r\n/g, '\n'), 'utf8').toString('base64')
-      : '';
+      const nextYml = transformComposeForHttps(remoteCompose, { hideBarePort: !!hideBarePort, fallbackCompose });
+      const ymlB64 = Buffer.from(nextYml, 'utf8').toString('base64');
+      const caddyB64 = fs.existsSync(localCaddyPath)
+        ? Buffer.from((await fsp.readFile(localCaddyPath, 'utf8')).replace(/\r\n/g, '\n'), 'utf8').toString('base64')
+        : '';
 
-    const script = `
+      if (tightenCors) {
+        await updateRemoteEnvVars(conn, { DONOTE_SYNC_CORS_ORIGINS: 'https://app.donote.top' }, { recreate: false });
+      }
+
+      const script = `
 set -euo pipefail
 cd ${shellSingleQuote(conn.remoteDir)}
-cp -a docker-compose.yml "docker-compose.yml.bak.$(date +%Y%m%d%H%M%S)"
-echo ${shellSingleQuote(ymlB64)} | base64 -d > docker-compose.yml
-${caddyB64 ? `echo ${shellSingleQuote(caddyB64)} | base64 -d > Caddyfile` : ''}
-docker compose up -d --force-recreate
-docker ps --filter name=donote- --format "{{.Names}} {{.Status}} {{.Ports}}"
+BAK="docker-compose.yml.bak.$(date +%Y%m%d%H%M%S)"
+cp -a docker-compose.yml "$BAK"
+
+rollback_compose() {
+  cp -a "$BAK" docker-compose.yml
+  docker compose up -d --force-recreate donote-sync >/dev/null 2>&1 || true
+  docker compose stop caddy >/dev/null 2>&1 || true
+}
+
+printf '%s' ${shellSingleQuote(ymlB64)} | base64 -d > docker-compose.yml
+${caddyB64 ? `printf '%s' ${shellSingleQuote(caddyB64)} | base64 -d > Caddyfile` : ''}
+
+if ! docker compose up -d --force-recreate; then
+  rollback_compose
+  echo "Caddy HTTPS 启动失败，已自动回滚至 $BAK" >&2
+  exit 1
+fi
+
+SYNC_OK=0
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if curl -sS --max-time 2 http://127.0.0.1:4318/health 2>/dev/null | grep -q '"ok":true'; then
+    SYNC_OK=1
+    break
+  fi
+  sleep 1
+done
+CADDY_UP=$(docker ps --filter "name=^donote-caddy$" --filter "status=running" --format '{{.Names}}' || true)
+if [ "$SYNC_OK" -ne 1 ] || [ "$CADDY_UP" != "donote-caddy" ]; then
+  rollback_compose
+  echo "切换后服务状态异常（sync=$SYNC_OK, caddy=$CADDY_UP），已自动回滚至 $BAK" >&2
+  exit 1
+fi
+docker ps --filter name=donote- --format "{{.Names}} {{.Status}}"
 `;
-    const { stdout } = await runSshScript(conn, script, { timeoutMs: 90000 });
-    return { ok: true, output: stdout.trim() };
+      const { stdout } = await runSshScript(conn, script, { timeoutMs: 240000 });
+      return { ok: true, updatedLocalSiteConfig, output: stdout.trim() };
+    });
   }
 
   if (url.pathname === '/api/logs' && req.method === 'GET') {
-    const container = url.searchParams.get('container') || 'donote-sync';
+    const container = sanitizeContainerName(url.searchParams.get('container') || 'donote-sync');
     const tail = Math.max(20, Math.min(1000, Number(url.searchParams.get('tail')) || 150));
-    const safeName = ['donote-sync', 'donote-caddy'].includes(container) ? container : 'donote-sync';
-    const { stdout } = await runSshScript(conn, `docker logs --tail ${tail} ${safeName} 2>&1 || echo "容器 ${safeName} 尚未启动"`, { timeoutMs: 15000 });
-    return { ok: true, container: safeName, logs: stdout };
+    const { stdout } = await runSshScript(conn, `docker logs --tail ${tail} ${container} 2>&1 || echo "容器 ${container} 尚未启动"`, { timeoutMs: 15000 });
+    return { ok: true, container, logs: stdout };
   }
 
   throw Object.assign(new Error('接口不存在'), { status: 404 });

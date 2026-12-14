@@ -1,21 +1,21 @@
 /**
- * [INPUT]: 接收目标主机 SSH 配置（host/user/port/identityFile）与待执行的远端脚本或 SCP 文件路径。
- * [OUTPUT]: 提供零密钥泄露的免密 SSH 执行器、安全 stdin 管道（自动清洗 CRLF）、实时日志流与 SCP 上传进度封装。
- * [POS]: tools/cloud-console 底层安全通道层，完全复用本机 OpenSSH，公网不额外暴露任何管理端口。
- * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ * [INPUT]: 接收目标主机 SSH 配置（host/user/port/identityFile）与待执行的远端脚本或本地文件路径。
+ * [OUTPUT]: 提供防参数注入的免密 SSH 执行器、安全 stdin 管道、实时容器日志流、流式原子文件上传与原子目录同步。
+ * [POS]: tools/cloud-console 底层安全通道层，复用本机 OpenSSH，公网零暴露管理端口。
+ * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  DEFAULT_CONNECTION,
+  sanitizeContainerName,
+  shellSingleQuote,
+  validateConnectionConfig
+} from './config-utils.mjs';
 
-export const DEFAULT_CONNECTION = {
-  host: '47.102.62.49',
-  user: 'root',
-  port: 22,
-  remoteDir: '/opt/donote-sync',
-  identityFile: ''
-};
+export { DEFAULT_CONNECTION };
 
 function configPath() {
   const base = process.env.LOCALAPPDATA || path.join(os.homedir(), '.config');
@@ -26,49 +26,42 @@ export function loadConnectionConfig() {
   try {
     const raw = fs.readFileSync(configPath(), 'utf8');
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_CONNECTION, ...(parsed || {}) };
+    return validateConnectionConfig(parsed || {}, DEFAULT_CONNECTION);
   } catch {
     return { ...DEFAULT_CONNECTION };
   }
 }
 
 export function saveConnectionConfig(next) {
-  const merged = {
-    host: String(next?.host || DEFAULT_CONNECTION.host).trim(),
-    user: String(next?.user || DEFAULT_CONNECTION.user).trim() || 'root',
-    port: Math.max(1, Math.min(65535, Number(next?.port) || 22)),
-    remoteDir: String(next?.remoteDir || DEFAULT_CONNECTION.remoteDir).trim().replace(/\/+$/, '') || '/opt/donote-sync',
-    identityFile: String(next?.identityFile || '').trim()
-  };
-  if (!/^[a-zA-Z0-9._-]+$/.test(merged.host)) throw new Error('服务器地址格式无效。');
-  if (!/^[a-zA-Z0-9._-]+$/.test(merged.user)) throw new Error('SSH 用户名格式无效。');
-  if (!/^\/[a-zA-Z0-9._/-]+$/.test(merged.remoteDir)) throw new Error('远端目录路径格式无效。');
+  const merged = validateConnectionConfig(next, DEFAULT_CONNECTION, { checkIdentityExists: true });
   const p = configPath();
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify(merged, null, 2), 'utf8');
   return merged;
 }
 
-function buildBaseSshArgs(conn, isScp = false) {
+function buildBaseSshArgs(conn) {
+  const safe = validateConnectionConfig(conn, DEFAULT_CONNECTION);
   const args = [
     '-o', 'BatchMode=yes',
     '-o', 'ConnectTimeout=8',
     '-o', 'StrictHostKeyChecking=accept-new',
-    '-o', 'ServerAliveInterval=15'
+    '-o', 'ServerAliveInterval=15',
+    '-o', 'ServerAliveCountMax=3'
   ];
-  const port = Number(conn.port) || 22;
-  if (port !== 22) args.push(isScp ? '-P' : '-p', String(port));
-  if (conn.identityFile) args.push('-i', conn.identityFile);
-  return args;
+  if (safe.port !== 22) args.push('-p', String(safe.port));
+  if (safe.identityFile) args.push('-i', safe.identityFile);
+  return { args, target: `${safe.user}@${safe.host}`, safe };
 }
 
 /**
- * 通过 stdin 安全执行远端 bash 脚本（强制统一 LF，杜绝 Windows CRLF 污染远端配置文件）。
+ * 通过 stdin 安全执行远端 bash 脚本（强制统一 LF，杜绝 Windows CRLF 污染，并用 -- 隔断选项注入）。
  */
 export function runSshScript(conn, bashScript, { timeoutMs = 30000, stdinData = null } = {}) {
   return new Promise((resolve, reject) => {
-    const target = `${conn.user}@${conn.host}`;
-    const args = [...buildBaseSshArgs(conn, false), target, 'bash -s'];
+    let built;
+    try { built = buildBaseSshArgs(conn); } catch (err) { return reject(err); }
+    const args = [...built.args, '--', built.target, 'bash -s'];
     const child = spawn('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
 
     let stdout = '';
@@ -109,8 +102,9 @@ export function runSshScript(conn, bashScript, { timeoutMs = 30000, stdinData = 
  */
 export function readRemoteFileBuffer(conn, remoteFilePath, { timeoutMs = 45000 } = {}) {
   return new Promise((resolve, reject) => {
-    const target = `${conn.user}@${conn.host}`;
-    const args = [...buildBaseSshArgs(conn, false), target, `cat "${remoteFilePath.replace(/"/g, '')}"`];
+    let built;
+    try { built = buildBaseSshArgs(conn); } catch (err) { return reject(err); }
+    const args = [...built.args, '--', built.target, `cat -- ${shellSingleQuote(remoteFilePath)}`];
     const child = spawn('ssh', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const chunks = [];
     let errText = '';
@@ -135,62 +129,163 @@ export function readRemoteFileBuffer(conn, remoteFilePath, { timeoutMs = 45000 }
 }
 
 /**
- * 通过 SCP 上传本地文件到远端指定路径。
+ * 流式管道上传本地大文件到远端临时文件并原子重命名（精确计算本地发送进度与速率，不写坏正在下载的同名包）。
  */
-export function scpUploadFile(conn, localFile, remoteDestPath, { onProgress } = {}) {
+export function streamUploadFileOverSsh(conn, localFile, remoteDestPath, { onProgress, timeoutMs = 15 * 60 * 1000 } = {}) {
   return new Promise((resolve, reject) => {
-    const target = `${conn.user}@${conn.host}:${remoteDestPath}`;
-    const args = [...buildBaseSshArgs(conn, true), localFile, target];
-    const child = spawn('scp', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let stderr = '';
-    child.stderr.on('data', (d) => {
-      const txt = d.toString('utf8');
-      stderr += txt;
-      onProgress?.(txt);
+    let built;
+    try { built = buildBaseSshArgs(conn); } catch (err) { return reject(err); }
+    const stat = fs.statSync(localFile);
+    const totalBytes = stat.size;
+    const remoteDir = path.posix.dirname(remoteDestPath);
+    const baseName = path.posix.basename(remoteDestPath);
+    const tmpRemote = `${remoteDir}/.uploading-${Date.now()}-${baseName}`;
+
+    const remoteCmd = [
+      'set -euo pipefail',
+      `mkdir -p ${shellSingleQuote(remoteDir)}`,
+      `TMP=${shellSingleQuote(tmpRemote)}`,
+      `DEST=${shellSingleQuote(remoteDestPath)}`,
+      'trap \'rm -f "$TMP"\' ERR',
+      'cat > "$TMP"',
+      `ACTUAL=$(stat -c '%s' "$TMP")`,
+      `if [ "$ACTUAL" -ne ${totalBytes} ]; then rm -f "$TMP"; echo "远端接收大小不匹配（期望 ${totalBytes}，实际 $ACTUAL）" >&2; exit 1; fi`,
+      'chmod 644 "$TMP"',
+      'mv -f "$TMP" "$DEST"'
+    ].join('; ');
+
+    const args = [...built.args, '--', built.target, remoteCmd];
+    const ssh = spawn('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const rs = fs.createReadStream(localFile, { highWaterMark: 128 * 1024 });
+
+    let sentBytes = 0;
+    let errText = '';
+    let settled = false;
+    const startedAt = Date.now();
+    let lastEmit = 0;
+
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { rs.destroy(); } catch {}
+      if (err) {
+        try { ssh.kill(); } catch {}
+        reject(err);
+      } else {
+        resolve({ ok: true, totalBytes });
+      }
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error(`文件上传超时（>${Math.round(timeoutMs / 1000)}s），远端临时文件已清理。`));
+    }, timeoutMs);
+
+    rs.on('data', (chunk) => {
+      sentBytes += chunk.length;
+      const now = Date.now();
+      if (onProgress && (now - lastEmit >= 250 || sentBytes >= totalBytes)) {
+        lastEmit = now;
+        const elapsedSec = Math.max(0.2, (now - startedAt) / 1000);
+        const speedBps = Math.round(sentBytes / elapsedSec);
+        const percent = totalBytes > 0 ? Math.min(99, Math.floor((sentBytes / totalBytes) * 100)) : 100;
+        const etaSec = speedBps > 0 ? Math.max(0, Math.round((totalBytes - sentBytes) / speedBps)) : 0;
+        onProgress({ sentBytes, totalBytes, percent, speedBps, etaSec });
+      }
     });
-    child.on('error', (err) => reject(new Error(`无法启动 scp：${err.message}`)));
-    child.on('close', (code) => {
-      if (code === 0) resolve({ ok: true });
-      else reject(new Error(stderr.trim() || `SCP 上传失败（退出码 ${code}）`));
+
+    rs.on('error', (err) => finish(new Error(`读取本地临时文件失败：${err.message}`)));
+    ssh.stdin.on('error', () => {});
+    ssh.stderr.on('data', (d) => { errText += d.toString('utf8'); });
+    ssh.on('error', (err) => finish(new Error(`无法启动 ssh 上传通道：${err.message}`)));
+    ssh.on('close', (code) => {
+      if (code === 0) {
+        onProgress?.({ sentBytes: totalBytes, totalBytes, percent: 100, speedBps: 0, etaSec: 0 });
+        finish(null);
+      } else {
+        finish(new Error(errText.trim() || `SSH 流式上传失败（退出码 ${code}）`));
+      }
     });
+
+    rs.pipe(ssh.stdin);
   });
 }
 
 /**
- * 打包本地静态目录并通过 SSH 管道高速增量同步到远端（无需远端装 rsync）。
+ * 打包本地静态目录并通过 SSH 管道原子同步到远端（带超时、双进程退出码校验与权限规范化）。
  */
-export function syncLocalDirOverSsh(conn, localDir, remoteTargetDir) {
+export function syncLocalDirOverSsh(conn, localDir, remoteTargetDir, { timeoutMs = 120000 } = {}) {
   return new Promise((resolve, reject) => {
-    const tar = spawn('tar', ['-cf', '-', '-C', localDir, '.'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    const target = `${conn.user}@${conn.host}`;
-    const safeDir = remoteTargetDir.replace(/[^a-zA-Z0-9._/-]/g, '');
-    const remoteCmd = `mkdir -p "${safeDir}.incoming" && rm -rf "${safeDir}.incoming"/* && tar -xf - -C "${safeDir}.incoming" && rm -rf "${safeDir}.prev" && (test -d "${safeDir}" && mv "${safeDir}" "${safeDir}.prev" || true) && mv "${safeDir}.incoming" "${safeDir}" && rm -rf "${safeDir}.prev"`;
-    const ssh = spawn('ssh', [...buildBaseSshArgs(conn, false), target, remoteCmd], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let built;
+    try { built = buildBaseSshArgs(conn); } catch (err) { return reject(err); }
+    const safeDir = String(remoteTargetDir || '').replace(/[^a-zA-Z0-9._/-]/g, '');
+    if (!safeDir.startsWith('/') || safeDir.includes('..')) {
+      return reject(new Error('远端目标目录路径不合法。'));
+    }
 
+    const tar = spawn('tar', ['-cf', '-', '-C', localDir, '.'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const remoteCmd = [
+      'set -euo pipefail',
+      `INCOMING=${shellSingleQuote(safeDir + '.incoming')}`,
+      `PREV=${shellSingleQuote(safeDir + '.prev')}`,
+      `TARGET=${shellSingleQuote(safeDir)}`,
+      'rm -rf "$INCOMING" && mkdir -p "$INCOMING"',
+      'tar -xf - -C "$INCOMING"',
+      'chmod -R a+rX "$INCOMING"',
+      'rm -rf "$PREV"',
+      'if [ -d "$TARGET" ]; then mv "$TARGET" "$PREV"; fi',
+      'mv "$INCOMING" "$TARGET"',
+      'rm -rf "$PREV"'
+    ].join(' && ');
+
+    const ssh = spawn('ssh', [...built.args, '--', built.target, remoteCmd], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     tar.stdout.pipe(ssh.stdin);
+
     let errText = '';
+    let tarCode = null;
+    let sshCode = null;
+    let settled = false;
+
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) {
+        try { tar.kill(); } catch {}
+        try { ssh.kill(); } catch {}
+        reject(err);
+      } else {
+        resolve({ ok: true });
+      }
+    };
+
+    const maybeDone = () => {
+      if (tarCode === null || sshCode === null) return;
+      if (tarCode === 0 && sshCode === 0) finish(null);
+      else finish(new Error(errText.trim() || `目录同步失败（tar=${tarCode}, ssh=${sshCode}）`));
+    };
+
+    const timer = setTimeout(() => {
+      finish(new Error(`目录同步超时（>${Math.round(timeoutMs / 1000)}s）`));
+    }, timeoutMs);
+
     tar.stderr.on('data', (d) => { errText += d.toString('utf8'); });
     ssh.stderr.on('data', (d) => { errText += d.toString('utf8'); });
-
-    let finished = false;
-    ssh.on('error', (err) => { if (!finished) { finished = true; reject(err); } });
-    tar.on('error', (err) => { if (!finished) { finished = true; reject(err); } });
-    ssh.on('close', (code) => {
-      if (finished) return;
-      finished = true;
-      if (code === 0) resolve({ ok: true });
-      else reject(new Error(errText.trim() || `目录同步失败（退出码 ${code}）`));
-    });
+    ssh.stdin.on('error', () => {});
+    tar.on('error', (err) => finish(new Error(`无法启动本地 tar：${err.message}`)));
+    ssh.on('error', (err) => finish(new Error(`无法启动本地 ssh：${err.message}`)));
+    tar.on('close', (code) => { tarCode = code; maybeDone(); });
+    ssh.on('close', (code) => { sshCode = code; maybeDone(); });
   });
 }
 
 /**
- * 启动远端实时容器日志流子进程（供 SSE 推送）。
+ * 启动远端实时容器日志流子进程（供 SSE 推送，严格容器白名单）。
  */
 export function spawnRemoteLogs(conn, container = 'donote-sync', tail = 120) {
-  const safeName = /^[a-zA-Z0-9_-]+$/.test(container) ? container : 'donote-sync';
+  const safeName = sanitizeContainerName(container);
   const safeTail = Math.max(10, Math.min(2000, Number(tail) || 120));
-  const target = `${conn.user}@${conn.host}`;
-  const args = [...buildBaseSshArgs(conn, false), target, `docker logs -f --tail ${safeTail} ${safeName} 2>&1`];
+  const built = buildBaseSshArgs(conn);
+  const args = [...built.args, '--', built.target, `docker logs -f --tail ${safeTail} ${safeName} 2>&1`];
   return spawn('ssh', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 }
