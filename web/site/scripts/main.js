@@ -73,16 +73,16 @@ const USECASES = [
 ];
 
 let releaseData = {
-  latestTag: 'r173',
-  latestVersion: '26.1173.0119',
-  latestReleaseUrl: 'https://github.com/yamccle/DoNote/releases/tag/r173',
+  latestTag: 'r177',
+  latestVersion: '26.1214.001',
+  latestReleaseUrl: 'https://github.com/yamccle/DoNote/releases/tag/r177',
   assets: {
     installer: {
       name: 'DoNote-Setup-x64-r172.exe',
       sizeLabel: '1.01 GB',
       url: 'https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe',
       sha256: '96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000',
-      notes: '免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 r173。'
+      notes: '免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1214.001。'
     },
     portable: {
       name: 'DoNote-Windows-x64-r172.zip',

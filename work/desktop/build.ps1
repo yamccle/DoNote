@@ -167,6 +167,17 @@ $null = New-Item -ItemType Directory -Force $asrModels, $translationModels
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'QWEN3-LICENSE.txt') -Destination $legal
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../video-runtime-build/pdfmathtranslate-src/LICENSE') -Destination (Join-Path $legal 'PDFMATHTRANSLATE-AGPL-3.0.txt')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../video-runtime-build/bilingual-book-maker-src/LICENSE') -Destination (Join-Path $legal 'BILINGUAL-BOOK-MAKER-MIT.txt')
+$repoLicensesDir = Join-Path $PSScriptRoot '../../docs/licenses'
+if (Test-Path -LiteralPath $repoLicensesDir) {
+    Get-ChildItem -LiteralPath $repoLicensesDir -File | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination $legal -Force
+    }
+    $serifOfl = Join-Path $repoLicensesDir 'SourceHanSerif-OFL-1.1.txt'
+    $runtimeFontsDir = Join-Path $Output 'video-runtime/fonts'
+    if ((Test-Path -LiteralPath $serifOfl) -and (Test-Path -LiteralPath $runtimeFontsDir)) {
+        Copy-Item -LiteralPath $serifOfl -Destination (Join-Path $runtimeFontsDir 'OFL.txt') -Force
+    }
+}
 & (Join-Path $PSScriptRoot '../ai-bridge/stage-desktop.ps1') -Output $Output -ReuseStagedRuntime:([bool]$RuntimeArchive)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination $Output
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '开始使用.md'),(Join-Path $PSScriptRoot '视频字幕使用说明.md'),(Join-Path $PSScriptRoot '视频模型下载说明.md'),(Join-Path $PSScriptRoot '本地离线翻译模型说明.md'),(Join-Path $PSScriptRoot '模型目录说明.md'),(Join-Path $PSScriptRoot 'MinerU智能排版说明.md'),(Join-Path $PSScriptRoot '../ai-bridge/AI接入指南.md') -Destination $docs

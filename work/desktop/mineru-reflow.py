@@ -2,6 +2,7 @@
 [INPUT]: 接收 PDF 路径、起止页码与档位参数，调用内置 ONNX DocLayout-YOLO 版面模型、PyMuPDF 与 pdf_font_decoder。
 [OUTPUT]: 输出 mineru-reflow-result JSON（含分栏优先递归 XY-Cut 阅读顺序段落、标题、矢量公式/图表/表格裁剪框）。
 [POS]: 桌面端 PDF 智能排版与排版双语翻译的常驻结构化重排工作进程，由 MinerUReflow.cs 托管调用。
+[LICENSE]: GNU Affero General Public License v3.0 (AGPL-3.0) — 本独立子进程脚本直接导入 PyMuPDF / pdf2zh / BabelDOC，遵循 AGPL-3.0 协议；见 docs/licenses/PDFMATHTRANSLATE-AGPL-3.0.txt。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
 

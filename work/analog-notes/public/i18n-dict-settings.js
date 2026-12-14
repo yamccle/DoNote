@@ -452,7 +452,7 @@
     '编辑连接': 'Edit Connection',
     '收起配置': 'Hide Config',
     '服务器地址': 'Server URL',
-    'http://47.102.62.49:4318 或 https://sync.你的域名': 'http://your-ip:4318 or https://sync.yourdomain.com',
+    'http://your-server-ip:4318 或 https://sync.你的域名': 'http://your-server-ip:4318 or https://sync.yourdomain.com',
     '本机设备名称': 'Device Name',
     '例如：办公室 Windows': 'e.g. Office Windows PC',
     '访问令牌（Bearer Token）': 'Access Token (Bearer Token)',

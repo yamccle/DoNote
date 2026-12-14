@@ -1004,7 +1004,7 @@ function openStorageModal() {
 
 function wireEvents() {
   const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-  const defaultUrl = localStorage.getItem('donote-web-sync-url') || (isLocal ? 'http://47.102.62.49:4318' : 'https://sync.donote.top');
+  const defaultUrl = localStorage.getItem('donote-web-sync-url') || (isLocal ? 'http://127.0.0.1:4318' : 'https://sync.donote.top');
   $('serverUrlInput').value = defaultUrl;
   $('tokenServerUrlInput').value = defaultUrl;
   $('usernameInput').value = localStorage.getItem('donote-web-username') || '';

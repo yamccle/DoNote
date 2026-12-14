@@ -23,14 +23,14 @@ import crypto from 'node:crypto';
 
 test('validateConnectionConfig: 拦截 OpenSSH 参数注入与非法路径', () => {
   assert.throws(() => validateConnectionConfig({ host: '-oProxyCommand=calc', user: 'root' }), /服务器地址格式无效/);
-  assert.throws(() => validateConnectionConfig({ host: '47.102.62.49', user: '-oProxyCommand=calc' }), /SSH 用户名格式无效/);
-  assert.throws(() => validateConnectionConfig({ host: '47.102.62.49', user: 'root', port: 70000 }), /SSH 端口/);
-  assert.throws(() => validateConnectionConfig({ host: '47.102.62.49', user: 'root', remoteDir: '/opt/../etc' }), /远端部署目录/);
-  assert.throws(() => validateConnectionConfig({ host: '47.102.62.49', user: 'root', identityFile: '-oBatchMode=no' }), /私钥文件路径/);
-  assert.throws(() => validateConnectionConfig({ host: '47.102.62.49', user: 'root', identityFile: 'C:\\nonexistent\\id_ed25519' }, undefined, { checkIdentityExists: true }), /私钥文件不存在/);
+  assert.throws(() => validateConnectionConfig({ host: '203.0.113.10', user: '-oProxyCommand=calc' }), /SSH 用户名格式无效/);
+  assert.throws(() => validateConnectionConfig({ host: '203.0.113.10', user: 'root', port: 70000 }), /SSH 端口/);
+  assert.throws(() => validateConnectionConfig({ host: '203.0.113.10', user: 'root', remoteDir: '/opt/../etc' }), /远端部署目录/);
+  assert.throws(() => validateConnectionConfig({ host: '203.0.113.10', user: 'root', identityFile: '-oBatchMode=no' }), /私钥文件路径/);
+  assert.throws(() => validateConnectionConfig({ host: '203.0.113.10', user: 'root', identityFile: 'C:\\nonexistent\\id_ed25519' }, undefined, { checkIdentityExists: true }), /私钥文件不存在/);
 
-  const ok = validateConnectionConfig({ host: '47.102.62.49', user: 'root', port: '22', remoteDir: '/opt/donote-sync/' });
-  assert.deepEqual(ok, { host: '47.102.62.49', user: 'root', port: 22, remoteDir: '/opt/donote-sync', identityFile: '' });
+  const ok = validateConnectionConfig({ host: '203.0.113.10', user: 'root', port: '22', remoteDir: '/opt/donote-sync/' });
+  assert.deepEqual(ok, { host: '203.0.113.10', user: 'root', port: 22, remoteDir: '/opt/donote-sync', identityFile: '' });
 });
 
 test('isSafeSubpath: 阻止经典同级前缀碰撞与上级穿越', () => {

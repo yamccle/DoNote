@@ -21,7 +21,7 @@ services:
       - ./data:/data
       - ./downloads:/downloads:ro
     ports:
-      # 备案审核期间可通过 http://47.102.62.49:4318 直连；
+      # 备案审核期间可通过 http://YOUR_SERVER_IP:4318 直连；
       # 备案通过并启用下方 caddy HTTPS 后，可改为 "127.0.0.1:4318:4318" 隐藏裸端口
       - "4318:4318"
 

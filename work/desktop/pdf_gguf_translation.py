@@ -1,6 +1,7 @@
 # [INPUT]: 读取本地 GGUF 模型、OpenAI-Compatible API、百度/微软专用翻译 API 配置及学科术语词表。
 # [OUTPUT]: 提供 GPU 自适应的 Llama 实例工厂、流式批译解析、百度 QPS 自适应并发/词库请求及保公式术语对齐函数。
 # [POS]: 桌面端多引擎翻译与术语对齐共享底座，供 local-llm-translate.py、pdfmathtranslate.py 与 bilingual-book-worker.py 复用。
+# [LICENSE]: GNU Affero General Public License v3.0 (AGPL-3.0) — 本独立子进程辅助模块在 load_onnx_doclayout_model 中直接导入 pdf2zh.doclayout，遵循 AGPL-3.0 协议；见 docs/licenses/PDFMATHTRANSLATE-AGPL-3.0.txt。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import ast
 from concurrent.futures import ThreadPoolExecutor

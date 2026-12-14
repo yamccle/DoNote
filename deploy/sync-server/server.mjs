@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
  * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health 与鉴权保护的 /api/sync/v1/* 接口，原子落盘状态与去重附件。
- * [POS]: 阿里云 ECS (47.102.62.49) 极轻量容器服务端入口，零第三方 npm 依赖。
+ * [POS]: 自建 Linux / 阿里云 ECS 极轻量容器服务端入口，零第三方 npm 依赖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import http from 'node:http';

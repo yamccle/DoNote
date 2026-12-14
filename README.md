@@ -254,12 +254,16 @@ DoNote 基于以下优秀的开源软件与公开模型权重构建（各组件�
 - **Mozilla Readability**（[github.com/mozilla/readability](https://github.com/mozilla/readability)）：Apache-2.0
 
 ### 3. 版面解析、离线语音、翻译推理与字体
-- **MinerU `4.2.1`**（[github.com/opendatalab/MinerU](https://github.com/opendatalab/MinerU)）：MinerU Open Source License
-- **PDFMathTranslate (`pdf2zh`)、BabelDOC、DocLayout-YOLO & PyMuPDF**（修改版源码位于 `work/video-runtime-build/pdfmathtranslate-src/`）：AGPL-3.0 / Apache-2.0
-- **bilingual_book_maker & EbookLib**（修改版源码位于 `work/video-runtime-build/bilingual-book-maker-src/`）：MIT / AGPL-3.0-or-later
-- **faster-whisper、CTranslate2、PyAV & ONNX Runtime**：MIT / BSD-3-Clause（随附 FFmpeg 动态库适用 LGPL / GPL 条款）
+- **MinerU `4.2.1`**（[github.com/opendatalab/MinerU](https://github.com/opendatalab/MinerU)）：MinerU Open Source License（基于 Apache-2.0；本地免费使用合规，对外提供在线服务须显著标识 MinerU）
+- **PDFMathTranslate (`pdf2zh` `1.9.11`) & BabelDOC `0.2.33`**（修改版源码位于 `work/video-runtime-build/pdfmathtranslate-src/`，变更说明见 `MODIFICATIONS.md`）：AGPL-3.0
+- **DocLayout-YOLO & ONNX Runtime**：Apache-2.0 / MIT
+- **PyMuPDF (`fitz`)**：AGPL-3.0（仅由独立隔离的 Python 子进程脚本调用）
+- **bilingual_book_maker & EbookLib `0.21`**（源码位于 `work/video-runtime-build/bilingual-book-maker-src/`）：MIT / AGPL-3.0-or-later
+- **faster-whisper `1.2.1`、CTranslate2 `4.9.0` & PyAV `19.0.2`**：MIT / BSD-3-Clause（随附 `av.libs` 中的 FFmpeg / `libx264` / `libx265` 动态库适用 **GPL-2.0+**，许可证全文与上游源码指引见 `docs/licenses/THIRD-PARTY-SOURCES.md`）
 - **Helsinki-NLP `opus-mt-en-zh` & SentencePiece**：CC-BY-4.0 / Apache-2.0
-- **llama-cpp-python / llama.cpp**（MIT）、**Whisper**（MIT）、**Qwen3**（Apache-2.0）、**Noto Sans SC / 思源宋体**（SIL OFL 1.1）
+- **llama-cpp-python / llama.cpp**（MIT）、**Whisper**（MIT）、**Qwen3**（Apache-2.0）、**Noto Sans SC & 思源宋体 Source Han Serif**（SIL OFL 1.1）
 
-### 4. DoNote 自身权利与合规说明
-当前仓库尚未对 DoNote 原创代码与文档单独授予开源许可证，在维护者补充仓库级 `LICENSE` 前默认保留所有权利；仓库内随附的第三方修改源码子目录及发布包集成的各开源组件均各自继续适用其上游开源许可证条款。如认为项目中的内容侵犯了您的权利，请通过 [GitHub Issues](https://github.com/yamccle/DoNote/issues) 联系维护者。核实后会更正或移除相关内容。
+### 4. DoNote 自身权利、AGPL 隔离边界与合规免责声明
+- **原创代码权利**：DoNote 桌面宿主（C# WinForms）、前端工作台、本地桥接与同步服务源码当前尚未单独授予开源许可证，在维护者补充仓库级 `LICENSE` 前默认保留所有权利；DoNote 为**个人非商业学习与学术研究项目**，免费分享，按“现状（AS-IS）”提供，不附带任何明示或默示担保。
+- **AGPL-3.0 / GPL 组件边界**：DoNote 主程序通过**独立子进程**调用离线文档排版与翻译引擎。直接导入 `PyMuPDF` / `pdf2zh` / `BabelDOC` 的 Python 桥接脚本（`work/desktop/mineru-reflow.py`、`work/desktop/pdfmathtranslate.py`、`work/desktop/pdf_gguf_translation.py`）及修改版 `work/video-runtime-build/pdfmathtranslate-src/` 均遵循 **AGPL-3.0** 协议并公开完整对应源码；随包 FFmpeg / `libx264` / `libx265` 动态库遵循 **GPL-2.0+**，对应上游源码清单见 [docs/licenses/THIRD-PARTY-SOURCES.md](docs/licenses/THIRD-PARTY-SOURCES.md)。
+- **用户内容与权利反馈**：DoNote 仅作为本地阅读、笔记与研究整理工具，不提供任何绕过付费墙或版权保护的功能；用户应自行遵守其所导入文献、电子书、音视频及离线网页的著作权规定。如认为项目中的任何内容侵犯了您的合法权利，请通过 [GitHub Issues](https://github.com/yamccle/DoNote/issues) 联系维护者，核实后会第一时间更正或移除。

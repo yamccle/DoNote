@@ -476,7 +476,7 @@ export function createDemoClient() {
           recordCount: demoRecords.length,
           e2eeActive: true,
           devices: [
-            { deviceId: 'dev-home', deviceName: '洋仔1号 (Windows Desktop)', lastSeenAt: new Date().toISOString() },
+            { deviceId: 'dev-home', deviceName: 'Demo Workstation (Windows Desktop)', lastSeenAt: new Date().toISOString() },
             { deviceId: 'web-private', deviceName: 'DoNote Private Web', lastSeenAt: new Date().toISOString() }
           ],
           storage: {

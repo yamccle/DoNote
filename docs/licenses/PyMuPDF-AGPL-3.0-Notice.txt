@@ -1,0 +1,18 @@
+PyMuPDF (fitz) — https://github.com/pymupdf/PyMuPDF
+Copyright (c) 2016-2025 Artifex Software, Inc.
+
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0)
+(or Artifex Commercial License; DoNote uses PyMuPDF solely under AGPL-3.0).
+
+DoNote invokes PyMuPDF exclusively inside isolated Python worker subprocesses
+(work/desktop/mineru-reflow.py, work/desktop/pdfmathtranslate.py), which are
+themselves licensed under AGPL-3.0.
+
+The full verbatim text of the GNU Affero General Public License v3.0 is shipped
+alongside this file as:
+  - PDFMATHTRANSLATE-AGPL-3.0.txt
+  - BabelDOC-AGPL-3.0.txt
+  - EbookLib-AGPL-3.0.txt
+
+Upstream corresponding source code:
+  https://github.com/pymupdf/PyMuPDF

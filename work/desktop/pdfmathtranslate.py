@@ -1,6 +1,7 @@
 # [INPUT]: 读取单页/多页 PDF 源路径、.cancel 协作取消标记与 offline / gguf / openai / baidu / azure 翻译配置。
 # [OUTPUT]: 流式输出 pdf2zh-paragraph 预览片段，生成保版面单语译文 PDF 并输出 pdf2zh-result。
 # [POS]: 桌面端 PDFMathTranslate 整页对照常驻 Worker，保持模型常驻内存并支持大模型与专用翻译 API 批译。
+# [LICENSE]: GNU Affero General Public License v3.0 (AGPL-3.0) — 本独立子进程脚本直接导入 PyMuPDF / pdf2zh / BabelDOC，遵循 AGPL-3.0 协议；见 docs/licenses/PDFMATHTRANSLATE-AGPL-3.0.txt。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import contextlib
 import json

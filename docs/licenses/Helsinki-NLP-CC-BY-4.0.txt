@@ -1,0 +1,13 @@
+Helsinki-NLP/opus-mt-en-zh — https://huggingface.co/Helsinki-NLP/opus-mt-en-zh
+Authors: Language Technology Research Group at the University of Helsinki (OPUS-MT)
+License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+Full License Text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Summary of CC-BY-4.0 Attribution:
+- Credit: Helsinki-NLP (University of Helsinki) — OPUS-MT en-zh neural machine translation model.
+- Modifications: Quantized to INT8 CTranslate2 format for local offline EN->ZH subtitle/text translation in DoNote.
+- No additional legal or technological restrictions are applied beyond CC-BY-4.0.
+
+Companion Tokenizer:
+- SentencePiece (https://github.com/google/sentencepiece) — Apache License 2.0
+  (Full Apache-2.0 text is shipped alongside this file in PDFJS-LICENSE.txt / QWEN3-LICENSE.txt).

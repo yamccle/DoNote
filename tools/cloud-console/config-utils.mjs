@@ -22,7 +22,7 @@ export const SYNC_SERVER_MANAGED_FILES = [
 ];
 
 export const DEFAULT_CONNECTION = {
-  host: '47.102.62.49',
+  host: 'your-server-ip',
   user: 'root',
   port: 22,
   remoteDir: '/opt/donote-sync',

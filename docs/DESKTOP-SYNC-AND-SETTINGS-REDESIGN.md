@@ -1,7 +1,7 @@
 # DoNote 桌面端私有云同步架构与设置中心 UI 重构方案
 
 > 对应桌面基线：`r171` → `r172`  
-> 目标服务器：阿里云 ECS `donote-sync`（`47.102.62.49`，Ubuntu 24.04，2核2G，3M 固定带宽，40GB ESSD，不限流量）  
+> 目标服务器：自建阿里云 ECS `donote-sync`（Ubuntu 24.04，2核2G，3M 固定带宽，40GB ESSD，不限流量）  
 > 核心原则：**资料库全量同步（含 PDF / 视频 / 音频 / PPT / 图片 / Markdown），不因人工设限阻断学习；全程支持 DNE1（AES-256-GCM）端到端加密与 Windows DPAPI 凭据保护；参考 Obsidian Sync × Linear × Apple iCloud 重构「设置 → 多端协同」。**
 
 ---
@@ -29,7 +29,7 @@
 ## 三、软件内部安全与协议升级（消除所有底层隐患）
 
 1. **C# 桌面宿主安全同步代理（`work/desktop/PrivateSyncHost.cs`）**：
-   - 解决打包版 WebView2 CSP 拦截公网 IP `http://47.102.62.49` 的问题：所有私有云 HTTP 请求由 C# 宿主直接发出，**备案前直连 IP、备案后切换 HTTPS 均零拦截、零 CORS 问题**，无需放宽 WebView2 CSP！
+   - 解决打包版 WebView2 CSP 拦截公网 IP `http://<server-ip>:4318` 的问题：所有私有云 HTTP 请求由 C# 宿主直接发出，**备案前直连 IP、备案后切换 HTTPS 均零拦截、零 CORS 问题**，无需放宽 WebView2 CSP！
    - 凭据安全升级：服务器地址、访问令牌（Token）、E2EE 加密口令统一使用 **Windows DPAPI（`ProtectedData`）** 加密保存至 `Data/PrivateSync.bin`，彻底告别 `localStorage` 明文存储。
 2. **服务端协议对称升级（`work/ai-bridge/sync-v1.mjs`）**：
    - 补齐 `mdAnnotations`（Markdown 6 色高亮 + CRDT 合并）与 `reading`（阅读进度）持久化与增量下发；

@@ -39,10 +39,10 @@
 PATH 里默认没有，需要显式引用：
 
 ```powershell
-$git   = 'C:\Users\PuJun\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\git\ucrt64\bin\git.exe'
-$gitCmd= 'C:\Users\PuJun\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\git\cmd'
-$pwsh7 = 'C:\Users\PuJun\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe'
-$nodeBin='C:\Users\PuJun\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin'
+$git   = "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\git\ucrt64\bin\git.exe"
+$gitCmd= "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\git\cmd"
+$pwsh7 = "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\native\powershell\pwsh.exe"
+$nodeBin="$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin"
 $csc   = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $edge  = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 ```
