@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r177%20(v26.1214.001)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r177)
+[![Latest Release](https://img.shields.io/badge/Release-r178%20(v26.1214.002)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r178)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,11 +14,12 @@
 
 ---
 
-## 最新版本亮点：`r177`（`v26.1214.001` · 新版「关于 DoNote」31 项完整开源致谢、日期版本号规范与官网合规加固）
+## 最新版本亮点：`r178`（`v26.1214.002` · 开源协议合规闭环、35 份完整随包许可证与公有仓库全仓脱敏）
 
-> **[r177 · v26.1214.001](https://github.com/yamccle/DoNote/releases/tag/r177)** 为 `r176 → r177` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r176` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。自本版起正式启用 `vYY.MMDD.NNN` 日期版本号规则。
+> **[r178 · v26.1214.002](https://github.com/yamccle/DoNote/releases/tag/r178)** 为 `r177 → r178` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r177` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
 
-- **新版「关于 DoNote」与完整 31 项开源致谢（`r177`）**：无顶栏一体化圆角卡片，支持一键复制环境诊断信息、Logo 灵感闪卡彩蛋、直通检查更新/更新日志/官网，内置双语暗色自适应的 31 项完整开源致谢与许可证清单，并支持一键打开本机 `docs\licenses\` 目录；同步完善官网个人非商业学习研究合规声明。
+- **开源协议合规加固与全仓零泄露脱敏（`r178`）**：为 3 个直接导入 `PyMuPDF`/`pdf2zh`/`BabelDOC` 的隔离 Python 子进程脚本补齐显式 AGPL-3.0 协议头与上游 `MODIFICATIONS.md`；将 35 份完整开源许可证文本（含 FFmpeg/x264/x265 GPL-2.0、思源宋体 SIL OFL 1.1、`THIRD-PARTY-SOURCES.md` 对应源码索引）纳入构建自动打包；关于弹窗升级为 32 项拆清协议与 AS-IS/用户文献版权声明；全仓彻底清理公网 IP、个人路径与设备名残留。
+- **新版「关于 DoNote」与日期版本号规范（`r177`）**：启用 `vYY.MMDD.NNN` 日期版本号规则，重构无顶栏一体化圆角「关于 DoNote」卡片（一键复制诊断信息、Logo 灵感闪卡彩蛋、直达本地 `docs\licenses\` 目录）与官网个人非商业合规声明。
 - **高危安全加固、Job Object 进程托管与包体瘦身（`r176`）**：根治 DPAPI 空令牌覆盖隐患；封堵外置皮肤包按 ID 伪造跳过脚本信任弹窗的绕过路径；加固富文本/Markdown 防 XSS；新增 `ProcessSupervisor.cs`（Job Object 托管后台子进程 + 自动清理历史热更备份）；退场旧 WebDAV 并保留自洽「网盘文件夹对齐（`FolderSync`）」；裁剪 `ocr/` 与 `katex/` 使桌面工作台瘦身 26%。
 - **外置热更新皮肤包引擎与全站 100% 英文覆盖（`r175`）**：受更新器保护的 `Data\themes\` 只读虚拟主机、双缓冲热重载、Style Settings 四类参数实时微调、示范皮肤「像素书院 · Pixel Guild」及三域模块化中英双语覆盖与六栏设置中心重构。
 - **DNE2 256 KiB 分块加密、零知识网页端与私有云运维控制台（`r172–r174`）**：支持 Windows DPAPI 凭据加密与 4 MB 分片断点续传、HTTP `Range/206` 流式秒开、`web/app` 零知识网页端及本地零信任 SSH 运维控制台。
