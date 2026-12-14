@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r174%20(26.1174.0120)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r174)
+[![Latest Release](https://img.shields.io/badge/Release-r175%20(26.1175.0121)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r175)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,14 +14,14 @@
 
 ---
 
-## 最新版本亮点：`r174`（`26.1174.0120` · DNE2 分块加密与零知识网页端全栈升级）
+## 最新版本亮点：`r175`（`26.1175.0121` · 外置热更新皮肤引擎、全站英文覆盖与设置中心重构）
 
-> **[r174 · 26.1174.0120](https://github.com/yamccle/DoNote/releases/tag/r174)** 为 `r173 → r174` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`/`r173` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r175 · 26.1175.0121](https://github.com/yamccle/DoNote/releases/tag/r175)** 为 `r174 → r175` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r174` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
 
-- **DNE2 256 KiB 分块随机读取加密（`r174`）**：大体积 PDF 与视频课件支持按块随机解密与 HTTP `Range/206` 流式秒开；桌面端持久化 `DNE2` 元数据避免重复推送降级，并在 Windows DPAPI 启用后保持 E2EE 口令仅驻留内存、自动清除 `localStorage` 明文。
-- **私人零知识网页端 & 官网（`web/app` + `web/site`）**：零知识浏览器端本地 AES-256-GCM 解密，支持 DNE2 流式 PDF/音视频、原生零知识 PPTX 幻灯片渲染与全屏放映、Markdown 嵌套配图并发解锁、分屏 KaTeX 实时编辑、60 分钟免密会话恢复及桌面/平板/移动端响应式适配。
-- **私有云同步服务端加固 & 本地 SSH 运维控制台（`deploy/sync-server` + `tools/cloud-console`）**：同步节点支持 4 MB 分片断点续传（`r173`）、`X-Forwarded-For` 防伪造与 5 次错封 30 分钟限流、空拉取零写盘、存量 DNE2 无损迁移与本地零信任 SSH 桌面可视化运维控制台。
-- **私有云服务器同步 & 凭据 DPAPI 安全代理（`r172–r173`）**：采用 **Windows DPAPI** 加密存储服务器地址、令牌与 E2EE 口令并由 C# 原生流式代理穿透 CSP/CORS，资料库默认全量同步并支持云端孤儿空间 GC 与实时速率/ETA 进度监控。
+- **外置热更新皮肤包引擎（Theme Pack SDK v1，`r175`）**：受更新器保护的 `Data\themes\` 只读虚拟主机，支持拖拽文件夹/`.zip`/`.dntheme` 热安装、双缓冲 CSS 热重载、Style Settings 四类参数实时微调、脚本 SHA-256 哈希信任、私有云跨设备皮肤同步与社区静态索引安装；随包附赠示范皮肤「像素书院 · Pixel Guild」及规范文档 `docs/THEME-SDK.md`。
+- **全站 100% 英文界面覆盖与动态同步（`r175`）**：模块化三域双语词典覆盖设置中心、外置皮肤、多端同步、研究工坊、知识脉络、写作台与全站实机数据态（0 残留中文），同步修复 `<textarea>` 属性翻译、动态属性回滚与 Windows 原生标题栏实时语言切换。
+- **六栏设置中心信息架构重构 & 研究工坊窄屏加固（`r175`）**：「通用」与「外观与阅读」职责清晰归位、外置皮肤包动作分层降噪、中英 5 枚色板单行齐平、设置搜索补齐清空键并修复清空误掀隐藏面板问题、「退出软件」防误触独立成行，同时彻底消除研究工坊顶部模型胶囊与底部提问栏重叠。
+- **DNE2 256 KiB 分块加密、零知识网页端与私有云运维控制台（`r172–r174`）**：支持 Windows DPAPI 凭据加密与 4 MB 分片断点续传、HTTP `Range/206` 流式秒开、`web/app` 零知识网页端及本地零信任 SSH 运维控制台。
 
 ---
 
