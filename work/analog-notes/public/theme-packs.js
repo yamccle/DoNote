@@ -19,6 +19,7 @@
   let catalogRevision = 0;
   let activePackId = '';
   let activePackRev = 0;
+  let mountToken = 0;
   let activeCleanups = [];
   let activeSplashId = '';
   let audioCtx = null;
@@ -257,19 +258,23 @@
       link.dataset.donoteThemeRev = String(rev);
       let settled = false;
       const done = () => { if (!settled) { settled = true; resolve(); } };
-      link.onload = done; link.onerror = done;
+      link.onload = done;
+      link.onerror = () => {
+        if (!runtimeErrors.has(pack.id)) runtimeErrors.set(pack.id, `样式加载失败：${rel}`);
+        done();
+      };
       setTimeout(done, 1200);
       document.head.append(link);
     }))).then(() => oldLinks.forEach(l => l.remove()));
   }
 
-  async function loadPackScripts(pack, rev) {
+  async function loadPackScripts(pack, rev, token) {
     const scripts = Array.isArray(pack.scripts) ? pack.scripts : [];
     if (!scripts.length || !isScriptTrusted(pack)) return;
     const base = `${hostOrigin}/${encodeURIComponent(pack.id)}`;
     registeredScripts.delete(pack.id);
-    runtimeErrors.delete(pack.id);
     for (const rel of scripts) {
+      if (token !== mountToken) return;
       await new Promise(resolve => {
         const sc = document.createElement('script');
         sc.src = `${base}/${rel.replace(/^\/+/, '')}?v=${rev}`;
@@ -278,8 +283,9 @@
         sc.onerror = () => { runtimeErrors.set(pack.id, `脚本加载失败：${rel}`); resolve(); };
         document.body.append(sc);
       });
+      if (token !== mountToken) return;
     }
-    if (activePackId === pack.id && activePackRev === rev) {
+    if (token === mountToken && activePackId === pack.id && activePackRev === rev) {
       const hooks = registeredScripts.get(pack.id);
       if (hooks && typeof hooks.mount === 'function') {
         try { hooks.mount(buildSdkContext(pack, rev)); }
@@ -291,6 +297,7 @@
   async function mountThemePack(pack, rev, forceReload) {
     if (!pack || !pack.valid) return;
     if (!forceReload && activePackId === pack.id && activePackRev === rev) return;
+    const token = ++mountToken;
     unmountActiveScript();
     if (activeSplashId && activeSplashId !== pack.id) {
       window.DoNoteStartupSplash?.unregisterExternalStyle?.(activeSplashId);
@@ -298,15 +305,17 @@
     }
     activePackId = pack.id;
     activePackRev = rev;
+    runtimeErrors.delete(pack.id);
     applyStyleSettingsToRoot(pack);
     await loadStylesDoubleBuffered(pack, rev);
-    if (activePackId !== pack.id || activePackRev !== rev) return;
+    if (token !== mountToken || activePackId !== pack.id || activePackRev !== rev) return;
     if (pack.splash && window.DoNoteStartupSplash?.registerExternalStyle) {
       window.DoNoteStartupSplash.unregisterExternalStyle(pack.id);
       window.DoNoteStartupSplash.registerExternalStyle(pack.id, pack.splash);
       activeSplashId = pack.id;
     }
-    await loadPackScripts(pack, rev);
+    await loadPackScripts(pack, rev, token);
+    if (token !== mountToken) return;
     window.DoNoteDesktopChrome?.sync?.();
     renderSettingsThemePacks();
   }

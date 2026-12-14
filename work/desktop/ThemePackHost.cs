@@ -51,7 +51,9 @@ internal sealed partial class WorkspaceWindow
     {
         Directory.CreateDirectory(ThemesRootPath);
         SeedBundledStarterThemes();
-        web.SetVirtualHostNameToFolderMapping(ThemesHost, ThemesRootPath, CoreWebView2HostResourceAccessKind.Deny);
+        // Workspace 运行在 https://yams-one.example，跨源加载 https://themes.yams-one.example 的 CSS/JS/字体；
+        // WebView2 的 Deny 会拦截一切跨源 <script>/<link>，DenyCors 会拦截 @font-face；WorkspaceWindow 已禁止导航到外站，此处需 Allow。
+        web.SetVirtualHostNameToFolderMapping(ThemesHost, ThemesRootPath, CoreWebView2HostResourceAccessKind.Allow);
         SetupThemePackWatcher();
     }
 

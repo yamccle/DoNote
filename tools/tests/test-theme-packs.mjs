@@ -117,5 +117,9 @@ assert.ok(!/pack\.id\s*===\s*['"]pixel-guild['"]/.test(themePacksJs), 'theme-pac
 assert.ok(themePacksJs.includes('pack.officialBundledVerified === true'), 'theme-packs.js must require host-verified officialBundledVerified flag');
 const themeHostCs = readFileSync(path.join(repoRoot, 'work', 'desktop', 'ThemePackHost.cs'), 'utf8');
 assert.ok(themeHostCs.includes('IsOfficialBundledScriptsMatch'), 'ThemePackHost.cs must verify bundled scripts SHA-256');
+assert.ok(
+  /SetVirtualHostNameToFolderMapping\s*\(\s*ThemesHost\s*,\s*ThemesRootPath\s*,\s*CoreWebView2HostResourceAccessKind\.Allow\s*\)/.test(themeHostCs),
+  'ThemePackHost.cs must map ThemesHost with CoreWebView2HostResourceAccessKind.Allow so https://yams-one.example can load cross-origin theme CSS/JS/fonts'
+);
 
 console.log(`PASS theme-packs gate: ${packs.length} pack(s) verified [${packs.join(', ')}], schema & security guards OK`);
