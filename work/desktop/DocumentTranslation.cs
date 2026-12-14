@@ -438,6 +438,7 @@ internal sealed partial class WorkspaceWindow
         try
         {
             if (!process.Start()) throw new IOException("无法启动 " + label + "。");
+            ProcessSupervisor.Attach(process);
             process.BeginErrorReadLine();
             documentWorkerDiagnostics.Add(process, diagnostics);
             worker = process;

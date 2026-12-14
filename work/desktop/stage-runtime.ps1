@@ -27,10 +27,11 @@ try {
     foreach ($path in $required) {
         if ($null -eq $zip.GetEntry($path)) { throw "运行依赖包缺少 $path。" }
     }
+    $runtimeSkip = '/__pycache__/|^video-runtime/(pdfmathtranslate-dependencies|mineru-dependencies|bbmd|dependencies|vulkan-dependencies|translation-dependencies)/((gradio|gradio_client)([^/]*)?/|.*/tests/)'
     foreach ($entry in $zip.Entries) {
         $relative = $entry.FullName
         if (!$entry.Name -or ($relative -notin $required -and
-            ($relative -notlike 'video-runtime/*' -or $relative -match $code -or $relative -match '/__pycache__/'))) { continue }
+            ($relative -notlike 'video-runtime/*' -or $relative -match $code -or $relative -match $runtimeSkip))) { continue }
         $target = [IO.Path]::GetFullPath((Join-Path $root $relative))
         if (!$target.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or $relative.Contains(':')) {
             throw "运行依赖包路径无效 $relative。"

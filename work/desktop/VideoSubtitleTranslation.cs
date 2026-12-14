@@ -62,6 +62,7 @@ internal sealed partial class WorkspaceWindow
             using (var process = new Process { StartInfo = info })
             {
                 if (!process.Start()) throw new InvalidOperationException("无法启动本地翻译。");
+                ProcessSupervisor.Attach(process);
                 subtitleTranslationProcess = process;
                 subtitleTranslationId = id;
                 try

@@ -333,11 +333,17 @@ internal sealed partial class WorkspaceWindow
                 var current = ReadPrivateSyncConfig();
                 var rawEndpoint = PsString(req, "endpoint");
                 var normalized = string.IsNullOrWhiteSpace(rawEndpoint) ? "" : ValidatePrivateSyncEndpoint(rawEndpoint).AbsoluteUri.TrimEnd('/');
+                var clearToken = PsBool(req, "clearToken", false);
+                var incomingToken = (PsString(req, "token") ?? "").Trim();
+                var sameEndpoint = !string.IsNullOrEmpty(normalized) && string.Equals(normalized, current.endpoint ?? "", StringComparison.OrdinalIgnoreCase);
+                var effectiveToken = !string.IsNullOrEmpty(incomingToken)
+                    ? incomingToken
+                    : ((clearToken || string.IsNullOrEmpty(normalized)) ? "" : (sameEndpoint ? (current.token ?? "") : ""));
                 var next = new PrivateSyncConfigData
                 {
                     endpoint = normalized,
-                    token = (PsString(req, "token") ?? "").Trim(),
-                    passphrase = (PsString(req, "passphrase") ?? "").Trim(),
+                    token = effectiveToken,
+                    passphrase = req.ContainsKey("passphrase") ? (PsString(req, "passphrase") ?? "").Trim() : (current.passphrase ?? ""),
                     deviceName = (PsString(req, "deviceName") ?? current.deviceName ?? "").Trim(),
                     autoSync = PsBool(req, "autoSync", current.autoSync),
                     policyJson = PsString(req, "policyJson") ?? current.policyJson ?? ""
@@ -346,6 +352,7 @@ internal sealed partial class WorkspaceWindow
                 PostPrivateSyncReply(web, id, true, new
                 {
                     endpoint = next.endpoint,
+                    hasToken = !string.IsNullOrEmpty(next.token),
                     autoSync = next.autoSync,
                     dpapiProtected = true
                 }, null);

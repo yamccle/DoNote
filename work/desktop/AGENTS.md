@@ -17,13 +17,12 @@
 - `make-installer.ps1` 编译 `SetupHost.cs` + `SetupPackage.cs` + `UpdatePackage.cs` 为纯壳，流式拼接便携完整包与 `DNSETUP1` 校验尾，生成并自检 `DoNote-Setup-x64-*.exe`。
 - `Program.cs` 为已验证来源的工作台消息选择 Windows 宿主服务，捕获消息循环异常并支持 WebView2 渲染进程崩溃自动退避恢复。
 - `DesktopDiagnostics.cs` 安装宿主全局异常钩子并将崩溃与审计日志写入 `%LOCALAPPDATA%\DoNote\logs`，同时提供公网 IP 分类与真实 DNS 解析防 SSRF 校验。
+- `ProcessSupervisor.cs` 通过 Windows Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）托管所有 Python/Node/LLM 后台子进程，提供 `RunSafe` 异步安全兜底，并在健康启动后自动清理遗留 `.hotupdate-backup-*` 与 `DoNote.exe.prev`。
 - `WebPageWindow.cs` 承载受限外部网页阅读窗口，在打开与每次资源请求前执行真实 DNS 公网地址核验并禁止下载与存储持久化。
 
-## 云备份
+## 本地流式备份
 
-- `LargeBackup.cs` 写入本机备份，并把已完成的快照交给云备份。
-- `CloudBackup.cs` 绑定系统选取的同步目录，保存 Windows 用户加密设置及保留份数策略，并在新快照上传完成后触发旧快照清理。
-- `CloudBackupTransport.cs` 传输版本化 ZIP 和完成标记，按先删标记再删归档顺序清理超限旧快照，验证下载后解包。
+- `LargeBackup.cs` 与 `desktop-large-backup.js` 以分块流式方式将大型资料库与附件写入本机或移动硬盘目录。
 
 ## 文件夹对齐
 
@@ -47,10 +46,5 @@
 - `pdf_gguf_translation.py`、`pdfmathtranslate.py`、`bilingual-book-worker.py` 与 `enable-vulkan-gpu.ps1` 实现文献翻译多引擎加速与学科术语表直通：可选 `vulkan-dependencies` + GPU 自适应（`llama_supports_gpu_offload`）+ `n_batch=512`、极速轻模型级联与 GGUF `@@id@@` 流式多段批译、OpenAI-Compatible 并发池、百度 QPS 自适应并发 / 微软批量专用翻译 API、原生 C++ 字库子集化，以及跨划词、整页与排版模式的保公式学科术语表注入与预对齐。
 - `MinerUReflow.cs`、`mineru-reflow.py` 与 `pdf_font_decoder.py` 构成混合矢量护航智能排版引擎：基于常驻 ONNX `DocLayout-YOLO` 与分栏优先递归 XY-Cut 算法精准识别行间公式、图表与多栏阅读序，解码 PostScript `/Differences`、Advent 3B2 自定义数学编码及 Wingdings/Symbol 私用区码位，消除学术文献智能排版乱码。
 - `web-fetch.mjs` 执行公网 IP 校验防 SSRF（默认拦截系统代理 Fake-IP 而不向第三方 DoH 泄露域名），复用 TLS Keep-Alive 连接与 `gzip/deflate/br` 流式限额解压，单进程 8 路并发限时抓取网页正文与配图样式。
-
-## 云端备份
-
-- `desktop-large-backup.js` 为本地备份和云端快照暂存复用按块写入。
-- `desktop-cloud-backup.js` 配置备份目标与保留版本数并显示传输进度（仅在实际上传/下载快照传输期间接入后台任务中心，纯查看设置或刷新列表不产生常驻任务）。下载完成后使用原有文件夹恢复。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

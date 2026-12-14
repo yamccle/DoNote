@@ -111,4 +111,11 @@ assert.ok(!ID_RE.test('UpperCase'));
 assert.ok(HEX_RE.test('#efe4cc'));
 assert.ok(!HEX_RE.test('#fff'));
 
+// 4. 验证外置皮肤脚本信任模型：禁止仅凭 pack.id 字符串自动放行，必须核对宿主官方哈希标志
+const themePacksJs = readFileSync(path.join(repoRoot, 'work', 'analog-notes', 'public', 'theme-packs.js'), 'utf8');
+assert.ok(!/pack\.id\s*===\s*['"]pixel-guild['"]/.test(themePacksJs), 'theme-packs.js must not auto-trust scripts by raw pack.id string');
+assert.ok(themePacksJs.includes('pack.officialBundledVerified === true'), 'theme-packs.js must require host-verified officialBundledVerified flag');
+const themeHostCs = readFileSync(path.join(repoRoot, 'work', 'desktop', 'ThemePackHost.cs'), 'utf8');
+assert.ok(themeHostCs.includes('IsOfficialBundledScriptsMatch'), 'ThemePackHost.cs must verify bundled scripts SHA-256');
+
 console.log(`PASS theme-packs gate: ${packs.length} pack(s) verified [${packs.join(', ')}], schema & security guards OK`);

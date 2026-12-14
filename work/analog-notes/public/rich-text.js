@@ -15,7 +15,7 @@ function safeRichHtml(source){
  // Rebuild supported document markup; only validated styles and image references survive.
  const parsed=document.createElement('template'),output=document.createElement('div');parsed.innerHTML=String(source);
  const allowed=new Set(['SPAN','DIV','P','BR','B','STRONG','I','EM','U','S','DEL','SUB','SUP','SMALL','FONT','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','TABLE','THEAD','TBODY','TR','TH','TD','HR','A']);
- const discard=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','MATH','IMG','VIDEO','AUDIO','LINK','META','TEMPLATE','INPUT','BUTTON','TEXTAREA','SELECT']);
+ const discard=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','MATH','IMG','VIDEO','AUDIO','LINK','META','TEMPLATE','INPUT','BUTTON','TEXTAREA','SELECT','NOSCRIPT','TITLE','XMP','FORM','BASE','FRAME','FRAMESET','APPLET','PORTAL']);
  function append(node,parent){
   if(node.nodeType===Node.TEXT_NODE){parent.append(document.createTextNode(node.data.replace(/\u200b/g,'')));return}
   if(node.nodeType!==Node.ELEMENT_NODE||discard.has(node.tagName))return;
@@ -70,7 +70,7 @@ function richPlainText(html){
  // Use the browser's rendered paragraph rules, including explicit blank lines.
  const root=document.createElement('div');root.className='rich-content';root.setAttribute('aria-hidden','true');
  root.style.cssText='position:fixed;left:-100000px;top:0;pointer-events:none;width:1000px;white-space:pre-wrap';
- root.innerHTML=html;document.body.append(root);const text=root.innerText;root.remove();
+ root.innerHTML=safeRichHtml(html);document.body.append(root);const text=root.innerText;root.remove();
  return text.replace(/\u00a0/g,' ').replace(/\u200b/g,'');
 }
 function noteBodyHtml(note){return typeof note.bodyHtml==='string'?safeRichHtml(note.bodyHtml):esc(note.body||'').replace(/\n/g,'<br>')}

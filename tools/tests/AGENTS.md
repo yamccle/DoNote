@@ -27,8 +27,6 @@
 - `test-milkdown-engine-build.mjs` 与 `test-notes-studio.mjs` 分别验证 Milkdown Crepe 离线懒加载包（MIT 版权头与零外链 CDN）以及沉浸式所见即所得笔记写作台全链路（首屏懒加载零污染、模板新建、KaTeX/表格渲染、新手排版工具栏、多模态 PDF 页码双链自动同步 `pdfBacklinksFor` 与知识脉络图谱、MindBraid 同屏分屏导图及 `.md` 预览器所见即所得编辑）。
 - `test-ppt-media.mjs` 在真实无头 Edge 中验证 PPT/PPTX 交互预览：内嵌视频原生 `<video controls src="blob:...">` 播放挂载、音视频不转 Base64、SVG 脚本净化、`slide:*` 页内跳转、`Ctrl+滚轮` 缩放、右侧 AI 精读页签、静态安全讲义导出与 500 MB 体积上限。
 - `test-ambient-media.mjs` 在真实无头 Edge 中验证 `DoNoteAmbientMedia` 微动效渐进增强：空清单零 404 静默回退、成就卡悬停与 3D 预览静音循环播放、总览空状态插画挂载与偏好开关抑制。
-- `test-cloud-backup.mjs` 验证云备份目录和回环 WebDAV 的快照往返、先删标记后删归档的保留份数清理及失败保护。
-- `CloudBackupProbe.cs` 从命令行调用桌面云备份传输，供独立测试使用。
 - `README.md` 说明测试入口、依赖和覆盖范围。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

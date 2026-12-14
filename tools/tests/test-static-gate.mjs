@@ -186,7 +186,6 @@ const desktopInjected = [
   'desktop-translation.js',
   'desktop-ai-hub.js',
   'desktop-large-backup.js',
-  'desktop-cloud-backup.js',
   'folder-sync-merge.js',
   'folder-sync.js'
 ].map(name => path.join(desktopDir, name));

@@ -268,6 +268,7 @@ internal sealed partial class WorkspaceWindow
         try
         {
             if (!process.Start()) throw new IOException("无法启动 MinerU。");
+            ProcessSupervisor.Attach(process);
             process.BeginErrorReadLine();
             process.StandardInput.AutoFlush = true;
             mineruProcess = process;

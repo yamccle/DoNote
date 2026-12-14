@@ -118,6 +118,7 @@ internal sealed partial class WorkspaceWindow
         };
         localLlmProcess = new Process { StartInfo = info };
         if (!localLlmProcess.Start()) throw new InvalidOperationException("无法启动本地大模型翻译进程。");
+        ProcessSupervisor.Attach(localLlmProcess);
         localLlmActiveModel = model;
         localLlmErrors = localLlmProcess.StandardError.ReadToEndAsync();
         return localLlmProcess;

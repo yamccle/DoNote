@@ -268,6 +268,7 @@
       readBlob(found.att.id, profileId, { fromSync: true }).then(blob => {
         if (!blob) { if (img.isConnected) markMissingImage(img, raw); return; }
         const url = URL.createObjectURL(blob);
+        if (mdImgUrlCache.size > 200) { const firstKey = mdImgUrlCache.keys().next().value; try { URL.revokeObjectURL(mdImgUrlCache.get(firstKey)); } catch {} mdImgUrlCache.delete(firstKey); }
         mdImgUrlCache.set(cacheKey, url);
         if (!img.isConnected) return;
         img.classList.remove('is-broken');
@@ -280,7 +281,8 @@
   function wireLocalLinks(article, ctx) {
     for (const anchor of article.querySelectorAll('a[href]')) {
       const href = (anchor.getAttribute('href') || '').trim();
-      if (!href || href.startsWith('#') || /^(https?:|mailto:|data:|javascript:)/i.test(href)) continue;
+      if (/^(javascript|vbscript|data):/i.test(href)) { anchor.removeAttribute('href'); continue; }
+      if (!href || href.startsWith('#') || /^(https?:|mailto:)/i.test(href)) continue;
       const { path, anchor: fragment } = splitLocalHref(href);
       if (!path) continue;
       anchor.classList.add('md-local-link');

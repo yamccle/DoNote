@@ -475,4 +475,38 @@ internal sealed partial class WorkspaceWindow
         }
         return true;
     }
+
+    private static string CloudValue(Dictionary<string, object> request, string key)
+    {
+        object item;
+        return request.TryGetValue(key, out item) ? item as string : null;
+    }
+
+    private static bool CloudWithin(string path, string root)
+    {
+        if (String.IsNullOrEmpty(path) || String.IsNullOrEmpty(root)) return false;
+        var a = Path.GetFullPath(path).TrimEnd('\\');
+        var b = Path.GetFullPath(root).TrimEnd('\\');
+        return String.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+            || a.StartsWith(b + "\\", StringComparison.OrdinalIgnoreCase)
+            || b.StartsWith(a + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ValidateCloudFolder(string directory)
+    {
+        if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("所选目录不可用，请检查网盘客户端或重新选择。");
+        if (CloudWithin(directory, dataRoot) || CloudWithin(directory, AppDomain.CurrentDomain.BaseDirectory))
+            throw new InvalidDataException("请选择位于软件安装和资料目录之外的文件夹。");
+    }
+
+    private string ChooseCloudFolder(string description)
+    {
+        using (var picker = new System.Windows.Forms.FolderBrowserDialog { Description = description, ShowNewFolderButton = true })
+        {
+            if (picker.ShowDialog(this) != System.Windows.Forms.DialogResult.OK) return null;
+            var folder = Path.GetFullPath(picker.SelectedPath);
+            ValidateCloudFolder(folder);
+            return folder;
+        }
+    }
 }

@@ -291,7 +291,9 @@ internal sealed partial class WorkspaceWindow
         result["styles"] = styles;
         result["scripts"] = scripts;
         result["hasScripts"] = scripts.Count > 0;
-        result["scriptsSha256"] = scripts.Count > 0 ? ComputeFilesSha256(dir, scripts) : "";
+        string scriptsHash = scripts.Count > 0 ? ComputeFilesSha256(dir, scripts) : "";
+        result["scriptsSha256"] = scriptsHash;
+        result["officialBundledVerified"] = scripts.Count > 0 && IsOfficialBundledScriptsMatch(id, scriptsHash);
         result["preview"] = preview;
         result["swatch"] = raw.ContainsKey("swatch") ? raw["swatch"] : null;
         result["chrome"] = ParseChromeSpec(raw, errors);
@@ -299,6 +301,25 @@ internal sealed partial class WorkspaceWindow
         result["options"] = raw.ContainsKey("options") ? raw["options"] : null;
         result["valid"] = errors.Count == 0;
         return result;
+    }
+
+    private bool IsOfficialBundledScriptsMatch(string id, string scriptsSha256)
+    {
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(scriptsSha256) || !ThemeIdRegex.IsMatch(id)) return false;
+        string bundledDir = Path.Combine(BundledThemesRootPath, id);
+        string manifestPath = Path.Combine(bundledDir, "theme.json");
+        if (!File.Exists(manifestPath)) return false;
+        try
+        {
+            var raw = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(manifestPath, Encoding.UTF8));
+            if (raw == null) return false;
+            var checkErrors = new List<string>();
+            var bundledScripts = ReadValidatedAssetList(bundledDir, raw, "scripts", ".js", 4, checkErrors, false);
+            if (checkErrors.Count > 0 || bundledScripts.Count == 0) return false;
+            string expectedHash = ComputeFilesSha256(bundledDir, bundledScripts);
+            return !string.IsNullOrEmpty(expectedHash) && string.Equals(scriptsSha256, expectedHash, StringComparison.Ordinal);
+        }
+        catch { return false; }
     }
 
     private static string ComputeFilesSha256(string baseDir, List<string> relPaths)

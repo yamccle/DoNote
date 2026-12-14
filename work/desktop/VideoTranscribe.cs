@@ -186,6 +186,7 @@ internal sealed partial class WorkspaceWindow
             using (var process = new Process { StartInfo = info }) {
                 videoTranscribeProcess = process;
                 if (!process.Start()) throw new IOException("无法启动本地识别组件。");
+                ProcessSupervisor.Attach(process);
                 PostWorkspaceMessage(web, new { type = "video-transcribe-progress", id = requestId, status = "正在启动识别组件…" });
                 var output = process.StandardOutput.ReadToEndAsync();
                 var errors = ReadVideoProgress(process, web, requestId);

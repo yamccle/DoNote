@@ -166,6 +166,7 @@ internal sealed partial class WorkspaceWindow
         }
         catch (Exception error)
         {
+            DesktopDiagnostics.WriteCrashLog("BeginLocalUpdate", error);
             if (!IsDisposed && !Disposing)
                 MessageBox.Show(this, error.Message, "无法安装更新", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }

@@ -53,9 +53,10 @@
 
   function saveConfig(patch = {}) {
     const prev = getSavedConfig();
-    const { endpoint, token, passphrase, autoSync, deviceName, policy } = patch;
+    const { endpoint, token, passphrase, autoSync, deviceName, policy, clearToken } = patch;
     const normalized = String(endpoint === undefined ? prev.endpoint : endpoint || '').trim() ? normalizeSyncUrl(endpoint === undefined ? prev.endpoint : endpoint) : '';
-    const cleanToken = String(token === undefined ? prev.token : token || '').trim();
+    const rawToken = String(token === undefined ? prev.token : token || '').trim();
+    const cleanToken = rawToken || (clearToken || !normalized ? '' : (normalized === prev.endpoint ? prev.token : ''));
     const useHost = !!transport()?.hasDesktopHost?.();
     try {
       if (normalized) localStorage.setItem(ENDPOINT_KEY, normalized); else localStorage.removeItem(ENDPOINT_KEY);
@@ -71,6 +72,7 @@
       void transport().saveHostConfig({
         endpoint: normalized,
         token: cleanToken,
+        clearToken: Boolean(clearToken || !normalized),
         passphrase: typeof passphrase === 'string' ? passphrase : (window.DoNoteSyncCrypto?.getPassphrase?.() || ''),
         deviceName: getDeviceName(),
         autoSync: isAutoSyncEnabled(),

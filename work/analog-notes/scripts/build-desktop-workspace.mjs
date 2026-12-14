@@ -78,7 +78,6 @@ if (!webOnly && existsSync(path.join(desktopDir, 'desktop-settings.html'))) {
     'desktop-translation.js',
     'desktop-ai-hub.js',
     'desktop-large-backup.js',
-    'desktop-cloud-backup.js',
     'folder-sync-merge.js',
     'folder-sync.js'
   ];

@@ -57,7 +57,7 @@
   function isScriptTrusted(pack) {
     if (!pack || !pack.hasScripts) return true;
     const map = readTrustedMap();
-    if (pack.id === 'pixel-guild' && !Object.hasOwn(map, 'pixel-guild')) return true;
+    if (pack.officialBundledVerified === true && !Object.hasOwn(map, pack.id)) return true;
     if (!Object.hasOwn(map, pack.id)) return false;
     const stored = map[pack.id];
     return stored === '*' || !pack.scriptsSha256 || stored === pack.scriptsSha256;

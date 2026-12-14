@@ -247,12 +247,16 @@
     updateVisualState();
   }
 
-  function persistFormConfig() {
+  function persistFormConfig(opts = {}) {
     const api = syncApi();
+    const endpoint = (document.getElementById('privateSyncEndpoint')?.value || '').trim();
+    const token = (document.getElementById('privateSyncToken')?.value || '').trim();
     const autoOn = document.getElementById('privateSyncAutoToggle')?.getAttribute('aria-checked') === 'true';
+    const explicitClear = Boolean(opts.allowClearToken && !endpoint && !token);
     return api.saveConfig({
-      endpoint: document.getElementById('privateSyncEndpoint')?.value || '',
-      token: document.getElementById('privateSyncToken')?.value || '',
+      endpoint,
+      token,
+      clearToken: explicitClear,
       passphrase: document.getElementById('privateSyncPassphrase')?.value || '',
       deviceName: document.getElementById('privateSyncDeviceName')?.value || '',
       autoSync: autoOn
@@ -319,10 +323,17 @@
       renderActivityLog();
     });
 
+    document.getElementById('openSyncFromBackupBtn')?.addEventListener('click', event => {
+      event.stopPropagation();
+      document.getElementById('backup')?.close?.();
+      window.DoNoteSettings?.open?.('sync');
+      document.querySelector('[data-settings-group="sync"]')?.click?.();
+    });
+
     document.getElementById('privateSyncSaveBtn')?.addEventListener('click', event => {
       event.stopPropagation();
       try {
-        const saved = persistFormConfig();
+        const saved = persistFormConfig({ allowClearToken: true });
         const msg = saved.endpoint && saved.token
           ? (saved.passphrase ? '配置已保存（已开启 DNE1 端到端加密）。' : '配置已保存（建议设置端到端加密口令）。')
           : '已清空私有云同步配置。';
@@ -334,12 +345,16 @@
       }
     });
 
-    const runProbe = async triggerBtn => {
+    const runProbe = async (triggerBtn, fromForm = false) => {
       try {
-        persistFormConfig();
+        const formEndpoint = (document.getElementById('privateSyncEndpoint')?.value || '').trim();
+        const formToken = (document.getElementById('privateSyncToken')?.value || '').trim();
         if (triggerBtn) triggerBtn.disabled = true;
         setStatusMessage('正在探测私有云节点…', 'busy');
-        const res = await syncApi().probeNode();
+        const res = fromForm
+          ? await syncApi().probeNode(formEndpoint || undefined, formToken || undefined)
+          : await syncApi().probeNode();
+        if (fromForm && formEndpoint && formToken) persistFormConfig();
         const msg = `连接正常 · 云端记录 ${res.totalRecords ?? res.recordCount ?? 0} 条 · 游标 #${res.cursor ?? 0}`;
         setStatusMessage(msg, 'ok');
         if (!syncApi().isSyncing?.()) updateVisualState('synced', msg);
@@ -355,11 +370,11 @@
 
     document.getElementById('privateSyncTestConnBtn')?.addEventListener('click', event => {
       event.stopPropagation();
-      void runProbe(event.currentTarget);
+      void runProbe(event.currentTarget, true);
     });
     document.getElementById('privateSyncProbeBtn')?.addEventListener('click', event => {
       event.stopPropagation();
-      void runProbe(event.currentTarget);
+      void runProbe(event.currentTarget, false);
     });
 
     document.getElementById('privateSyncCancelBtn')?.addEventListener('click', event => {

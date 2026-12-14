@@ -65,33 +65,8 @@ async function openWorkspace(browser) {
     window.qaRelease = { messages: [], post, reads: 0, bytes: 0 };
     webview.postMessage = message => {
       window.qaRelease.messages.push(message);
-      const cloud = window.qaRelease.cloud;
-      if (cloud && message?.type === 'cloud-backup') {
-        let result = {};
-        const { id, action } = message;
-        if (action === 'status') result = { settings: cloud.settings };
-        if (action === 'choose-folder') result = { folder: 'X:/My Drive/DoNote' };
-        if (action === 'configure') cloud.settings = { mode: message.mode, folder: message.folder, keepCount: message.keepCount || 0 };
-        if (action === 'list') result = { snapshots: [...cloud.names].reverse().map(name => ({ name })) };
-        if (action === 'upload') {
-          if (cloud.failUpload) result = { error: '测试传输失败' };
-          else {
-            cloud.names.push(message.name);
-            const keep = cloud.settings?.keepCount || 0;
-            const pruned = keep > 0 && cloud.names.length > keep ? cloud.names.splice(0, cloud.names.length - keep).length : 0;
-            result = { name: message.name, pruned };
-          }
-        }
-        if (action === 'download') result = { path: 'X:/DoNote-Restore/' + message.name };
-        queueMicrotask(() => post({ type: 'cloud-backup-result', id, ...result }));
-        return;
-      }
       if (message?.type === 'native-storage-space') {
         queueMicrotask(() => post({ type: 'native-backup-result', id: message.id, freeBytes: 10 * 1024 ** 3 }));
-        return;
-      }
-      if (cloud && typeof message?.type === 'string' && message.type.startsWith('native-backup-')) {
-        queueMicrotask(() => post({ type: 'native-backup-result', id: message.id }));
         return;
       }
       if (message === 'startup-ready') {
@@ -751,46 +726,6 @@ async function testBackgroundSubtitles(page) {
   console.log('PASS background subtitles: open the original video from running and completed tasks, restore the owning workspace and verify persisted bilingual cues');
 }
 
-async function testCloudBackupUi(page) {
-  await page.evaluate(() => {
-    qaRelease.cloud = { settings: null, names: ['DoNote-20261124T010001Z-00000001', 'DoNote-20261124T010002Z-00000002', 'DoNote-20261124T010003Z-00000003'], failUpload: true };
-    $('backupBtn').click();
-  });
-  await page.locator('#cloudBackupOpen').click();
-  await page.locator('#cloudBackupChoose').click();
-  await page.locator('#cloudBackupKeep').selectOption('3');
-  await page.locator('#cloudBackupSave').click();
-  await page.waitForFunction(() => !$('cloudBackupRun').disabled);
-  assert.match(await page.locator('#cloudBackupSummary').innerText(), /保留最近 3 份/);
-  await page.locator('#cloudBackupRun').click();
-  await page.waitForFunction(() =>
-    $('cloudBackupMessage').textContent === '测试传输失败' && !$('cloudBackupRun').disabled);
-  assert.equal(await page.locator('#cloudBackupList').locator('option').count(), 4);
-  const attempted = await page.evaluate(() => {
-    qaRelease.cloud.failUpload = false;
-    return qaRelease.messages.filter(message => typeof message === 'object');
-  });
-  const types = attempted.map(message => message.type === 'cloud-backup' ? message.action : message.type);
-  const manifest = attempted.findLastIndex(message =>
-    message.type === 'native-backup-file-start' && message.path === 'backup.json');
-  const finalFile = types.lastIndexOf('native-backup-file-start');
-  assert.ok(manifest >= 0 && manifest === finalFile, '备份清单应最后写入');
-  assert.ok(types.indexOf('stage') < types.indexOf('native-backup-start'));
-  assert.ok(types.indexOf('native-backup-finish') < types.indexOf('upload'));
-  assert.ok(types.indexOf('upload') < types.indexOf('discard'));
-  await page.locator('#cloudBackupRun').click();
-  await page.waitForFunction(() =>
-    /已自动清理 1 份旧备份/.test($('cloudBackupMessage').textContent) && !$('cloudBackupDownload').disabled);
-  assert.equal(await page.locator('#cloudBackupList').locator('option').count(), 4, '保留最近 3 份加占位项应为 4 项');
-  await page.locator('#cloudBackupDownload').click();
-  await page.waitForFunction(() => /已下载并通过校验/.test($('cloudBackupMessage').textContent));
-  assert.match(await page.locator('#cloudBackupDownloaded').textContent(), /DoNote-Restore/);
-  await page.locator('#cloudBackupDialog [data-close]').click();
-  await page.locator('#backup [data-close]').first().click();
-  await page.evaluate(() => { delete qaRelease.cloud; });
-  console.log('PASS 云备份界面：目标设置、清单最后写入、上传失败与重试、下载和恢复入口。');
-}
-
 const { chromium } = playwright();
 const browserPath = process.env.DONOTE_BROWSER_EXECUTABLE;
 const channel = process.env.DONOTE_BROWSER_CHANNEL ?? 'msedge';
@@ -804,7 +739,6 @@ try {
   const { page, errors } = await openWorkspace(browser);
   await testPdfTranslationBridges(page);
   await testWorkspaceNavigation(page, resumeFixture);
-  await testCloudBackupUi(page);
   await testLongPdf(page, fixture);
   await testRecordEditor(page);
   await testDraft(page);

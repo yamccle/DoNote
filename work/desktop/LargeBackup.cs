@@ -1,7 +1,7 @@
 /*
  * [INPUT]: 接收目录授权和已分块的备份附件。
- * [OUTPUT]: 在本机写入带清单的备份目录，并向云备份移交已完成快照。
- * [POS]: 本机和云备份共用的原生写入器。
+ * [OUTPUT]: 在本机分块流式写入带清单的大容量备份目录，不依赖旧版云备份中转。
+ * [POS]: 桌面端大文件本地流式备份原生写入器，与 desktop-large-backup.js 协同工作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 using System;
@@ -44,11 +44,6 @@ internal sealed partial class WorkspaceWindow
         Guid requestId;
         if (!request.TryGetValue("id", out value) || !Guid.TryParse(value as string, out requestId)) return true;
         var id = requestId.ToString("D");
-        if (type == "native-backup-choose" && (cloudStage != null || cloudBackupCancellation != null))
-        {
-            PostWorkspaceMessage(web, new { type = "native-backup-result", id, error = "云备份进行中，请等待或取消该任务。" });
-            return true;
-        }
         if (type == "native-backup-choose")
         {
             try
@@ -111,15 +106,12 @@ internal sealed partial class WorkspaceWindow
                 var folderName = request.TryGetValue("folderName", out value) ? Convert.ToString(value) : "";
                 if (!System.Text.RegularExpressions.Regex.IsMatch(folderName, @"\A[A-Za-z0-9._\-\u4e00-\u9fff ]{1,120}\z"))
                     throw new InvalidDataException("备份文件夹名称无效。");
-                var cloud = IsCloudBackupRoot(nativeBackupChosenRoot);
-                if (cloud && !CloudBackupTransport.ValidName(folderName))
-                    throw new InvalidDataException("云备份版本名称无效。");
                 var expected = request.TryGetValue("estimatedBytes", out value) ? Convert.ToInt64(value) : 0;
                 if (expected <= 0) throw new InvalidDataException("无法估算备份大小。");
                 var reserve = 512L * 1024 * 1024;
                 var chosenRoot = nativeBackupChosenRoot;
                 var free = await Task.Run(delegate { return AvailableBytes(chosenRoot); });
-                var required = checked(expected * (cloud ? 2L : 1L) + reserve);
+                var required = checked(expected + reserve);
                 if (free >= 0 && free < required)
                     throw new InvalidOperationException("目标磁盘空间不足。预计需要 " + SizeText(required)
                         + "，当前可用 " + SizeText(free) + "。");
@@ -190,7 +182,6 @@ internal sealed partial class WorkspaceWindow
             {
                 if (nativeBackupStream != null) throw new InvalidOperationException("仍有备份文件未写完。");
                 var result = nativeBackupTarget;
-                RememberCompletedCloudBackup(result);
                 nativeBackupTarget = null;
                 nativeBackupChosenRoot = null;
                 PostWorkspaceMessage(web, new { type = "native-backup-result", id, path = result });
