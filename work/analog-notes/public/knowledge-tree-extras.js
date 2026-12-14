@@ -475,19 +475,13 @@
           if (!moved && Math.hypot(mv.clientX - sx, mv.clientY - sy) < 3) return;
           if (!moved) ctx.onBeforeMutate?.();
           moved = true;
-          let minDx = 8 - ox, minDy = 8 - oy;
-          for (const enc of enclosed) {
-            minDx = Math.max(minDx, 8 - enc.ox);
-            minDy = Math.max(minDy, 8 - enc.oy);
-          }
-          const adx = Math.max(minDx, dx), ady = Math.max(minDy, dy);
-          grp.x = ox + adx;
-          grp.y = oy + ady;
+          grp.x = ox + dx;
+          grp.y = oy + dy;
           box.style.left = grp.x + 'px';
           box.style.top = grp.y + 'px';
           for (const enc of enclosed) {
-            enc.item.x = enc.ox + adx;
-            enc.item.y = enc.oy + ady;
+            enc.item.x = enc.ox + dx;
+            enc.item.y = enc.oy + dy;
           }
           ctx.onLiveMoveNodes(enclosed.map(e => e.item));
         };
@@ -532,6 +526,38 @@
     }
   }
 
+  // --- 无限画布四向包围盒（支持负坐标自由上/左拖拽）---
+  function computeCanvasBounds(layout, groups = []) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of (layout?.nodes || [])) {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + (n.width || 220));
+      maxY = Math.max(maxY, n.y + (n.height || 86));
+    }
+    for (const g of (groups || [])) {
+      minX = Math.min(minX, g.x || 0);
+      minY = Math.min(minY, g.y || 0);
+      maxX = Math.max(maxX, (g.x || 0) + (g.width || 300));
+      maxY = Math.max(maxY, (g.y || 0) + (g.height || 200));
+    }
+    if (!Number.isFinite(minX)) {
+      return { minX: 0, minY: 0, maxX: layout?.width || 960, maxY: layout?.height || 620, width: layout?.width || 960, height: layout?.height || 620 };
+    }
+    const pad = 60;
+    const bx = Math.min(0, Math.floor(minX - pad));
+    const by = Math.min(0, Math.floor(minY - pad));
+    const ex = Math.max(layout?.width || 960, Math.ceil(maxX + pad));
+    const ey = Math.max(layout?.height || 620, Math.ceil(maxY + pad));
+    return {
+      minX: Math.floor(minX - pad), minY: Math.floor(minY - pad),
+      maxX: Math.ceil(maxX + pad), maxY: Math.ceil(maxY + pad),
+      width: Math.max(1, Math.ceil(maxX + pad) - Math.floor(minX - pad)),
+      height: Math.max(1, Math.ceil(maxY + pad) - Math.floor(minY - pad)),
+      svgMinX: bx, svgMinY: by, svgWidth: Math.max(960, ex - bx), svgHeight: Math.max(620, ey - by)
+    };
+  }
+
   // --- 右下角迷你导航地图 ---
   function renderMinimap(containerEl, layout, vpState, onJump) {
     if (!containerEl || !layout || !layout.nodes.length) {
@@ -540,22 +566,23 @@
     }
     containerEl.hidden = false;
     const MW = 168, MH = 108;
-    const scale = Math.min((MW - 12) / Math.max(1, layout.width), (MH - 12) / Math.max(1, layout.height));
-    const ox = (MW - layout.width * scale) / 2;
-    const oy = (MH - layout.height * scale) / 2;
+    const b = computeCanvasBounds(layout, []);
+    const scale = Math.min((MW - 12) / Math.max(1, b.width), (MH - 12) / Math.max(1, b.height));
+    const ox = (MW - b.width * scale) / 2;
+    const oy = (MH - b.height * scale) / 2;
 
     const kindColor = { doc: '#2563eb', folder: '#2563eb', literature: '#7c3aed', media: '#d96b43', web: '#0d9488', issue: '#dc2626', ghost: '#94a3b8' };
     const rects = layout.nodes.map(n => {
-      const rx = (ox + n.x * scale).toFixed(1);
-      const ry = (oy + n.y * scale).toFixed(1);
+      const rx = (ox + (n.x - b.minX) * scale).toFixed(1);
+      const ry = (oy + (n.y - b.minY) * scale).toFixed(1);
       const rw = Math.max(4, n.width * scale).toFixed(1);
       const rh = Math.max(3, n.height * scale).toFixed(1);
       const c = kindColor[n.node.kind] || '#64748b';
       return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="1.5" fill="${c}" opacity="0.78"/>`;
     }).join('');
 
-    const vx = (-vpState.panX / vpState.zoom) * scale + ox;
-    const vy = (-vpState.panY / vpState.zoom) * scale + oy;
+    const vx = (-vpState.panX / vpState.zoom - b.minX) * scale + ox;
+    const vy = (-vpState.panY / vpState.zoom - b.minY) * scale + oy;
     const vw = (vpState.vpW / vpState.zoom) * scale;
     const vh = (vpState.vpH / vpState.zoom) * scale;
 
@@ -569,8 +596,8 @@
       ev.stopPropagation();
       const jump = e => {
         const r = containerEl.getBoundingClientRect();
-        const cx = (e.clientX - r.left - ox) / scale;
-        const cy = (e.clientY - r.top - oy) / scale;
+        const cx = (e.clientX - r.left - ox) / scale + b.minX;
+        const cy = (e.clientY - r.top - oy) / scale + b.minY;
         onJump(cx, cy);
       };
       jump(ev);
@@ -598,11 +625,8 @@
     const ink = dark ? '#f8fafc' : '#0f172a';
     const muted = dark ? '#94a3b8' : '#64748b';
     const kindColor = { doc: '#2563eb', folder: '#2563eb', literature: '#7c3aed', media: '#d96b43', web: '#0d9488', issue: '#dc2626', ghost: '#94a3b8' };
-    let W = layout.width, H = layout.height;
-    for (const g of (groups || [])) {
-      W = Math.max(W, (g.x || 0) + (g.width || 300) + 48);
-      H = Math.max(H, (g.y || 0) + (g.height || 200) + 48);
-    }
+    const b = computeCanvasBounds(layout, groups);
+    const W = b.width, H = b.height;
 
     const grpSvg = (groups || []).map(g => {
       const pal = GROUP_COLORS.find(c => c.id === g.color) || GROUP_COLORS[0];
@@ -639,7 +663,7 @@
       '</g>';
     }).join('');
 
-    const svgStr = `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="100%" height="100%" fill="${bg}"/>${grpSvg}${edgeSvg}${nodeSvg}</svg>`;
+    const svgStr = `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${b.minX} ${b.minY} ${W} ${H}"><rect x="${b.minX}" y="${b.minY}" width="${W}" height="${H}" fill="${bg}"/>${grpSvg}${edgeSvg}${nodeSvg}</svg>`;
     const stamp = new Date().toISOString().slice(0, 10);
     if (format === 'svg') {
       const url = URL.createObjectURL(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }));
@@ -690,6 +714,7 @@
     loadGroups,
     saveGroups,
     sendBranchToStudio,
+    computeCanvasBounds,
     renderGroups,
     renderMinimap,
     exportCanvasImage

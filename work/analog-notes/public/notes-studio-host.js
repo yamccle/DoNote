@@ -353,7 +353,7 @@
       if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
       if (inFence) continue;
       const m = line.match(/^\s*(#{1,4})\s+(.+?)\s*$/);
-      if (m) headings.push({ level: m[1].length, text: m[2].replace(/[*_`[\]()]+/g, '').trim(), index: idx++ });
+      if (m) headings.push({ level: m[1].length, text: m[2].replace(/\*\*|__|[`~]+/g, '').replace(/(^|\s)[*_](?=\S)|(?<=\S)[*_](?=\s|$)/g, '$1').trim(), index: idx++ });
     }
     return headings;
   }

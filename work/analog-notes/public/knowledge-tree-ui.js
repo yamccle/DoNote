@@ -79,13 +79,14 @@
   }
   function syncStageBounds() {
     if (!dialog || !currentLayout) return;
-    let w = currentLayout.width || 960, h = currentLayout.height || 620;
-    for (const n of currentLayout.nodes) { w = Math.max(w, n.x + n.width + 60); h = Math.max(h, n.y + n.height + 60); }
-    for (const g of groups) { w = Math.max(w, (g.x || 0) + (g.width || 300) + 60); h = Math.max(h, (g.y || 0) + (g.height || 200) + 60); }
-    currentLayout.width = w; currentLayout.height = h;
+    const b = window.DoNoteKnowledgeExtras?.computeCanvasBounds?.(currentLayout, groups);
+    const minX = b ? b.svgMinX : 0, minY = b ? b.svgMinY : 0;
+    const w = b ? b.svgWidth : (currentLayout.width || 960), h = b ? b.svgHeight : (currentLayout.height || 620);
+    currentLayout.minX = b ? b.minX : 0; currentLayout.minY = b ? b.minY : 0;
+    currentLayout.width = b ? b.width : w; currentLayout.height = b ? b.height : h;
     const stage = dialog.querySelector('#ktStage'), svgEl = dialog.querySelector('#ktEdges');
     if (stage) { stage.style.width = w + 'px'; stage.style.height = h + 'px'; }
-    if (svgEl) { svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`); svgEl.setAttribute('width', String(w)); svgEl.setAttribute('height', String(h)); }
+    if (svgEl) { svgEl.style.left = minX + 'px'; svgEl.style.top = minY + 'px'; svgEl.setAttribute('viewBox', `${minX} ${minY} ${w} ${h}`); svgEl.setAttribute('width', String(w)); svgEl.setAttribute('height', String(h)); }
   }
   function loadCustomPositions() { customPositions = window.DoNoteKnowledgeExtras ? window.DoNoteKnowledgeExtras.loadPositions(scopeKey()) : new Map(); }
   function saveCustomPositions() {
@@ -97,7 +98,7 @@
   function screenToCanvas(clientX, clientY) {
     const vp = dialog?.querySelector('#ktViewport'); if (!vp) return { x: 120, y: 120 };
     const rect = vp.getBoundingClientRect();
-    return { x: Math.max(16, Math.round((clientX - rect.left - panX) / zoom)), y: Math.max(16, Math.round((clientY - rect.top - panY) / zoom)) };
+    return { x: Math.round((clientX - rect.left - panX) / zoom), y: Math.round((clientY - rect.top - panY) / zoom) };
   }
 
   function ensureDialog() {
@@ -156,9 +157,10 @@
     const vp = dialog?.querySelector('#ktViewport');
     if (!vp || !currentLayout) return;
     const vw = vp.clientWidth || 900, vh = (vp.clientHeight || 600) - 52;
+    const minX = currentLayout.minX || 0, minY = currentLayout.minY || 0;
     zoom = Math.max(0.45, Math.min(1, Math.min((vw - 48) / Math.max(1, currentLayout.width), (vh - 36) / Math.max(1, currentLayout.height))));
-    panX = Math.max(16, (vw - currentLayout.width * zoom) / 2);
-    panY = Math.max(16, (vh - currentLayout.height * zoom) / 2);
+    panX = (vw - currentLayout.width * zoom) / 2 - minX * zoom;
+    panY = (vh - currentLayout.height * zoom) / 2 - minY * zoom;
     applyTransform();
   }
 
@@ -173,12 +175,12 @@
   function defaultInsertCoords() {
     const vp = dialog?.querySelector('#ktViewport');
     if (!vp) return { x: 160, y: 140 };
-    return { x: Math.max(24, Math.round(((vp.clientWidth || 900) / 2 - panX) / zoom - 110)), y: Math.max(24, Math.round(((vp.clientHeight || 600) / 2 - panY) / zoom - 50)) };
+    return { x: Math.round(((vp.clientWidth || 900) / 2 - panX) / zoom - 110), y: Math.round(((vp.clientHeight || 600) / 2 - panY) / zoom - 50) };
   }
 
   function createCanvasGroup(pos) {
     const pt = pos || defaultInsertCoords();
-    let gx = Math.max(16, pt.x - 40), gy = Math.max(16, pt.y - 30), guard = 0;
+    let gx = pt.x - 40, gy = pt.y - 30, guard = 0;
     while (groups.some(g => Math.abs(g.x - gx) < 20 && Math.abs(g.y - gy) < 20) && guard++ < 12) { gx += 32; gy += 32; }
     recordUndo();
     groups.push({ id: 'grp-' + crypto.randomUUID().slice(0, 8), title: '新建分组 ' + (groups.length + 1), x: gx, y: gy, width: 340, height: 220, color: ['blue', 'teal', 'violet', 'amber'][groups.length % 4] });
@@ -207,7 +209,7 @@
     if (!note) return;
     if (isCustomMapRoot()) window.DoNoteKnowledgeBoards?.addNodesToCustomMap(rootId, [note.id]);
     const safePos = window.DoNoteKnowledgeExtras?.findNonOverlappingPos(pos || defaultInsertCoords(), currentLayout?.nodes) || pos;
-    if (safePos) { customPositions.set(note.id, { x: Math.max(16, safePos.x), y: Math.max(16, safePos.y) }); saveCustomPositions(); }
+    if (safePos) { customPositions.set(note.id, { x: safePos.x, y: safePos.y }); saveCustomPositions(); }
     selectedId = note.id; toast('已添加可索引文本框：' + note.title); refresh(false);
   }
 
@@ -218,7 +220,7 @@
     if (!note) return;
     if (isCustomMapRoot()) window.DoNoteKnowledgeBoards?.addNodesToCustomMap(rootId, [note.id]);
     const safePos = window.DoNoteKnowledgeExtras?.findNonOverlappingPos(pos || defaultInsertCoords(), currentLayout?.nodes) || pos;
-    if (safePos) { customPositions.set(note.id, { x: Math.max(16, safePos.x), y: Math.max(16, safePos.y) }); saveCustomPositions(); }
+    if (safePos) { customPositions.set(note.id, { x: safePos.x, y: safePos.y }); saveCustomPositions(); }
     selectedId = note.id; toast(note.attachments.length > 1 ? '已插入图片夹（' + note.attachments.length + ' 张，支持全文检索）' : '已插入图片：' + note.title); refresh(false);
   }
 
@@ -516,11 +518,7 @@
       return;
     }
     emptyEl.hidden = true;
-    stage.style.width = currentLayout.width + 'px';
-    stage.style.height = currentLayout.height + 'px';
-    svgEl.setAttribute('viewBox', `0 0 ${currentLayout.width} ${currentLayout.height}`);
-    svgEl.setAttribute('width', String(currentLayout.width));
-    svgEl.setAttribute('height', String(currentLayout.height));
+    syncStageBounds();
 
     const hl = computeHighlightSet();
     renderGroupsLayer();
@@ -564,7 +562,7 @@
           if (!dragMoved && Math.hypot(mv.clientX - sx, mv.clientY - sy) < 4) return;
           if (!dragMoved) recordUndo();
           dragMoved = true; card.classList.add('is-dragging');
-          item.x = Math.max(8, Math.round(ox + dx)); item.y = Math.max(8, Math.round(oy + dy));
+          item.x = Math.round(ox + dx); item.y = Math.round(oy + dy);
           card.style.left = item.x + 'px'; card.style.top = item.y + 'px';
           updateEdgesSvg();
         };

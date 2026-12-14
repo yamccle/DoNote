@@ -110,7 +110,7 @@
 }
 .ns-note-list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 .ns-note-item {
-  width: 100%; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid transparent;
+  flex: 0 0 auto; width: 100%; text-align: left; padding: 9px 10px; border-radius: 8px; border: 1px solid transparent;
   background: transparent; color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 3px;
 }
 .ns-note-item:hover { background: var(--surface, #f1f5f9); }
@@ -174,23 +174,28 @@
 .ns-right-tab { flex: 1; height: 30px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted, #64748b); font-size: 12px; font-weight: 600; cursor: pointer; }
 .ns-right-tab.is-active { background: var(--paper, #fff); border-color: var(--line, #cbd5e1); color: var(--ink); }
 .ns-right-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.ns-right-body.is-outline { padding: 8px; gap: 2px; }
 .ns-right-body.is-mindmap { padding: 0; overflow: hidden; }
+.ns-right-body > section, .ns-right-empty { flex: 0 0 auto; }
 .ns-right-empty {
   padding: 14px 12px; border-radius: 10px; background: var(--surface, #f8fafc);
   border: 1px dashed var(--line, #cbd5e1); display: flex; flex-direction: column; gap: 10px;
 }
 .ns-right-empty p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted, #64748b); }
 .ns-outline-item {
-  width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; border: 0;
-  background: transparent; color: var(--ink); font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 0 0 auto; display: block; width: 100%; min-height: 30px; line-height: 1.45;
+  text-align: left; padding: 6px 10px; border-radius: 6px; border: 0;
+  background: transparent; color: var(--ink); font-size: 13px; font-weight: 500;
+  cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ns-outline-item:hover { background: var(--surface, #f1f5f9); color: var(--accent); }
-.ns-outline-item[data-level="2"] { padding-left: 18px; font-size: 12px; }
-.ns-outline-item[data-level="3"] { padding-left: 30px; font-size: 12px; color: var(--muted); }
-.ns-outline-item[data-level="4"] { padding-left: 42px; font-size: 12px; color: var(--muted); }
+.ns-outline-item[data-level="1"] { font-weight: 600; }
+.ns-outline-item[data-level="2"] { padding-left: 20px; font-size: 12px; font-weight: 500; }
+.ns-outline-item[data-level="3"] { padding-left: 32px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.ns-outline-item[data-level="4"] { padding-left: 44px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .ns-link-group-title { font-size: 12px; font-weight: 600; color: var(--muted, #64748b); margin: 0 0 6px; }
 .ns-link-card {
-  width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #e2e8f0);
+  flex: 0 0 auto; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #e2e8f0);
   background: var(--surface, #f8fafc); color: var(--ink); cursor: pointer;
   display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
 }

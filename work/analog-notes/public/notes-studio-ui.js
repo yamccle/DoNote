@@ -430,6 +430,7 @@
     if (!dialog || !rightPaneOpen) return;
     const bodyEl = dialog.querySelector('#nsRightBody');
     bodyEl.classList.toggle('is-mindmap', rightTab === 'mindmap');
+    bodyEl.classList.toggle('is-outline', rightTab === 'outline');
     if (rightTab === 'outline') {
       destroyMindMapPane(); bodyEl.replaceChildren();
       const headings = host().extractOutline(activeMarkdown);
@@ -445,7 +446,7 @@
       }
       headings.forEach(h => {
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'ns-outline-item'; btn.dataset.level = String(h.level); btn.textContent = h.text;
+        btn.type = 'button'; btn.className = 'ns-outline-item'; btn.dataset.level = String(h.level); btn.textContent = h.text; btn.title = h.text;
         btn.onclick = () => { dialog.querySelectorAll('#nsEditorMount h1,#nsEditorMount h2,#nsEditorMount h3,#nsEditorMount h4')[h.index]?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
         bodyEl.append(btn);
       });
