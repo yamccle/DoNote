@@ -1,0 +1,185 @@
+/**
+ * [INPUT]: 依赖 html[data-theme-pack="pixel-guild-v2"]、data-theme、data-ui-style 与 Style Settings --tp-opt-* 令牌。
+ * [OUTPUT]: 定义「像素书院 2.0 · Pixel Guild II」白昼日光书院与星夜天文书房双时空语义色板与设置中心令牌。
+ * [POS]: themes/pixel-guild-v2 外置皮肤包令牌层，支持保存即热重载。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── Day Mode: 日光书院 · 清透暖麦羊皮纸 × 雕刻胡桃木 × 金包角 ── */
+:root[data-theme-pack="pixel-guild-v2"],
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild-v2"] {
+  --dn-chrome-bg: #efe4cc;
+  --pg2-sidebar: #efe4cc;
+  --pg2-wood-dark: #5a3a22;
+  --pg2-wood-mid: #8b623e;
+  --pg2-wood-light: #c59b68;
+  --pg2-gold: #d4a64a;
+  --pg2-gold-hi: #f6dc93;
+  --pg2-gold-soft: rgba(212, 166, 74, 0.36);
+  --pg2-hairline: rgba(90, 58, 34, 0.16);
+  --pg2-accent-hi: #e27866;
+  --pg2-accent-lo: #7c281e;
+  --pg2-emerald: #3f875d;
+  --pg2-emerald-hi: #7ec79a;
+  --pg2-teal: #2f777a;
+  --pg2-dot: rgba(90, 58, 34, 0.095);
+  --pg2-dither: rgba(90, 58, 34, 0.055);
+  --pg2-shadow-depth: var(--tp-opt-card-shadow, 3px);
+  --pg2-shadow-color: rgba(74, 48, 28, 0.24);
+  --pg2-shadow-hard: var(--pg2-shadow-depth) var(--pg2-shadow-depth) 0 var(--pg2-shadow-color);
+  --pg2-shadow-btn: 2px 2px 0 #5a3a22;
+  --pg2-shadow-soft: 2px 2px 0 rgba(74, 48, 28, 0.16);
+  --pg2-frame-card: url("../assets/frame-card-light.svg");
+  --pg2-frame-dialog: url("../assets/frame-dialog-light.svg");
+
+  --paper: #f8f1e2;
+  --bg: #f8f1e2;
+  --surface: #fffdf7;
+  --surface-soft: #f2e8d4;
+  --surface-muted: #f2e8d4;
+  --surface-hover: #e9ddc4;
+  --ink: #2a1e14;
+  --text: #2a1e14;
+  --text-soft: #4c3928;
+  --muted: #6a5541;
+  --line: #ccb795;
+  --field-border: #7d5736;
+  --strong: var(--tp-opt-accent-color, #b84335);
+  --on-strong: #fffaf4;
+  --strong-hover: color-mix(in srgb, var(--strong) 88%, #000000);
+  --accent: var(--tp-opt-accent-color, #b84335);
+  --orange: var(--tp-opt-accent-color, #b84335);
+  --info: #2f5e99;
+  --ok: #3a7c54;
+  --green: #3a7c54;
+  --purple: #6b4f94;
+  --warn: #a4681f;
+  --danger-ink: #b33027;
+  --cover: #ece0c7;
+  --reader-bg: #efe4cc;
+  --pdf-paper: #ffffff;
+  --heat-1: #cde4cf;
+  --heat-2: #7abb92;
+  --heat-3: #3f875d;
+  --scrim: rgba(42, 30, 20, 0.44);
+
+  --radius-control: 0px;
+  --radius-card: 0px;
+  --radius-float: 0px;
+  --shadow-card: 3px 3px 0 rgba(74, 48, 28, 0.22);
+  --shadow-xs: 2px 2px 0 rgba(74, 48, 28, 0.16);
+  --shadow-card-hover: 4px 4px 0 rgba(74, 48, 28, 0.30);
+  --shadow-float: 6px 6px 0 rgba(42, 30, 20, 0.30);
+
+  --glass-bg: rgba(239, 228, 204, 0.96);
+  --glass-bg-strong: rgba(255, 253, 247, 0.98);
+  --glass-border: rgba(90, 58, 34, 0.38);
+  --aurora-a: rgba(212, 166, 74, 0.08);
+  --aurora-b: rgba(63, 135, 93, 0.06);
+  --aurora-glow: 0 0 0 1px rgba(212, 166, 74, 0.45), 3px 3px 0 rgba(74, 48, 28, 0.22);
+}
+
+/* ── Night Mode: 星穹天文台 · 深靛星尘 × 哑光铜金 × 暖烛光 ── */
+:root[data-theme="dark"][data-theme-pack="pixel-guild-v2"],
+:root[data-theme="dark"][data-ui-style="spatial"][data-theme-pack="pixel-guild-v2"] {
+  --dn-chrome-bg: #161b2b;
+  --pg2-sidebar: #161b2b;
+  --pg2-wood-dark: #8e7244;
+  --pg2-wood-mid: #5a492e;
+  --pg2-wood-light: #c8a462;
+  --pg2-gold: #dfb866;
+  --pg2-gold-hi: #f6dc93;
+  --pg2-gold-soft: rgba(223, 184, 102, 0.26);
+  --pg2-hairline: rgba(223, 184, 102, 0.16);
+  --pg2-accent-hi: #e58977;
+  --pg2-accent-lo: #7a3124;
+  --pg2-emerald: #52c2b1;
+  --pg2-emerald-hi: #95e8da;
+  --pg2-teal: #52c2b1;
+  --pg2-dot: rgba(223, 184, 102, 0.085);
+  --pg2-dither: rgba(223, 184, 102, 0.045);
+  --pg2-shadow-depth: var(--tp-opt-card-shadow, 3px);
+  --pg2-shadow-color: rgba(0, 0, 0, 0.48);
+  --pg2-shadow-hard: var(--pg2-shadow-depth) var(--pg2-shadow-depth) 0 var(--pg2-shadow-color);
+  --pg2-shadow-btn: 2px 2px 0 #070a13;
+  --pg2-shadow-soft: 2px 2px 0 rgba(0, 0, 0, 0.36);
+  --pg2-frame-card: url("../assets/frame-card-dark.svg");
+  --pg2-frame-dialog: url("../assets/frame-dialog-dark.svg");
+
+  --paper: #131725;
+  --bg: #131725;
+  --surface: #1b2134;
+  --surface-soft: #222940;
+  --surface-muted: #222940;
+  --surface-hover: #2b334f;
+  --ink: #efe6d5;
+  --text: #efe6d5;
+  --text-soft: #d4c9b4;
+  --muted: #9aa5c0;
+  --line: #3d455e;
+  --field-border: #8e7244;
+  --strong: #c75f4c;
+  --on-strong: #fffaf2;
+  --strong-hover: #da725e;
+  --accent: #dfb866;
+  --orange: #dfb866;
+  --info: #78b3e8;
+  --ok: #52c2b1;
+  --green: #52c2b1;
+  --purple: #b59be0;
+  --warn: #e8b55d;
+  --danger-ink: #f08277;
+  --cover: #1e253b;
+  --reader-bg: #101421;
+  --pdf-paper: #f4f1ea;
+  --heat-1: #21494a;
+  --heat-2: #36847c;
+  --heat-3: #52c2b1;
+  --scrim: rgba(6, 9, 18, 0.74);
+
+  --shadow-card: 3px 3px 0 rgba(0, 0, 0, 0.46);
+  --shadow-xs: 2px 2px 0 rgba(0, 0, 0, 0.38);
+  --shadow-card-hover: 4px 4px 0 rgba(0, 0, 0, 0.58);
+  --shadow-float: 6px 6px 0 rgba(0, 0, 0, 0.66);
+
+  --glass-bg: rgba(22, 27, 43, 0.96);
+  --glass-bg-strong: rgba(27, 33, 52, 0.98);
+  --glass-border: rgba(142, 114, 68, 0.48);
+  --aurora-a: rgba(223, 184, 102, 0.09);
+  --aurora-b: rgba(82, 194, 177, 0.07);
+  --aurora-glow: 0 0 0 1px rgba(223, 184, 102, 0.38), 3px 3px 0 rgba(0, 0, 0, 0.48);
+}
+
+/* ── 设置中心专属令牌 ── */
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings {
+  --st-sidebar-bg: #efe4cc;
+  --st-main-bg: #f8f1e2;
+  --st-card-bg: #fffdf7;
+  --st-border: #5a3a22;
+  --st-row-divider: rgba(90, 58, 34, 0.16);
+  --st-nav-active-bg: #fffdf7;
+  --st-nav-hover-bg: rgba(255, 253, 247, 0.65);
+  --st-seg-track: #e8dcc4;
+  --st-seg-active-bg: #fffdf7;
+  --st-pill-bg: #f2e8d4;
+  --st-pill-hover: #e6d9be;
+  --st-choice-active-bg: #fcf3dc;
+  --st-choice-active-border: #b84335;
+  --st-choice-active-ink: #7c281e;
+}
+:root[data-theme="dark"][data-theme-pack="pixel-guild-v2"] #desktopSettings {
+  --st-sidebar-bg: #161b2b;
+  --st-main-bg: #131725;
+  --st-card-bg: #1b2134;
+  --st-border: #8e7244;
+  --st-row-divider: rgba(223, 184, 102, 0.16);
+  --st-nav-active-bg: #1b2134;
+  --st-nav-hover-bg: rgba(34, 41, 64, 0.76);
+  --st-seg-track: #0f1320;
+  --st-seg-active-bg: #232b42;
+  --st-pill-bg: #222940;
+  --st-pill-hover: #2d3654;
+  --st-choice-active-bg: rgba(223, 184, 102, 0.15);
+  --st-choice-active-border: #dfb866;
+  --st-choice-active-ink: #f6dc93;
+}

@@ -1,0 +1,182 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/frames.css 与 html[data-theme-pack="pixel-guild-v2"]。
+ * [OUTPUT]: 完成阅读净土护航、研究工坊三态提灯猫头鹰助手、写作台、知识脉络、空间工作台切角页签与 Toast/任务托盘的 2.0 像素精修样式。
+ * [POS]: themes/pixel-guild-v2 全业务模块样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 阅读净土：外框精工像素化，正文与公式 100% 清晰常规字体 ── */
+:root[data-theme-pack="pixel-guild-v2"] #reader.reader-enhanced {
+  --pdf-chrome: var(--pg2-sidebar);
+  --pdf-canvas: var(--reader-bg);
+  --pdf-active: color-mix(in srgb, var(--pg2-gold) 24%, var(--surface));
+  --pdf-control-radius: 0px;
+}
+:root[data-theme-pack="pixel-guild-v2"] #reader.reader-enhanced .reader-chrome,
+:root[data-theme-pack="pixel-guild-v2"] #reader.reader-enhanced .pdf-unified-toolbar {
+  border-bottom: 2px solid var(--pg2-wood-dark);
+}
+:root[data-theme-pack="pixel-guild-v2"] #reader.reader-enhanced .reader-tab.active {
+  background: var(--surface);
+  border: 2px solid var(--pg2-wood-dark);
+  border-bottom-color: var(--surface);
+  border-radius: 0;
+  box-shadow: inset 0 3px 0 var(--pg2-gold);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pdf-page {
+  box-shadow: 0 0 0 2px var(--pg2-wood-dark), 5px 5px 0 rgba(42, 30, 20, 0.22);
+  border-radius: 0;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pdf-reflow-article,
+:root[data-theme-pack="pixel-guild-v2"] .md-preview-body,
+:root[data-theme-pack="pixel-guild-v2"] .milkdown,
+:root[data-theme-pack="pixel-guild-v2"] .rich-editor,
+:root[data-theme-pack="pixel-guild-v2"] .web-reader-article {
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── 2. 研究工坊与三态提灯像素猫头鹰助手 ── */
+:root[data-theme-pack="pixel-guild-v2"] #researchStudioDialog.research-studio-dialog {
+  background: var(--paper);
+  border: 2px solid var(--pg2-wood-dark);
+}
+:root[data-theme-pack="pixel-guild-v2"] .studio-context-strip,
+:root[data-theme-pack="pixel-guild-v2"] .studio-head {
+  background: var(--pg2-sidebar);
+  border-bottom: 2px solid var(--pg2-wood-dark);
+}
+:root[data-theme-pack="pixel-guild-v2"] .studio-sources,
+:root[data-theme-pack="pixel-guild-v2"] .studio-tools {
+  background: var(--pg2-sidebar);
+  border-color: var(--pg2-wood-dark);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-studio-owl-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--pg2-sidebar) 58%, var(--paper));
+  border-bottom: 1.5px dashed var(--pg2-hairline);
+  flex: none;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-studio-owl-avatar {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--pg2-wood-dark);
+  background: var(--surface);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi), 2px 2px 0 var(--pg2-shadow-color);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-studio-owl-bar[data-state="ready"] .pg2-studio-owl-avatar {
+  box-shadow: inset 0 0 0 2px var(--pg2-gold), 0 0 0 2px var(--pg2-gold-soft), 2px 2px 0 var(--pg2-shadow-color);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-studio-owl-bar[data-state="thinking"] .pg2-owl-svg {
+  animation: pg2OwlHop 0.65s steps(2, end) infinite;
+}
+@keyframes pg2OwlHop {
+  0% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="pixel-guild-v2"] .pg2-studio-owl-bar[data-state="thinking"] .pg2-owl-svg { animation: none; }
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-owl-bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 2px solid var(--pg2-wood-dark);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-soft), var(--pg2-shadow-soft);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-owl-bubble::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 10px;
+  background: var(--surface);
+  border-top: 2px solid var(--pg2-wood-dark);
+  border-bottom: 2px solid var(--pg2-wood-dark);
+  border-left: 2px solid var(--pg2-wood-dark);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-owl-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 0;
+  border: 1.5px solid var(--pg2-wood-dark);
+  background: color-mix(in srgb, var(--pg2-gold) 34%, var(--surface));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-owl-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .studio-msg-assistant,
+:root[data-theme-pack="pixel-guild-v2"] .studio-card,
+:root[data-theme-pack="pixel-guild-v2"] .studio-empty,
+:root[data-theme-pack="pixel-guild-v2"] .agui-hitl-card {
+  border-radius: 0;
+  border: 2px solid var(--pg2-wood-dark);
+  background: var(--surface);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-soft), var(--pg2-shadow-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .studio-cite,
+:root[data-theme-pack="pixel-guild-v2"] .evidence-cite-pill,
+:root[data-theme-pack="pixel-guild-v2"] .reader-ai-cite,
+:root[data-theme-pack="pixel-guild-v2"] .chip,
+:root[data-theme-pack="pixel-guild-v2"] .tag-pill {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--pg2-wood-dark) !important;
+  background: color-mix(in srgb, var(--pg2-gold) 24%, var(--surface)) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi);
+}
+
+/* ── 3. 写作台、知识脉络与空间工作台切角书签页签 ── */
+:root[data-theme-pack="pixel-guild-v2"] .ns-toolbar,
+:root[data-theme-pack="pixel-guild-v2"] .kt-topbar {
+  background: var(--pg2-sidebar);
+  border-bottom: 2px solid var(--pg2-wood-dark);
+}
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild-v2"] .spatial-tab-strip {
+  background: var(--pg2-sidebar);
+  border-bottom: 2px solid var(--pg2-wood-dark);
+}
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild-v2"] .spatial-tab {
+  border-radius: 0 !important;
+  border: 1.5px solid transparent;
+}
+:root[data-ui-style="spatial"][data-theme-pack="pixel-guild-v2"] .spatial-tab.is-active {
+  background: var(--surface);
+  border: 2px solid var(--pg2-wood-dark);
+  box-shadow: inset 0 3px 0 var(--pg2-gold), var(--pg2-shadow-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .toast,
+:root[data-theme-pack="pixel-guild-v2"] #toast,
+:root[data-theme-pack="pixel-guild-v2"] .window-tray,
+:root[data-theme-pack="pixel-guild-v2"] .task-tray {
+  border-radius: 0 !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi), var(--pg2-shadow-hard) !important;
+}

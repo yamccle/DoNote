@@ -1,0 +1,248 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css 与 assets/frame-*.svg 九宫格像素切角框图。
+ * [OUTPUT]: 实现 16-bit 9-Slice 像素切角卡片与弹窗框体、三档框体工艺切换、立体像素倒角按钮、像素木槽开关/滑块/分段器/滚动条、切角页签与格状宝石进度条。
+ * [POS]: themes/pixel-guild-v2 核心像素组件与框体工艺层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 9-Slice 阶梯切角金包角卡片（默认精工模式） ── */
+:root[data-theme-pack="pixel-guild-v2"] #homeResume,
+:root[data-theme-pack="pixel-guild-v2"] #homePlans,
+:root[data-theme-pack="pixel-guild-v2"] .box,
+:root[data-theme-pack="pixel-guild-v2"] .home-section,
+:root[data-theme-pack="pixel-guild-v2"] .home-card,
+:root[data-theme-pack="pixel-guild-v2"] .bento-card,
+:root[data-theme-pack="pixel-guild-v2"] .spatial-bento-card,
+:root[data-theme-pack="pixel-guild-v2"] .spatial-omni-card,
+:root[data-theme-pack="pixel-guild-v2"] .record,
+:root[data-theme-pack="pixel-guild-v2"] .library-card,
+:root[data-theme-pack="pixel-guild-v2"] .folder-card {
+  position: relative;
+  border-radius: 0 !important;
+  border-style: solid !important;
+  border-width: 6px !important;
+  border-color: transparent !important;
+  border-image-source: var(--pg2-frame-card) !important;
+  border-image-slice: 8 fill !important;
+  border-image-repeat: round !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  filter: drop-shadow(var(--pg2-shadow-depth) var(--pg2-shadow-depth) 0 var(--pg2-shadow-color));
+  image-rendering: pixelated;
+}
+:root[data-theme-pack="pixel-guild-v2"] .record:hover,
+:root[data-theme-pack="pixel-guild-v2"] .library-card:hover,
+:root[data-theme-pack="pixel-guild-v2"] .folder-card:hover {
+  filter: drop-shadow(calc(var(--pg2-shadow-depth) + 1px) calc(var(--pg2-shadow-depth) + 1px) 0 var(--pg2-shadow-color));
+}
+
+/* 清透细木框模式 */
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] #homeResume,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] #homePlans,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .box,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .home-section,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .home-card,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .bento-card,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .spatial-bento-card,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .spatial-omni-card,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .record,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .library-card,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="crisp"] .folder-card {
+  border-image: none !important;
+  border-width: 2px !important;
+  border-color: var(--pg2-wood-dark) !important;
+  background-color: var(--surface) !important;
+  filter: none;
+  box-shadow: inset 0 0 0 1px var(--pg2-gold-soft), var(--pg2-shadow-hard) !important;
+}
+
+/* 重装双线雕花框模式 */
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="ornate"] #homeResume,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="ornate"] #homePlans,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="ornate"] .box,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="ornate"] .home-section,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="ornate"] .bento-card,
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-frame-style="ornate"] .spatial-bento-card {
+  border-width: 8px !important;
+  border-image-source: var(--pg2-frame-dialog) !important;
+  border-image-slice: 8 fill !important;
+}
+
+/* ── 2. 3D 立体像素倒角按钮（物理按压回弹） ── */
+:root[data-theme-pack="pixel-guild-v2"] button.primary,
+:root[data-theme-pack="pixel-guild-v2"] .primary,
+:root[data-theme-pack="pixel-guild-v2"] .bento-cta-pill {
+  border-radius: 0 !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  background: var(--strong) !important;
+  color: var(--on-strong) !important;
+  box-shadow:
+    inset 2px 2px 0 var(--pg2-accent-hi),
+    inset -2px -2px 0 var(--pg2-accent-lo),
+    var(--pg2-shadow-btn) !important;
+  font-weight: 700;
+  transition: transform 60ms steps(2), box-shadow 60ms steps(2), background-color 100ms steps(2);
+}
+:root[data-theme-pack="pixel-guild-v2"] button.primary:hover:not(:disabled),
+:root[data-theme-pack="pixel-guild-v2"] .primary:hover:not(:disabled),
+:root[data-theme-pack="pixel-guild-v2"] .bento-cta-pill:hover:not(:disabled) {
+  background: var(--strong-hover) !important;
+}
+:root[data-theme-pack="pixel-guild-v2"] button.primary:active:not(:disabled),
+:root[data-theme-pack="pixel-guild-v2"] .primary:active:not(:disabled),
+:root[data-theme-pack="pixel-guild-v2"] .bento-cta-pill:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 2px 2px 0 var(--pg2-accent-lo),
+    inset -1px -1px 0 var(--pg2-accent-hi) !important;
+}
+:root[data-theme-pack="pixel-guild-v2"] button.secondary,
+:root[data-theme-pack="pixel-guild-v2"] .secondary,
+:root[data-theme-pack="pixel-guild-v2"] .icon-button:not(#workspaceRail button),
+:root[data-theme-pack="pixel-guild-v2"] .settings-pill-action:not(.primary) {
+  border-radius: 0;
+  border: 2px solid var(--pg2-wood-dark);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    inset 1px 1px 0 var(--pg2-gold-hi),
+    inset -1px -1px 0 var(--pg2-gold-soft),
+    var(--pg2-shadow-soft);
+  transition: transform 60ms steps(2), background-color 90ms steps(2);
+}
+:root[data-theme-pack="pixel-guild-v2"] button.secondary:hover:not(:disabled),
+:root[data-theme-pack="pixel-guild-v2"] .settings-pill-action:not(.primary):hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] button.secondary:active:not(:disabled),
+:root[data-theme-pack="pixel-guild-v2"] .settings-pill-action:not(.primary):active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-soft);
+}
+
+/* ── 3. 内凹羊皮纸输入框 / 像素木槽开关 / 宝石滑块 / 分段拨片 ── */
+:root[data-theme-pack="pixel-guild-v2"] .searchrow .searchbox,
+:root[data-theme-pack="pixel-guild-v2"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.settings-search-input),
+:root[data-theme-pack="pixel-guild-v2"] select,
+:root[data-theme-pack="pixel-guild-v2"] textarea {
+  border-radius: 0;
+  border: 2px solid var(--pg2-wood-dark);
+  background-color: var(--surface);
+  box-shadow: inset 2px 2px 0 rgba(90, 58, 34, 0.11), inset -1px -1px 0 var(--pg2-gold-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .desktop-switch {
+  border-radius: 0 !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  background: var(--surface-soft) !important;
+  box-shadow: inset 2px 2px 0 rgba(90, 58, 34, 0.14);
+}
+:root[data-theme-pack="pixel-guild-v2"] .desktop-switch::after {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--pg2-wood-dark);
+  background: var(--pg2-gold) !important;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi);
+}
+:root[data-theme-pack="pixel-guild-v2"] [role="switch"][aria-checked="true"] .desktop-switch {
+  background: var(--pg2-emerald) !important;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.18);
+}
+:root[data-theme-pack="pixel-guild-v2"] input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  background: var(--surface-soft);
+  border: 2px solid var(--pg2-wood-dark);
+  border-radius: 0;
+}
+:root[data-theme-pack="pixel-guild-v2"] input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 18px;
+  background: var(--pg2-gold);
+  border: 2px solid var(--pg2-wood-dark);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi), 1px 1px 0 var(--pg2-shadow-color);
+  cursor: pointer;
+}
+:root[data-theme-pack="pixel-guild-v2"] .settings-seg,
+:root[data-theme-pack="pixel-guild-v2"] .sync-auth-tabs {
+  border-radius: 0 !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  background: var(--st-seg-track) !important;
+  padding: 2px;
+}
+:root[data-theme-pack="pixel-guild-v2"] .settings-seg-btn,
+:root[data-theme-pack="pixel-guild-v2"] .sync-auth-tab {
+  border-radius: 0 !important;
+}
+:root[data-theme-pack="pixel-guild-v2"] .settings-seg-btn.is-active,
+:root[data-theme-pack="pixel-guild-v2"] .sync-auth-tab[aria-selected="true"] {
+  border: 1.5px solid var(--pg2-wood-dark);
+  background: var(--surface) !important;
+  box-shadow: inset 0 2px 0 var(--pg2-gold);
+}
+
+/* ── 4. 格状 RPG 宝石进度条与云端水位条 ── */
+:root[data-theme-pack="pixel-guild-v2"] .sync-hero-progress-track,
+:root[data-theme-pack="pixel-guild-v2"] .sync-storage-bar,
+:root[data-theme-pack="pixel-guild-v2"] .progress-track {
+  height: 12px !important;
+  border-radius: 0 !important;
+  padding: 2px;
+  background: var(--surface-soft) !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  box-sizing: border-box;
+}
+:root[data-theme-pack="pixel-guild-v2"] .sync-hero-progress-fill,
+:root[data-theme-pack="pixel-guild-v2"] .sync-hero-progress-bar {
+  border-radius: 0 !important;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 9px, var(--surface-soft) 9px 11px),
+    linear-gradient(180deg, var(--pg2-emerald-hi) 0 3px, var(--pg2-emerald) 3px 100%) !important;
+}
+
+/* ── 5. 全站 10px 阶梯像素木槽滚动条 ── */
+:root[data-theme-pack="pixel-guild-v2"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-theme-pack="pixel-guild-v2"] ::-webkit-scrollbar-track {
+  background: var(--surface-soft);
+  border-left: 1.5px solid var(--pg2-wood-dark);
+}
+:root[data-theme-pack="pixel-guild-v2"] ::-webkit-scrollbar-thumb {
+  background: var(--pg2-wood-light);
+  border: 1.5px solid var(--pg2-wood-dark);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi);
+}
+:root[data-theme-pack="pixel-guild-v2"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--pg2-gold);
+}
+
+/* ── 6. 设置中心与全站弹窗（9-Slice 重装框） ── */
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings,
+:root[data-theme-pack="pixel-guild-v2"] dialog,
+:root[data-theme-pack="pixel-guild-v2"] .donote-confirm-card {
+  border-radius: 0 !important;
+  border-style: solid !important;
+  border-width: 6px !important;
+  border-color: transparent !important;
+  border-image-source: var(--pg2-frame-dialog) !important;
+  border-image-slice: 8 fill !important;
+  border-image-repeat: round !important;
+  box-shadow: none !important;
+  filter: drop-shadow(6px 6px 0 var(--pg2-shadow-color));
+}
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings .settings-card,
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings .settings-choice-card,
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings .theme-pack-card,
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings .sync-hero-card {
+  border-radius: 0 !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  box-shadow: inset 0 0 0 1px var(--pg2-gold-soft), var(--pg2-shadow-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] #desktopSettings .settings-nav button[aria-selected="true"] {
+  border-radius: 0;
+  border: 2px solid var(--pg2-wood-dark);
+  box-shadow: inset 3px 0 0 var(--pg2-gold), var(--pg2-shadow-soft);
+}

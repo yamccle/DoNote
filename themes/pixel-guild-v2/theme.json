@@ -1,0 +1,128 @@
+{
+  "$schema": "../../docs/theme-pack-v1.schema.json",
+  "schemaVersion": 1,
+  "id": "pixel-guild-v2",
+  "name": "像素书院 2.0 · Pixel Guild II",
+  "version": "2.0.0",
+  "author": "DoNote Official",
+  "description": "16-bit 9-Slice 阶梯切角金包角框体 × 20 枚零重复全彩像素图标 × 全站像素控件重构 × 白昼日光书院与星夜天文书房双时空 × 三态提灯猫头鹰助手",
+  "minAppVersion": "26.1174.0",
+  "preview": "preview.svg",
+  "styles": [
+    "styles/tokens.css",
+    "styles/frames.css",
+    "styles/shell.css",
+    "styles/modules.css"
+  ],
+  "scripts": [
+    "runtime.js"
+  ],
+  "swatch": {
+    "primary": "#b84335",
+    "accent": "#dfb866",
+    "surface": "#f8f1e2",
+    "shape": "pixel"
+  },
+  "chrome": {
+    "light": {
+      "background": "#efe4cc",
+      "text": "#2c2016",
+      "accent": "#b84335",
+      "divider": "#6b492c"
+    },
+    "dark": {
+      "background": "#161b2b",
+      "text": "#efe6d5",
+      "accent": "#dfb866",
+      "divider": "#8e7244"
+    }
+  },
+  "splash": {
+    "label": "像素书院 2.0 · 星穹卷帙",
+    "duration": 2760,
+    "festive": true,
+    "subtitle": "像 素 书 院  2 . 0  ·  星 穹 卷 帙",
+    "inkLight": ["#5a3a22", "#8b623e", "#b84335", "#3f875d"],
+    "inkDark": ["#efe6d5", "#dfb866", "#e28472", "#57c4b3"],
+    "goldLight": "#d4a64a",
+    "goldDark": "#f0c86e",
+    "snowLight": "rgba(212, 166, 74, 0.48)",
+    "snowDark": "rgba(240, 200, 110, 0.74)",
+    "bokehLight": ["rgba(212,166,74,0.20)", "rgba(184,67,53,0.12)"],
+    "bokehDark": ["rgba(240,200,110,0.18)", "rgba(87,196,179,0.14)"],
+    "subLight": "#5a3a22",
+    "subDark": "#f0c86e"
+  },
+  "options": [
+    {
+      "key": "frameStyle",
+      "type": "select",
+      "label": "像素框体工艺",
+      "desc": "切换卡片与弹窗的 9-Slice 阶梯切角金包角、清透细木框或重装双线框",
+      "default": "nine-slice",
+      "choices": [
+        { "value": "nine-slice", "label": "精工九宫格切角（默认）" },
+        { "value": "crisp", "label": "清透细木框" },
+        { "value": "ornate", "label": "重装双线雕花框" }
+      ]
+    },
+    {
+      "key": "woodIntensity",
+      "type": "select",
+      "label": "侧栏木纹精工强度",
+      "desc": "实时调整侧栏雕刻胡桃木 / 铜金边条宽度",
+      "default": "balanced",
+      "choices": [
+        { "value": "subtle", "label": "清透细边（2px）" },
+        { "value": "balanced", "label": "标准精工（4px）" },
+        { "value": "rich", "label": "浓郁雕花（6px）" }
+      ]
+    },
+    {
+      "key": "ditherTexture",
+      "type": "toggle",
+      "label": "16-bit 纸纹点阵与棋盘阴影",
+      "desc": "开启细腻像素点阵纸纹（夜间为微弱星尘）与经典抖动层次",
+      "default": true
+    },
+    {
+      "key": "rpgPointer",
+      "type": "toggle",
+      "label": "侧栏 RPG 选择指针（▶）",
+      "desc": "悬停与激活侧栏栏目时显示经典像素跳动箭头",
+      "default": true
+    },
+    {
+      "key": "familiar",
+      "type": "toggle",
+      "label": "三态提灯猫头鹰与学者证",
+      "desc": "侧栏展示真实经验值学者证与眨眼猫头鹰，研究工坊显示三态助手",
+      "default": true
+    },
+    {
+      "key": "audio",
+      "type": "toggle",
+      "label": "轻柔 8-bit 按键与翻页音效",
+      "desc": "点击按钮与切换视图时播放轻柔木质像素音（默认关闭）",
+      "default": false
+    },
+    {
+      "key": "accentColor",
+      "type": "color",
+      "label": "白天主题强调色",
+      "desc": "自由替换火漆朱红主按钮与焦点强调色（默认 #b84335）",
+      "default": "#b84335"
+    },
+    {
+      "key": "cardShadow",
+      "type": "range",
+      "label": "像素卡片硬阴影深度",
+      "desc": "实时调节阶梯硬投影偏移（0px 为极简平铺）",
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "unit": "px",
+      "default": 3
+    }
+  ]
+}

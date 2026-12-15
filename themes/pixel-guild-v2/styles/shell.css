@@ -1,0 +1,275 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/frames.css 与 html[data-theme-pack="pixel-guild-v2"]。
+ * [OUTPUT]: 实现白昼纸纹/星夜星尘画布、顶栏镶金相框、雕刻木纹侧栏（绝不改动 fixed 定位）、RPG ▶ 跳动选择指针、红丝带书签、像素热力图与书院学者证。
+ * [POS]: themes/pixel-guild-v2 工作台外壳与导航样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 画布底纹：白昼 16px 点阵纸纹 / 夜间双层星尘点阵（可开关） ── */
+:root[data-theme-pack="pixel-guild-v2"] body {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(var(--pg2-dot) 1.25px, transparent 1.25px),
+    linear-gradient(45deg, var(--pg2-dither) 25%, transparent 25%, transparent 75%, var(--pg2-dither) 75%);
+  background-size: 16px 16px, 8px 8px;
+}
+:root[data-theme="dark"][data-theme-pack="pixel-guild-v2"] body {
+  background-image:
+    radial-gradient(rgba(246, 220, 147, 0.14) 1px, transparent 1px),
+    radial-gradient(rgba(82, 194, 177, 0.09) 1px, transparent 1px);
+  background-size: 32px 32px, 48px 48px;
+  background-position: 0 0, 16px 20px;
+}
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-dither-texture="false"] body {
+  background-image: none !important;
+}
+
+:root[data-theme-pack="pixel-guild-v2"] svg.dn-tp-svg {
+  image-rendering: pixelated;
+  shape-rendering: crispEdges;
+  flex: none;
+  display: inline-block;
+}
+
+/* ── 顶栏与原版折纸 D 标志 ── */
+:root[data-theme-pack="pixel-guild-v2"] .topbar {
+  background: color-mix(in srgb, var(--surface) 68%, var(--paper)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 2px solid var(--pg2-wood-dark) !important;
+  box-shadow: inset 0 -2px 0 var(--pg2-gold-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .workspace-brand-mark,
+:root[data-theme-pack="pixel-guild-v2"] .settings-foot-brand img {
+  padding: 2px;
+  border-radius: 0;
+  background: var(--surface);
+  border: 2px solid var(--pg2-wood-dark);
+  box-shadow: inset 0 0 0 1px var(--pg2-gold), 2px 2px 0 var(--pg2-shadow-color);
+  image-rendering: pixelated;
+}
+:root[data-theme-pack="pixel-guild-v2"] .cmdk-hero-bar {
+  border-radius: 0;
+  border: 2px solid var(--pg2-wood-dark);
+  background: var(--surface);
+  box-shadow: inset 2px 2px 0 rgba(90, 58, 34, 0.09), inset -1px -1px 0 var(--pg2-gold-soft), var(--pg2-shadow-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .cmdk-hero-icon,
+:root[data-theme-pack="pixel-guild-v2"] .cmdk-hero-kbd kbd {
+  border-radius: 0;
+  border: 1.5px solid var(--pg2-wood-dark);
+  background: var(--surface-soft);
+}
+
+/* ── 左侧导航栏：雕刻胡桃木 / 哑光铜金边条（保持 fixed 定位不动） ── */
+:root[data-theme-pack="pixel-guild-v2"] { --pg2-wood-trim-w: 4px; }
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-wood-intensity="subtle"] { --pg2-wood-trim-w: 2px; }
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-wood-intensity="rich"] { --pg2-wood-trim-w: 6px; }
+
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail {
+  background: var(--pg2-sidebar) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right: var(--pg2-wood-trim-w) solid var(--pg2-wood-dark) !important;
+  box-shadow: inset -2px 0 0 var(--pg2-wood-light), inset -3px 0 0 var(--pg2-wood-mid);
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--pg2-wood-trim-w) * -1);
+  width: var(--pg2-wood-trim-w);
+  background-image: repeating-linear-gradient(
+    180deg,
+    var(--pg2-wood-dark) 0px, var(--pg2-wood-dark) 6px,
+    var(--pg2-wood-mid) 6px, var(--pg2-wood-mid) 10px,
+    var(--pg2-wood-dark) 10px, var(--pg2-wood-dark) 14px,
+    var(--pg2-wood-light) 14px, var(--pg2-wood-light) 16px
+  );
+  pointer-events: none;
+  z-index: 3;
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail .rail-divider {
+  border: 0;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--pg2-wood-light) 0 4px, transparent 4px 8px);
+  opacity: 0.78;
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail .rail-section-label {
+  color: var(--muted);
+  font-weight: 750;
+  letter-spacing: 0.06em;
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail button:not(.rail-avatar) {
+  position: relative;
+  border-radius: 0;
+  border: 2px solid transparent;
+  color: var(--ink);
+  transition: background-color 90ms steps(2), transform 60ms steps(2);
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail button:not(.rail-avatar):hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border-color: color-mix(in srgb, var(--pg2-wood-light) 65%, transparent);
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail button[aria-current="page"] {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi), inset -1px -1px 0 var(--pg2-gold-soft), var(--pg2-shadow-soft) !important;
+  font-weight: 750;
+}
+
+/* 经典 RPG 像素 ▶ 选择指针（激活与悬停均可见，支持开关关闭） */
+@keyframes pg2PointerBob {
+  0%, 100% { transform: translate(0, -50%); }
+  50% { transform: translate(2px, -50%); }
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail button[aria-current="page"]::before,
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail button:not(.rail-avatar):not(.pg2-scholar-card):hover::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  transform: translate(0, -50%);
+  width: 8px;
+  height: 10px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 8px 10px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 10' shape-rendering='crispEdges'%3E%3Crect x='0' y='1' width='2' height='8' fill='%235a3a22'/%3E%3Crect x='2' y='2' width='2' height='6' fill='%235a3a22'/%3E%3Crect x='4' y='3' width='2' height='4' fill='%235a3a22'/%3E%3Crect x='6' y='4' width='2' height='2' fill='%235a3a22'/%3E%3Crect x='1' y='2' width='2' height='6' fill='%23dfb866'/%3E%3Crect x='3' y='3' width='2' height='4' fill='%23f6dc93'/%3E%3Crect x='5' y='4' width='1' height='2' fill='%23fff8d6'/%3E%3C/svg%3E");
+  animation: pg2PointerBob 0.72s steps(2, end) infinite;
+}
+:root[data-theme-pack="pixel-guild-v2"][data-tp-opt-rpg-pointer="false"] #workspaceRail button::before {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="pixel-guild-v2"] #workspaceRail button::before { animation: none; }
+}
+
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail button.rail-avatar {
+  border-radius: 0 !important;
+  border: 2px solid var(--pg2-wood-dark) !important;
+  background: var(--surface) !important;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-soft), var(--pg2-shadow-soft) !important;
+}
+:root[data-theme-pack="pixel-guild-v2"] #workspaceRail .rail-initial {
+  border-radius: 0;
+  background: var(--surface-soft);
+  border: 2px solid var(--pg2-wood-dark);
+  color: var(--pg2-wood-dark);
+}
+:root[data-theme="dark"][data-theme-pack="pixel-guild-v2"] #workspaceRail .rail-initial {
+  color: var(--pg2-gold);
+}
+
+/* ── 左下角书院学者证 (.pg2-scholar-card) ── */
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 9px;
+  background: var(--surface);
+  border: 2px solid var(--pg2-wood-dark);
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-hi), inset -1px -1px 0 var(--pg2-gold-soft), var(--pg2-shadow-soft);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-card:hover { background: var(--surface-soft); }
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-card:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-owl-frame {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--surface-soft);
+  border: 2px solid var(--pg2-wood-mid);
+  box-shadow: inset 1px 1px 0 var(--pg2-gold-soft);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-info { flex: 1; min-width: 0; display: grid; gap: 4px; }
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-top strong {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-top span {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-bar {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+  height: 10px;
+  padding: 1.5px;
+  background: var(--surface-soft);
+  border: 2px solid var(--pg2-wood-dark);
+  box-sizing: border-box;
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-bar i {
+  display: block;
+  height: 100%;
+  background: var(--pg2-gold);
+  box-shadow: inset 0 2px 0 var(--pg2-gold-hi);
+}
+:root[data-theme-pack="pixel-guild-v2"] .pg2-bar i.off { background: transparent; box-shadow: none; }
+
+@media (max-width: 1119px) {
+  :root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-card { width: 38px; height: 38px; padding: 0; justify-content: center; }
+  :root[data-theme-pack="pixel-guild-v2"] .pg2-scholar-info { display: none; }
+  :root[data-theme-pack="pixel-guild-v2"] .pg2-owl-frame { width: 34px; height: 34px; border: 0; }
+}
+:root[data-theme-pack="pixel-guild-v2"].spatial-rail-collapsed .pg2-scholar-card { width: 38px; height: 38px; padding: 0; justify-content: center; }
+:root[data-theme-pack="pixel-guild-v2"].spatial-rail-collapsed .pg2-scholar-info { display: none; }
+:root[data-theme-pack="pixel-guild-v2"].spatial-rail-collapsed .pg2-owl-frame { width: 34px; height: 34px; border: 0; }
+
+/* ── 首页红丝带书签、列表虚线与像素热力图方块 ── */
+:root[data-theme-pack="pixel-guild-v2"] #homeResume::after,
+:root[data-theme-pack="pixel-guild-v2"] .spatial-bento-card[data-bento="reading"]::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 16px;
+  width: 18px;
+  height: 24px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 18px 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='7' height='11' fill='%23b84335'/%3E%3Crect x='0' y='0' width='1' height='11' fill='%235a3a22'/%3E%3Crect x='8' y='0' width='1' height='11' fill='%235a3a22'/%3E%3Crect x='2' y='0' width='2' height='9' fill='%23e27866'/%3E%3Crect x='3' y='10' width='3' height='2' fill='%23fffdf7'/%3E%3Crect x='1' y='10' width='2' height='1' fill='%237c281e'/%3E%3Crect x='6' y='10' width='2' height='1' fill='%237c281e'/%3E%3C/svg%3E");
+}
+:root[data-theme-pack="pixel-guild-v2"] .home-resume-item,
+:root[data-theme-pack="pixel-guild-v2"] .home-plan-item,
+:root[data-theme-pack="pixel-guild-v2"] .spatial-feed-row,
+:root[data-theme-pack="pixel-guild-v2"] .spatial-reading-row {
+  border-radius: 0;
+  border: 0 !important;
+  border-bottom: 1.5px dashed var(--pg2-hairline) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root[data-theme-pack="pixel-guild-v2"] .usage-cell,
+:root[data-theme-pack="pixel-guild-v2"] .activity-cell {
+  border-radius: 0 !important;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.22);
+}

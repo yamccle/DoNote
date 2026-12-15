@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 130" width="320" height="130" shape-rendering="crispEdges">
+  <!-- Left Half: Day Sunlit Parchment Study -->
+  <rect x="0" y="0" width="160" height="130" fill="#f8f1e2"/>
+  <rect x="0" y="0" width="44" height="130" fill="#efe4cc"/>
+  <rect x="44" y="0" width="4" height="130" fill="#6b492c"/>
+  <rect x="45" y="0" width="1" height="130" fill="#b98f60"/>
+  <!-- Day Sidebar Active Pill + RPG Pointer -->
+  <rect x="8" y="14" width="30" height="14" fill="#fffdf7"/>
+  <rect x="8" y="13" width="30" height="1" fill="#6b492c"/>
+  <rect x="8" y="28" width="30" height="1" fill="#6b492c"/>
+  <rect x="7" y="14" width="1" height="14" fill="#6b492c"/>
+  <rect x="38" y="14" width="1" height="14" fill="#6b492c"/>
+  <rect x="3" y="19" width="3" height="4" fill="#d4a64a"/>
+  <rect x="6" y="20" width="2" height="2" fill="#f6dc93"/>
+  <rect x="12" y="18" width="6" height="6" fill="#d4a64a"/>
+  <rect x="21" y="19" width="13" height="3" fill="#2c2016"/>
+  <!-- Day Unique Icons Stack -->
+  <rect x="12" y="36" width="6" height="6" fill="#c55342"/>
+  <rect x="21" y="38" width="12" height="2" fill="#6c5743"/>
+  <rect x="12" y="48" width="6" height="6" fill="#8b623e"/>
+  <rect x="21" y="50" width="14" height="2" fill="#6c5743"/>
+  <rect x="12" y="60" width="6" height="6" fill="#e5b84b"/>
+  <rect x="21" y="62" width="11" height="2" fill="#6c5743"/>
+  <rect x="12" y="72" width="6" height="6" fill="#34629c"/>
+  <rect x="21" y="74" width="13" height="2" fill="#6c5743"/>
+  <rect x="12" y="84" width="6" height="6" fill="#4b9468"/>
+  <rect x="21" y="86" width="10" height="2" fill="#6c5743"/>
+  <!-- Day Owl Badge -->
+  <rect x="6" y="102" width="33" height="20" fill="#fffdf7"/>
+  <rect x="6" y="101" width="33" height="1" fill="#6b492c"/>
+  <rect x="6" y="122" width="33" height="1" fill="#6b492c"/>
+  <rect x="5" y="102" width="1" height="20" fill="#6b492c"/>
+  <rect x="39" y="102" width="1" height="20" fill="#6b492c"/>
+  <rect x="9" y="106" width="8" height="10" fill="#a8794d"/>
+  <rect x="10" y="107" width="6" height="4" fill="#f3dfc0"/>
+  <rect x="11" y="108" width="1" height="2" fill="#2c2016"/>
+  <rect x="14" y="108" width="1" height="2" fill="#2c2016"/>
+  <rect x="20" y="106" width="15" height="3" fill="#2c2016"/>
+  <rect x="20" y="113" width="15" height="4" fill="#d4a64a"/>
+  <!-- Day 9-Slice Card + Red Ribbon Bookmark -->
+  <rect x="60" y="18" width="88" height="94" fill="#fffdf7"/>
+  <rect x="62" y="16" width="84" height="2" fill="#6b492c"/>
+  <rect x="62" y="112" width="84" height="2" fill="#6b492c"/>
+  <rect x="58" y="20" width="2" height="90" fill="#6b492c"/>
+  <rect x="148" y="20" width="2" height="90" fill="#6b492c"/>
+  <rect x="60" y="18" width="4" height="4" fill="#d4a64a"/>
+  <rect x="144" y="18" width="4" height="4" fill="#d4a64a"/>
+  <rect x="60" y="108" width="4" height="4" fill="#d4a64a"/>
+  <rect x="144" y="108" width="4" height="4" fill="#d4a64a"/>
+  <rect x="130" y="16" width="8" height="16" fill="#b84335"/>
+  <rect x="131" y="16" width="2" height="13" fill="#e07463"/>
+  <rect x="132" y="30" width="4" height="2" fill="#fffdf7"/>
+  <!-- Day Card Lines + Progress -->
+  <rect x="68" y="30" width="44" height="5" fill="#2c2016"/>
+  <rect x="68" y="44" width="70" height="4" fill="#8b623e"/>
+  <rect x="68" y="53" width="52" height="6" fill="#4b9468"/>
+  <rect x="120" y="53" width="18" height="6" fill="#e9dec7"/>
+  <rect x="68" y="70" width="66" height="4" fill="#8b623e"/>
+  <rect x="68" y="79" width="38" height="6" fill="#4b9468"/>
+  <rect x="106" y="79" width="32" height="6" fill="#e9dec7"/>
+  <rect x="68" y="95" width="36" height="10" fill="#b84335"/>
+  <rect x="68" y="95" width="36" height="2" fill="#e07463"/>
+
+  <!-- Right Half: Night Starlight Observatory Study -->
+  <rect x="160" y="0" width="160" height="130" fill="#131725"/>
+  <rect x="160" y="0" width="2" height="130" fill="#dfb866"/>
+  <!-- Starlight Dots -->
+  <rect x="172" y="10" width="2" height="2" fill="#dfb866"/>
+  <rect x="296" y="14" width="2" height="2" fill="#57c4b3"/>
+  <rect x="306" y="114" width="2" height="2" fill="#dfb866"/>
+  <rect x="180" y="118" width="2" height="2" fill="#8e7244"/>
+  <!-- Night 9-Slice Card -->
+  <rect x="176" y="18" width="128" height="94" fill="#1b2134"/>
+  <rect x="178" y="16" width="124" height="2" fill="#dfb866"/>
+  <rect x="178" y="112" width="124" height="2" fill="#dfb866"/>
+  <rect x="174" y="20" width="2" height="90" fill="#dfb866"/>
+  <rect x="304" y="20" width="2" height="90" fill="#dfb866"/>
+  <rect x="176" y="18" width="4" height="4" fill="#f6dc93"/>
+  <rect x="300" y="18" width="4" height="4" fill="#f6dc93"/>
+  <rect x="176" y="108" width="4" height="4" fill="#f6dc93"/>
+  <rect x="300" y="108" width="4" height="4" fill="#f6dc93"/>
+  <!-- Night Owl + Lantern + Segmented Teal Bar -->
+  <rect x="186" y="28" width="22" height="22" fill="#222940"/>
+  <rect x="191" y="32" width="10" height="12" fill="#a8794d"/>
+  <rect x="192" y="33" width="8" height="5" fill="#f3dfc0"/>
+  <rect x="194" y="35" width="1" height="2" fill="#131725"/>
+  <rect x="197" y="35" width="1" height="2" fill="#131725"/>
+  <rect x="202" y="37" width="4" height="5" fill="#f6dc93"/>
+  <rect x="216" y="30" width="56" height="5" fill="#efe6d5"/>
+  <rect x="216" y="40" width="76" height="4" fill="#98a3be"/>
+  <rect x="186" y="60" width="24" height="10" fill="#222940"/>
+  <rect x="187" y="61" width="22" height="8" fill="#dfb866" fill-opacity="0.25"/>
+  <rect x="216" y="60" width="24" height="10" fill="#222940"/>
+  <rect x="217" y="61" width="22" height="8" fill="#dfb866" fill-opacity="0.25"/>
+  <!-- Night Segmented Teal Progress -->
+  <rect x="186" y="82" width="106" height="8" fill="#101421"/>
+  <rect x="188" y="84" width="10" height="4" fill="#57c4b3"/>
+  <rect x="200" y="84" width="10" height="4" fill="#57c4b3"/>
+  <rect x="212" y="84" width="10" height="4" fill="#57c4b3"/>
+  <rect x="224" y="84" width="10" height="4" fill="#57c4b3"/>
+  <rect x="236" y="84" width="10" height="4" fill="#57c4b3"/>
+  <rect x="248" y="84" width="10" height="4" fill="#57c4b3"/>
+  <rect x="260" y="84" width="10" height="4" fill="#39847c"/>
+  <!-- Night Heatmap -->
+  <rect x="186" y="96" width="6" height="6" fill="#23494a"/>
+  <rect x="195" y="96" width="6" height="6" fill="#39847c"/>
+  <rect x="204" y="96" width="6" height="6" fill="#57c4b3"/>
+  <rect x="213" y="96" width="6" height="6" fill="#39847c"/>
+  <rect x="222" y="96" width="6" height="6" fill="#57c4b3"/>
+  <rect x="231" y="96" width="6" height="6" fill="#23494a"/>
+  <rect x="240" y="96" width="6" height="6" fill="#57c4b3"/>
+  <rect x="249" y="96" width="6" height="6" fill="#dfb866"/>
+</svg>
