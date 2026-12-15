@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r180%20(v26.1214.004)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r180)
+[![Latest Release](https://img.shields.io/badge/Release-r181%20(v26.1215.001)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r181)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,10 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r180`（`v26.1214.004` · 写作台长文档大纲挤压修复与知识脉络四向无限画布）
+## 最新版本亮点：`r181`（`v26.1215.001` · 多端协同账号密码零知识登录、单飞自动续签与服务端会话持久化）
 
-> **[r180 · v26.1214.004](https://github.com/yamccle/DoNote/releases/tag/r180)** 为 `r179 → r180` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r179` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r181 · v26.1215.001](https://github.com/yamccle/DoNote/releases/tag/r181)** 为 `r180 → r181` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r180` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
 
+- **PC 端多端协同零知识账号登录与单飞自动续签（`r181`）**：在「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌（Bearer Token）」双模式切换器（明文密码永不上传，零知识派生同时驱动本地 E2EE 端到端加密，并兼容存量 Bearer Token 配置）；新增独立认证层 `sync-auth.js` 与 Windows C# 宿主 `auth-login / auth-logout / probe-health` 代理，支持 12 小时提前续签、多路并发 401 单飞自动恢复与改密/限流即时熔断；修复 `ThemePackSync.cs` 云端皮肤同步接口路径并接入自动续签；服务端 `server.mjs` 将会话按 SHA-256 摘要随 `state.json` 持久化，重启容器三端均不掉线。
 - **写作台大纲与知识脉络无限画布修复（`r180`）**：修复长文档写作台右侧大纲被 Flexbox 挤压成细线的问题（`flex: 0 0 auto` + 清晰 H1–H4 层级 + 完整悬停提示，并保留信号名下划线）；移除知识脉络节点/分组框向上向左拖拽的 `x>=8/y>=8` 上限，连线 SVG、居中适配、迷你地图与高清导出全面支持四向负坐标无限画布。
 - **外置皮肤包 WebView2 跨源加载修复与防重挂载（`r179`）**：将 `ThemePackHost.cs` 中外置皮肤虚拟主机 `https://themes.yams-one.example` 权限由 `Deny` 修正为 `Allow`，根治外置皮肤 `runtime.js` / CSS / `@font-face` 加载失败问题；在 `theme-packs.js` 引入单调 `mountToken` 消除启用皮肤时并发双挂载竞态并显式提示样式加载错误。
 - **开源协议合规加固与全仓零泄露脱敏（`r178`）**：为 3 个直接导入 `PyMuPDF`/`pdf2zh`/`BabelDOC` 的隔离 Python 子进程脚本补齐显式 AGPL-3.0 协议头与上游 `MODIFICATIONS.md`；将 35 份完整开源许可证文本（含 FFmpeg/x264/x265 GPL-2.0、思源宋体 SIL OFL 1.1、`THIRD-PARTY-SOURCES.md` 对应源码索引）纳入构建自动打包；关于弹窗升级为 32 项拆清协议与 AS-IS/用户文献版权声明；全仓彻底清理公网 IP、个人路径与设备名残留。

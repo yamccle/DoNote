@@ -27,8 +27,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r180 / 26.1214.004**（`outputs/r180/`；**仅发布 `r179 → r180` 增量补丁（468 KB）**，修复写作台长文档大纲 Flexbox 纵向挤压与标识符下划线误删，以及知识脉络关系图/分组框向上向左拖拽 `x>=8/y>=8` 上限并全面支持四向负坐标无限画布，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
-- 上一版本 **r179 / 26.1214.003**（`outputs/r179/`；修复 `ThemePackHost.cs` 皮肤虚拟主机 `CoreWebView2HostResourceAccessKind.Deny → Allow` 导致的跨源 `runtime.js`/CSS 加载失败及 `theme-packs.js` 并发双挂载竞态）。
+- 最新发布 **r181 / 26.1215.001**（`outputs/r181/`；**仅发布 `r180 → r181` 增量补丁（484 KB）**，为 PC 端「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌」双模式零知识登录与单飞 401 自动续签/熔断保护，扩展 C# 宿主 DPAPI 凭据结构与 `/api/auth/*` 原生代理，修复 `ThemePackSync.cs` 皮肤云同步路由，并升级服务端 `server.mjs` 将会话 SHA-256 摘要持久化至 `state.json`，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
+- 上一版本 **r180 / 26.1214.004**（`outputs/r180/`；修复写作台长文档大纲 Flexbox 纵向挤压与标识符下划线误删，以及知识脉络关系图/分组框向上向左拖拽上限并全面支持四向负坐标无限画布）。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
 - 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。
