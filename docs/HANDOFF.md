@@ -123,16 +123,22 @@ $edge  = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 2. 网页改动：`node work/analog-notes/scripts/build-offline.mjs <输出 index.html>`。
 3. 有行为变化就跑相关测试，再跑发布级检查（见下）。
 
-发布级检查（`release.ps1` 会自动跑）：
+发布级与自动化门禁检查：
 
 ```powershell
-# 工作台：321 页 / 约 1.01 GiB 合成 PDF、草稿与附件字节、后台字幕与识别中同步翻译、云端备份面板
+# 1. 四重静态门禁（<=800 行 / GEB L3 / 字号>=12px / ESLint / TypeScript）
+node tools/tests/test-static-gate.mjs
+# 2. 外置皮肤包 Schema v1 / 安全红线 / WebView2 跨源访问回归
+node tools/tests/test-theme-packs.mjs
+# 3. 发布元数据一致性（runtime-lock.json / releases/README.md / HANDOFF.md）
+node tools/tests/test-release-consistency.mjs
+# 4. 本地运维控制台单元测试
+node --test tools/cloud-console/tests/cloud-console.test.mjs
+# 5. 工作台集成检查（321 页 / 约 1.01 GiB 合成 PDF、后台字幕、研究工坊、云端备份）
 node tools/tests/test-workspace.mjs <候选 stage>/workspace
 # 本地快速试跑可加 128（把填充降到 128 MiB）
 node tools/tests/test-workspace.mjs <候选 stage>/workspace 128
-# 云端备份传输（同步目录与模拟 WebDAV 完成标记、SHA-256 校验与解包）
-node tools/tests/test-cloud-backup.mjs <编译后的 CloudBackupProbe.exe>
-# 升级 / 自选资料目录 / 中断回退
+# 6. 升级 / 自选资料目录 / 中断回退
 & tools/tests/test-release-update.ps1 -PreviousReleaseZip <上一版完整包> -UpdateZip <候选增量包>
 ```
 
@@ -142,18 +148,18 @@ node tools/tests/test-cloud-backup.mjs <编译后的 CloudBackupProbe.exe>
 
 ```powershell
 $runtime  = '.\outputs\DoNote-Windows-x64-2026-11-21-r122-交互优化.zip'   # 运行依赖锁
-$previous = '.\outputs\r139\DoNote-Windows-x64-r139.zip'                   # 上一版完整包
+$previous = '.\outputs\r172\DoNote-Windows-x64-r172.zip'                   # 最新完整包基线
 & $pwsh7 -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1 `
-  -Revision r140 -Version 26.1140.0086 `
+  -Revision r184 -Version 26.1216.001 `
   -RuntimeArchive $runtime -PreviousReleaseZip $previous -OutputDirectory outputs
 ```
 
-命令中的包路径从源码工作区解析。独立工作区使用主工作区的 `outputs` 路径。发布后按以下四步更新发布记录。
+命令中的包路径从源码工作区解析。独立工作区使用主工作区的 `outputs` 路径。发布后按以下四步更新发布记录：
 
-1. 打标签 `git tag -a r136 -m '…（版本）…' <本次构建用的提交>`。目标提交用发布记录里的 `sourceCommit`。
-2. 更新 `docs/releases/runtime-lock.json` 的 `latestRelease`（运行依赖那段保持 r122 不动）
-3. 更新 `docs/releases/README.md` 的发布记录表与下一版命令示例
-4. 提交发布文档，确认 `git status` 干净。
+1. 打标签 `git tag -a r184 -m 'DoNote r184 (26.1216.001)' <本次构建用的提交>`。目标提交用发布记录里的 `sourceCommit`。
+2. 更新 `docs/releases/runtime-lock.json` 的 `latestRelease`（运行依赖那段保持 r122 不动）。
+3. 更新 `docs/releases/README.md` 的发布记录表与本文件 `## 当前状态（换手时）`。
+4. 确认 `node tools/tests/test-release-consistency.mjs` 与 `git status` 干净，然后提交并同步推送 `main` 与 `work/r142-installer`。
 
 手工复核单个包（可选）：
 
@@ -161,52 +167,53 @@ $previous = '.\outputs\r139\DoNote-Windows-x64-r139.zip'                   # 上
 & $csc /nologo /target:exe /platform:x64 /codepage:65001 /main:UpdateProbe /out:$env:TEMP\UpdateProbe.exe `
   /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
   work/desktop/UpdateProbe.cs work/desktop/UpdatePackage.cs work/desktop/UpdateHost.cs
-& $env:TEMP\UpdateProbe.exe .\outputs\r129\DoNote-Windows-x64-r129.zip   # 输出 Verified package …
+& $env:TEMP\UpdateProbe.exe .\outputs\r183\DoNote-Update-26.1215.002-to-r183.zip   # 输出 Verified package …
 ```
 
 ## 硬性约定（别踩）
 
-- **WebView2 来源必须是 `yams-one.example`**，否则现有 IndexedDB 打不开。
+- **WebView2 来源必须是 `yams-one.example`**，否则现有 IndexedDB 打不开；外置皮肤包虚拟主机 `https://themes.yams-one.example` 必须保持 `CoreWebView2HostResourceAccessKind.Allow`（`ThemePackHost.cs`），禁止改回 `Deny` / `DenyCors`。
 - **互斥锁名 `YamsOne.Desktop`** 由宿主和更新器共用，升级时必须兼容。
-- 发布包**不含** `Data/` 与模型实体（只占位空目录）；更新器负责保护用户资料与模型。
-- `tools/release.ps1` 要求**工作树干净**，且 `-Version` 必须**大于**上一版完整包的版本，`-Revision` 形如 `r130`。
+- **脚本安全信任红线**：`theme-packs.js` 脚本免弹窗仅依据宿主计算的 `pack.officialBundledVerified === true`（实时比对 `bundled-themes\<id>\` SHA-256），禁止按皮肤 ID 字符串白名单放行。
+- 发布包**不含** `Data/` 与模型实体（只占位空目录）；更新器负责保护用户资料、`Data\themes\` 与模型。
+- `tools/release.ps1` 要求**工作树干净**，且 `-Version` 必须**大于**上一版基线版本（采用 `YY.MMDD.NNN`），`-Revision` 形如 `r184`。
 - `-RuntimeArchive` 只能传锁定文件里那个 r122 包（发布包不含构建期运行依赖）。
 - `work/desktop/*.ps1` 必须保存为 **UTF-8 带 BOM**：Windows PowerShell 5.1 读无 BOM 文件会把中文路径读成乱码（曾因此构建失败）。
 - 打 ZIP 必须用正斜杠条目（`package-release.ps1`）；用 `Compress-Archive` 会写反斜杠，更新器 `GetEntry` 找不到文件（r36 事故）。
 - 语音模型在线下载默认 `hf-mirror.com`（`DONOTE_HF_ENDPOINT` 可覆盖，`official` 切回官方）；缓存目录 `%USERPROFILE%\.cache\huggingface`。模型包内 `models\asr` 优先于缓存。
 - 模型安装器：安装前先退出 DoNote；文件被占用会提示并继续，失败时退出码 3；找不到目录退出码 2。
-- 不要改 `outputs/`、`work/*-stage/` 里的历史产物；不要提交 `Data/`、`models/`。
+- **公有仓库零泄露红线**：严禁向仓库提交任何真实公网 IP、手机号、Bearer Token、E2EE 口令、API Key、本机绝对用户名路径、Apple `DEVELOPMENT_TEAM` 或 RSA 签名私钥。不要改 `outputs/`、`work/*-stage/` 里的历史产物；不要提交 `Data/`、`models/`。
 
-## 已知产品缺口
+## 当前产品与跨端架构状态（2026-12-15）
 
-多端同步的配对方式已改为云盘文件夹，不再要求手填网址和令牌。记录于 2026-11-26。尚未打包。
-
-- 离线指本机不联网也能阅读、批注和保存。同步是可选能力。不能用「能不能同步」定义这个软件在不在线。
-- 设置 → 多端协同只保留云盘文件夹。选择云盘客户端已经在同步的文件夹。目录对齐时只读取记录信息。画廊使用本机附件生成封面。打开一份文档时，再读取并校验该附件的 SHA-256。外网传输交给云盘客户端。
-- 网址、管理令牌、账号登录、实时推送和加密口令已从这一页删除。同步服务代码仍在，但不进入使用步骤。
-- 云端备份仍是独立快照，不是两台电脑的持续对齐。
-- 尚未在两台已安装云盘客户端的电脑上做真机对齐。合并规则有 `tools/tests/test-folder-sync-merge.mjs`。
+- **离线本地优先是根基**：不联网、未登录私有云时所有阅读、批注、写作台、知识脉络与研究工坊能力均 100% 可用；同步是可选增量备份与跨端协同能力。
+- **私有云零知识多端协同（PC + Web + 服务端已同步至最新）**：
+  - 设置 → 多端协同支持 **「账号密码登录（推荐）| 访问令牌（Bearer Token）」** 双模式，支持 `12h` 提前续签、并发 `401` 单飞自动恢复、DPAPI 凭据保护与服务端 `state.json` SHA-256 会话持久化（重启容器三端不掉线）；保留「网盘文件夹对齐（`FolderSync`）」作为实验性可选方案。
+  - 官网（`web/site/`）与零知识 Web 端（`app.donote.top`）已内置完整 AS-IS / 非商业学习研究声明与开源致谢；阿里云 ECS 等待 ICP 备案通过后即可通过运维控制台一键启用 Caddy HTTPS 并切换 `https://sync.donote.top`。
+- **外置皮肤包生态（Theme Pack SDK v1.1）**：
+  - 随包提供 5 套外置皮肤：`pixel-guild`（原版保留）、`pixel-guild-v2`（像素书院 2.0）、`precision-lab`（瑞士精密仪器室）、`ink-vermilion`（松烟雅集书斋）、`solarpunk-conservatory`（晨露玻璃花房），全部接入左下角统一身份成长卡 declarative slot（`ctx.setProfileCardSkin`）。
+- **Apple 原生端（独立镜像目录 `I:\Anti_mac\04-完整工程源码\DoNote\apps\apple\`）**：
+  - 已完成 15 项双端协议对齐整改与 Local-First 重构，与 Windows 主工程目录物理隔离；待回到 Mac 环境实跑 `swift test` 与 `xcodebuild` 验收。
 
 ## 下一步可以做的
 
-1. 产品主线：「阅读 → 摘录 → 形成记录 → 找回出处」这条链做稳。
-2. 把发布收尾四步自动化进 `release.ps1`（打 tag、回写 lock 与 README、提交）。
-3. 给本地翻译 GGUF 加内置下载器（设置页下载 + 镜像 + 进度），摆脱"必须装 9 GB 模型包"。
-4. GitHub Releases 已启用：`r130`–`r133` 与 `models-2026-11-23`（14 个核验资产）已发布；`outputs/r134/` 三件套待上传发布并将 `latest` 指向 `r134`。后续每版继续发布；模型包 9.25 GB 建议同时放对象存储/网盘，国内下载建议镜像。
-5. 继续补齐 `tools/tests/` 覆盖（工作台、云端备份传输、升级回退、大 PDF、草稿/字幕）。
-6. 用户明确说过：**不需要**把发布包复制/分卷到 `OUT/`。
+1. **阿里云 ICP 备案通过后上线 HTTPS**：使用 `tools/cloud-console` 或 ECS `/opt/donote-sync/docker-compose.yml` 启用 Caddy 自动 HTTPS（`donote.top` / `app.donote.top` / `sync.donote.top`），收窄 `4318` 裸端口并写入工信部/公安网安备案号。
+2. **Apple 端回 Mac 编译验收**：在 Mac 上执行 `swift test`（22 组单元测试）与真机重装，配合已升级会话持久化的 ECS 验证账号密码长期免重登与大附件并发 Range 下载。
+3. **继续做稳产品主线**：「阅读 → 摘录 → 形成记录 → 找回出处」与「研究工坊 [E#] 溯源」核心链路。
+4. **发布收尾自动化与端侧体验**：将打 tag、回写 `runtime-lock.json` 与 `releases/README.md` 自动化进 `release.ps1`；继续优化本地 GGUF 翻译模型设置页直下体验。
+5. 用户明确说过：**不需要**把发布包复制/分卷到 `OUT/`；旧版 WebDAV / Google Drive 云备份已正式退场，勿再加回。
 
 ## 换手时先做这几件事
 
 ```powershell
 cd H:\WorkSpace\DoNote_work
-& $git log --oneline -8
-& $git tag -l
-& $git status --porcelain
-Get-ChildItem outputs\r153
+git log --oneline -10
+git tag -l | Select-Object -Last 8
+git status --porcelain
+Get-ChildItem outputs\r183
 Get-ChildItem outputs -Filter 'DoNote-Models*'
 Get-Content docs\releases\runtime-lock.json
-& $git remote -v
+git remote -v
 ```
 
-然后读 `AGENTS.md`、`work/desktop/AGENTS.md`、`work/analog-notes/public/AGENTS.md`、`tools/tests/AGENTS.md`、`docs/releases/README.md`。
+然后读 `AGENTS.md`、`work/desktop/AGENTS.md`、`work/analog-notes/public/AGENTS.md`、`docs/THEME-SDK.md`、`tools/tests/AGENTS.md`、`docs/releases/README.md`。
