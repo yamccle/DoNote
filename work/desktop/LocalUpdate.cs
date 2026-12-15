@@ -1,7 +1,7 @@
 /*
  * [INPUT]: 接收本地 ZIP 更新请求或 WebView2 在线检查/下载 GitHub Releases 消息。
- * [OUTPUT]: 并发重试校验签名并规划最优更新路径；支持 Range 断点续传、磁盘空间与写权限预检，校验后交给更新器。
- * [POS]: 桌面端本地与在线自动更新入口，严格保护用户 Data/ 与 models/ 目录。
+ * [OUTPUT]: 优先通过免 API 限流通道（OnlineUpdateFeed）探测版本并规划最优更新路径；支持 Range 断点续传、空间与写权限预检、RSA-2048 验签后交给更新器。
+ * [POS]: 桌面端本地与在线自动更新入口，与 OnlineUpdateFeed.cs 协同工作，严格保护用户 Data/ 与 models/ 目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 using System;
@@ -207,8 +207,9 @@ internal sealed partial class WorkspaceWindow
                 {
                     using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseContentRead, linked.Token))
                     {
-                        if ((int)response.StatusCode == 404)
-                            throw new HttpRequestException("HTTP 404 Not Found");
+                        int code = (int)response.StatusCode;
+                        if (code == 404 || code == 403 || code == 429)
+                            throw new HttpRequestException("HTTP " + code + " " + response.ReasonPhrase);
                         response.EnsureSuccessStatusCode();
                         return await response.Content.ReadAsStringAsync();
                     }
@@ -220,7 +221,10 @@ internal sealed partial class WorkspaceWindow
                 }
                 catch (HttpRequestException ex)
                 {
-                    if (ex.Message.IndexOf("404", StringComparison.Ordinal) >= 0) throw;
+                    if (ex.Message.StartsWith("HTTP 404", StringComparison.Ordinal)
+                        || ex.Message.StartsWith("HTTP 403", StringComparison.Ordinal)
+                        || ex.Message.StartsWith("HTTP 429", StringComparison.Ordinal))
+                        throw;
                     lastError = ex;
                 }
                 catch (IOException ex)
@@ -290,10 +294,14 @@ internal sealed partial class WorkspaceWindow
         var current = Version.Parse(currentText);
         var feedUrl = Environment.GetEnvironmentVariable("DONOTE_UPDATE_FEED_URL");
         var official = String.IsNullOrWhiteSpace(feedUrl) || String.Equals(feedUrl, DefaultReleaseApiUrl, StringComparison.OrdinalIgnoreCase);
-        if (official) feedUrl = DefaultReleaseApiUrl;
         var serializer = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
         using (var client = CreateUpdateHttpClient(Timeout.InfiniteTimeSpan))
         {
+            if (official)
+            {
+                await OfferOfficialOnlineUpdateAsync(web, id, currentText, current, silent, client, serializer);
+                return;
+            }
             var payload = await GetStringWithRetryAsync(client, feedUrl, CancellationToken.None, 3);
             var releases = payload.TrimStart().StartsWith("[", StringComparison.Ordinal)
                 ? new List<GitHubUpdateRelease>(serializer.Deserialize<GitHubUpdateRelease[]>(payload))
@@ -311,46 +319,153 @@ internal sealed partial class WorkspaceWindow
                 });
                 return;
             }
-            if (official)
+            await BuildAndPostUpdateOfferAsync(web, id, currentText, current, latest, releases,
+                new Dictionary<GitHubUpdateRelease, Dictionary<string, string>>(), client);
+        }
+    }
+
+    private async Task OfferOfficialOnlineUpdateAsync(CoreWebView2 web, string id, string currentText, Version current,
+        bool silent, HttpClient client, JavaScriptSerializer serializer)
+    {
+        var releases = new List<GitHubUpdateRelease>();
+        var checksums = new Dictionary<GitHubUpdateRelease, Dictionary<string, string>>();
+        GitHubUpdateRelease latest = null;
+        string latestBaseVersion = "";
+
+        // 1. 优先使用免 api.github.com 限流通道（HEAD /releases/latest + raw + atom -> CDN 签名清单），彻底避免共享出口 IP 触发 403 rate limit
+        var latestTag = await ResolveLatestTagWithoutApiAsync(client, CancellationToken.None);
+        if (!string.IsNullOrEmpty(latestTag))
+        {
+            try
+            {
+                var verifiedLatest = await FetchVerifiedCdnReleaseAsync(client, latestTag, !silent, CancellationToken.None);
+                if (verifiedLatest != null)
+                {
+                    latest = verifiedLatest.Item1;
+                    checksums[latest] = verifiedLatest.Item2;
+                    latestBaseVersion = verifiedLatest.Item3;
+                    releases.Add(latest);
+                }
+            }
+            catch (InvalidDataException) { throw; }
+            catch (Exception ex)
+            {
+                DesktopDiagnostics.AppendAuditLog("update.log", "CDN_LATEST_FALLBACK tag=" + latestTag + " err=" + ex.Message);
+            }
+        }
+
+        // 2. 仅当免限流通道未取到结果时，才退回 api.github.com（不重复重试 403/429）
+        if (latest == null)
+        {
+            try
+            {
+                var payload = await GetStringWithRetryAsync(client, DefaultReleaseApiUrl, CancellationToken.None, 2);
+                var parsed = serializer.Deserialize<GitHubUpdateRelease>(payload);
+                if (parsed != null && parsed.ReadVersion() != null)
+                {
+                    latest = parsed;
+                    releases.Add(latest);
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                if (ex.Message.StartsWith("HTTP 403", StringComparison.Ordinal) || ex.Message.StartsWith("HTTP 429", StringComparison.Ordinal))
+                    throw new IOException("GitHub 接口访问受限（" + ex.Message + "），请检查当前网络/代理连通性后重试，或点击左侧「选择本地 ZIP」手动更新。", ex);
+                throw;
+            }
+        }
+
+        if (latest == null || latest.ReadVersion() == null)
+            throw new InvalidDataException("发行版缺少有效的版本号。");
+
+        var target = latest.ReadVersion();
+        if (target <= current || silent)
+        {
+            PostWorkspaceMessage(web, new
+            {
+                type = "online-update-result", id, hasUpdate = target > current, currentVersion = currentText,
+                remoteVersion = latest.VersionText(), tag = latest.tag_name
+            });
+            return;
+        }
+
+        // 3. 若最新版本恰好与本机仅差 1 跳（baseVersion == current），零 API 调用即可直达升级
+        Version latestBase;
+        bool singleHopReady = Version.TryParse(latestBaseVersion, out latestBase)
+            && latestBase == current
+            && OnlineUpdatePlan.Find(current, target, releases, asset => IsAllowedUpdateUrl(asset.browser_download_url)) != null;
+
+        if (!singleHopReady)
+        {
+            bool apiLoaded = false;
+            try
             {
                 for (int page = 1; ; page++)
                 {
-                    var listUrl = "https://api.github.com/repos/yamccle/DoNote/releases?per_page=100&page=" + page;
-                    var batch = serializer.Deserialize<GitHubUpdateRelease[]>(await GetStringWithRetryAsync(client, listUrl, CancellationToken.None, 3));
-                    releases.AddRange(batch.Where(release => release != null && release.tag_name != latest.tag_name));
+                    var listUrl = "https://api.github.com/repos/" + RepoSlug + "/releases?per_page=100&page=" + page;
+                    var batch = serializer.Deserialize<GitHubUpdateRelease[]>(await GetStringWithRetryAsync(client, listUrl, CancellationToken.None, 1));
+                    if (batch == null) break;
+                    foreach (var rel in batch)
+                    {
+                        if (rel != null && !string.Equals(rel.tag_name, latest.tag_name, StringComparison.OrdinalIgnoreCase))
+                            releases.Add(rel);
+                    }
+                    apiLoaded = true;
                     if (batch.Length < 100) break;
                 }
             }
-            var rejected = new HashSet<GitHubUpdateAsset>();
-            var checksums = new Dictionary<GitHubUpdateRelease, Dictionary<string, string>>();
-            List<OnlineUpdateStep> plan;
-            while (true)
+            catch (Exception ex)
             {
-                plan = OnlineUpdatePlan.Find(current, target, releases,
-                    asset => IsAllowedUpdateUrl(asset.browser_download_url) && !rejected.Contains(asset));
-                if (plan == null)
-                    throw new InvalidOperationException("找不到可校验且能升级到 " + latest.VersionText() + " 的更新路径。");
-                await PrefetchVerifiedChecksumsAsync(client, plan, checksums, CancellationToken.None);
-                foreach (var step in plan)
-                {
-                    step.Sha256 = ResolveVerifiedAssetHash(step, checksums);
-                    if (!Regex.IsMatch(step.Sha256, @"\A[0-9a-fA-F]{64}\z")) rejected.Add(step.Asset);
-                }
-                if (plan.All(step => !rejected.Contains(step.Asset))) break;
+                DesktopDiagnostics.AppendAuditLog("update.log", "API_LIST_FALLBACK err=" + ex.Message);
             }
-            if (id != offeredUpdateId) return;
-            offeredUpdate = plan;
-            var notes = latest.body ?? "";
-            PostWorkspaceMessage(web, new
+
+            if (!apiLoaded)
             {
-                type = "online-update-result", id, hasUpdate = true, currentVersion = currentText,
-                remoteVersion = latest.VersionText(), tag = latest.tag_name,
-                downloadMode = plan.All(step => step.BaseVersion != null) ? "patch" : "full",
-                assetSize = plan.Sum(step => step.Asset.size),
-                versions = plan.Select(step => step.Release.VersionText()).ToArray(),
-                releaseNotes = notes.Length > 2400 ? notes.Substring(0, 2400) + "…" : notes
-            });
+                await DiscoverReleasesFromCdnAsync(client, latest.tag_name, current, releases, checksums, CancellationToken.None);
+            }
         }
+
+        if (string.IsNullOrWhiteSpace(latest.body) && !string.IsNullOrWhiteSpace(latest.tag_name))
+        {
+            latest.body = await FetchReleaseNotesSummaryAsync(client, latest.tag_name, CancellationToken.None);
+        }
+
+        await BuildAndPostUpdateOfferAsync(web, id, currentText, current, latest, releases, checksums, client);
+    }
+
+    private async Task BuildAndPostUpdateOfferAsync(CoreWebView2 web, string id, string currentText, Version current,
+        GitHubUpdateRelease latest, List<GitHubUpdateRelease> releases,
+        Dictionary<GitHubUpdateRelease, Dictionary<string, string>> checksums, HttpClient client)
+    {
+        var target = latest.ReadVersion();
+        var rejected = new HashSet<GitHubUpdateAsset>();
+        List<OnlineUpdateStep> plan;
+        while (true)
+        {
+            plan = OnlineUpdatePlan.Find(current, target, releases,
+                asset => IsAllowedUpdateUrl(asset.browser_download_url) && !rejected.Contains(asset));
+            if (plan == null)
+                throw new InvalidOperationException("找不到可校验且能升级到 " + latest.VersionText() + " 的更新路径。");
+            await PrefetchVerifiedChecksumsAsync(client, plan, checksums, CancellationToken.None);
+            foreach (var step in plan)
+            {
+                step.Sha256 = ResolveVerifiedAssetHash(step, checksums);
+                if (!Regex.IsMatch(step.Sha256, @"\A[0-9a-fA-F]{64}\z")) rejected.Add(step.Asset);
+            }
+            if (plan.All(step => !rejected.Contains(step.Asset))) break;
+        }
+        if (id != offeredUpdateId) return;
+        offeredUpdate = plan;
+        var notes = latest.body ?? "";
+        PostWorkspaceMessage(web, new
+        {
+            type = "online-update-result", id, hasUpdate = true, currentVersion = currentText,
+            remoteVersion = latest.VersionText(), tag = latest.tag_name,
+            downloadMode = plan.All(step => step.BaseVersion != null) ? "patch" : "full",
+            assetSize = plan.Sum(step => step.Asset.size),
+            versions = plan.Select(step => step.Release.VersionText()).ToArray(),
+            releaseNotes = notes.Length > 2400 ? notes.Substring(0, 2400) + "…" : notes
+        });
     }
 
     private static async Task PrefetchVerifiedChecksumsAsync(HttpClient client, List<OnlineUpdateStep> plan,
