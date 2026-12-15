@@ -51,8 +51,16 @@ internal sealed partial class WorkspaceWindow
         {
             var cfg = ReadPrivateSyncConfig();
             var baseUri = ValidatePrivateSyncEndpoint(cfg.endpoint);
-            if (baseUri == null || string.IsNullOrWhiteSpace(cfg.token))
+            if (baseUri == null)
                 throw new InvalidDataException("尚未配置私有云服务器，请先在「设置 → 多端协同」完成连接配置。");
+            string activeToken = (cfg.token ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(activeToken) || IsAccountSessionExpiringSoon(cfg))
+            {
+                string refreshed = await TryRefreshAccountSessionTokenAsync(cfg);
+                if (!string.IsNullOrWhiteSpace(refreshed)) activeToken = refreshed;
+            }
+            if (string.IsNullOrWhiteSpace(activeToken))
+                throw new InvalidDataException("尚未配置私有云登录凭据，请先在「设置 → 多端协同」登录或填写访问令牌。");
 
             var serializer = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
             var localPacks = ScanAllThemePacks();
@@ -69,10 +77,19 @@ internal sealed partial class WorkspaceWindow
                 string sha = ComputeBytesSha256(zipBytes);
                 localHashById[id] = sha;
 
-                bool existed = await HeadSyncBlobAsync(baseUri, cfg.token, sha);
+                bool existed = await HeadSyncBlobAsync(baseUri, activeToken, sha);
                 if (!existed)
                 {
-                    await PutSyncBlobAsync(baseUri, cfg.token, sha, zipBytes);
+                    bool putUnauth = false;
+                    try { await PutSyncBlobAsync(baseUri, activeToken, sha, zipBytes); }
+                    catch (UnauthorizedAccessException) { putUnauth = true; }
+                    if (putUnauth)
+                    {
+                        string retried = await TryRefreshAccountSessionTokenAsync(cfg);
+                        if (string.IsNullOrWhiteSpace(retried)) throw new InvalidDataException("云端会话已失效，请在「设置 → 多端协同」重新登录。");
+                        activeToken = retried;
+                        await PutSyncBlobAsync(baseUri, activeToken, sha, zipBytes);
+                    }
                     uploaded++;
                 }
                 var rec = new Dictionary<string, object>();
@@ -88,11 +105,21 @@ internal sealed partial class WorkspaceWindow
             var deltaReq = new Dictionary<string, object>();
             deltaReq["profileId"] = ThemeSyncProfileId;
             deltaReq["deviceId"] = string.IsNullOrWhiteSpace(cfg.deviceName) ? Environment.MachineName : cfg.deviceName;
-            deltaReq["since"] = 0;
+            deltaReq["sinceSeq"] = 0;
             deltaReq["records"] = outgoingRecords;
             deltaReq["tombstones"] = new ArrayList();
 
-            string deltaJson = await PostSyncDeltaAsync(baseUri, cfg.token, serializer.Serialize(deltaReq));
+            string deltaJson = null;
+            bool deltaUnauth = false;
+            try { deltaJson = await PostSyncDeltaAsync(baseUri, activeToken, serializer.Serialize(deltaReq)); }
+            catch (UnauthorizedAccessException) { deltaUnauth = true; }
+            if (deltaUnauth)
+            {
+                string retried = await TryRefreshAccountSessionTokenAsync(cfg);
+                if (string.IsNullOrWhiteSpace(retried)) throw new InvalidDataException("云端会话已失效，请在「设置 → 多端协同」重新登录。");
+                activeToken = retried;
+                deltaJson = await PostSyncDeltaAsync(baseUri, activeToken, serializer.Serialize(deltaReq));
+            }
             var deltaResp = serializer.Deserialize<Dictionary<string, object>>(deltaJson);
             var remoteRecords = deltaResp != null && deltaResp.ContainsKey("records") ? deltaResp["records"] as ArrayList : null;
 
@@ -110,7 +137,7 @@ internal sealed partial class WorkspaceWindow
                     if (localHashById.TryGetValue(themeId, out localSha) && string.Equals(localSha, remoteSha, StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    byte[] blobBytes = await GetSyncBlobAsync(baseUri, cfg.token, remoteSha);
+                    byte[] blobBytes = await GetSyncBlobAsync(baseUri, activeToken, remoteSha);
                     if (blobBytes == null || blobBytes.Length == 0) continue;
                     if (!string.Equals(ComputeBytesSha256(blobBytes), remoteSha, StringComparison.OrdinalIgnoreCase))
                         continue;
@@ -260,9 +287,18 @@ internal sealed partial class WorkspaceWindow
             return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
     }
 
+    private static bool IsAccountSessionExpiringSoon(PrivateSyncConfigData cfg)
+    {
+        if (cfg == null || ResolveEffectiveAuthMode(cfg) != "account") return false;
+        if (string.IsNullOrWhiteSpace(cfg.sessionExpiresAt)) return false;
+        DateTimeOffset exp;
+        if (!DateTimeOffset.TryParse(cfg.sessionExpiresAt, out exp)) return false;
+        return exp <= DateTimeOffset.UtcNow.AddHours(12);
+    }
+
     private static async Task<bool> HeadSyncBlobAsync(Uri baseUri, string token, string sha256)
     {
-        var url = new Uri(baseUri, "/api/v1/sync/blobs/" + sha256 + "?profileId=" + Uri.EscapeDataString(ThemeSyncProfileId));
+        var url = new Uri(baseUri, "/api/sync/v1/blobs/" + sha256 + "?profileId=" + Uri.EscapeDataString(ThemeSyncProfileId));
         using (var req = new HttpRequestMessage(HttpMethod.Head, url))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -272,20 +308,25 @@ internal sealed partial class WorkspaceWindow
 
     private static async Task PutSyncBlobAsync(Uri baseUri, string token, string sha256, byte[] bytes)
     {
-        var url = new Uri(baseUri, "/api/v1/sync/blobs/" + sha256 + "?profileId=" + Uri.EscapeDataString(ThemeSyncProfileId) + "&kind=other");
+        var url = new Uri(baseUri, "/api/sync/v1/blobs/" + sha256 + "?profileId=" + Uri.EscapeDataString(ThemeSyncProfileId));
         using (var req = new HttpRequestMessage(HttpMethod.Put, url))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.TryAddWithoutValidation("X-Profile-Id", ThemeSyncProfileId);
+            req.Headers.TryAddWithoutValidation("X-Blob-Category", "other");
             req.Content = new ByteArrayContent(bytes);
             req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             using (var resp = await PrivateSyncHttp.SendAsync(req))
+            {
+                if ((int)resp.StatusCode == 401) throw new UnauthorizedAccessException("HTTP 401");
                 if (!resp.IsSuccessStatusCode) throw new IOException("上传皮肤包失败（HTTP " + (int)resp.StatusCode + "）");
+            }
         }
     }
 
     private static async Task<byte[]> GetSyncBlobAsync(Uri baseUri, string token, string sha256)
     {
-        var url = new Uri(baseUri, "/api/v1/sync/blobs/" + sha256 + "?profileId=" + Uri.EscapeDataString(ThemeSyncProfileId));
+        var url = new Uri(baseUri, "/api/sync/v1/blobs/" + sha256 + "?profileId=" + Uri.EscapeDataString(ThemeSyncProfileId));
         using (var req = new HttpRequestMessage(HttpMethod.Get, url))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -296,7 +337,7 @@ internal sealed partial class WorkspaceWindow
 
     private static async Task<string> PostSyncDeltaAsync(Uri baseUri, string token, string bodyJson)
     {
-        var url = new Uri(baseUri, "/api/v1/sync/delta");
+        var url = new Uri(baseUri, "/api/sync/v1/delta");
         using (var req = new HttpRequestMessage(HttpMethod.Post, url))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -304,6 +345,7 @@ internal sealed partial class WorkspaceWindow
             using (var resp = await PrivateSyncHttp.SendAsync(req))
             {
                 string text = await resp.Content.ReadAsStringAsync();
+                if ((int)resp.StatusCode == 401) throw new UnauthorizedAccessException("HTTP 401");
                 if (!resp.IsSuccessStatusCode) throw new IOException("皮肤清单同步失败（HTTP " + (int)resp.StatusCode + "）");
                 return text;
             }

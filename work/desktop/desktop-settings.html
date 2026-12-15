@@ -279,7 +279,7 @@
          <strong id="syncHeroTitle">尚未连接私有云服务器</strong>
          <span class="sync-hero-badge" id="privateSyncBadge" data-tone="muted">未配置</span>
         </div>
-        <small id="syncHeroSub">配置自建服务器地址与令牌后，即可实现跨设备秒级增量加密同步</small>
+        <small id="syncHeroSub">登录私有云账号或配置访问令牌后，即可实现跨设备秒级增量加密同步</small>
        </div>
       </div>
       <div class="sync-hero-actions">
@@ -344,35 +344,25 @@
         <button type="button" class="settings-pill-action" id="privateSyncEditConnBtn">编辑连接</button>
        </div>
        <div class="sync-conn-form" id="privateSyncConnForm">
-        <div class="sync-form-grid">
-         <div class="sync-field">
-          <label for="privateSyncEndpoint">服务器地址</label>
-          <input id="privateSyncEndpoint" class="settings-inline-input" type="url" spellcheck="false" autocomplete="off" placeholder="http://your-server-ip:4318 或 https://sync.你的域名">
-         </div>
-         <div class="sync-field">
-          <label for="privateSyncDeviceName">本机设备名称</label>
-          <input id="privateSyncDeviceName" class="settings-inline-input" type="text" maxlength="40" placeholder="例如：办公室 Windows">
-         </div>
-         <div class="sync-field">
-          <label for="privateSyncToken">访问令牌（Bearer Token）</label>
-          <div class="sync-secret-row">
-           <input id="privateSyncToken" class="settings-inline-input" type="password" autocomplete="off" placeholder="填入服务端生成的访问令牌">
-           <button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncToken">显示</button>
-          </div>
-         </div>
-         <div class="sync-field">
-          <label for="privateSyncPassphrase">端到端加密口令（E2EE · 强烈推荐）</label>
-          <div class="sync-secret-row">
-           <input id="privateSyncPassphrase" class="settings-inline-input" type="password" autocomplete="off" placeholder="本机 AES-256-GCM 加密，服务器仅存密文">
-           <button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncPassphrase">显示</button>
-          </div>
-         </div>
+        <div class="sync-auth-tabs" role="tablist" aria-label="登录方式">
+         <button type="button" class="sync-auth-tab" data-sync-auth-mode="account" role="tab" aria-selected="true">账号密码登录（推荐）</button>
+         <button type="button" class="sync-auth-tab" data-sync-auth-mode="token" role="tab" aria-selected="false">访问令牌（Bearer Token）</button>
         </div>
+        <div class="sync-form-grid">
+         <div class="sync-field"><label for="privateSyncEndpoint">服务器地址</label><input id="privateSyncEndpoint" class="settings-inline-input" type="url" spellcheck="false" autocomplete="off" placeholder="https://sync.你的域名 或 http://your-server-ip:4318"></div>
+         <div class="sync-field"><label for="privateSyncDeviceName">本机设备名称</label><input id="privateSyncDeviceName" class="settings-inline-input" type="text" maxlength="40" placeholder="例如：办公室 Windows"></div>
+         <div class="sync-field" data-sync-mode-field="account"><label for="privateSyncUsername">登录账号</label><input id="privateSyncUsername" class="settings-inline-input" type="text" spellcheck="false" autocomplete="username" placeholder="服务端配置的登录用户名"></div>
+         <div class="sync-field" data-sync-mode-field="account"><label for="privateSyncAccountPass">登录密码（同时作为 E2EE 口令）</label><div class="sync-secret-row"><input id="privateSyncAccountPass" class="settings-inline-input" type="password" autocomplete="current-password" placeholder="明文密码永不上传，同时用于本地端到端加密"><button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncAccountPass">显示</button></div></div>
+         <div class="sync-field" data-sync-mode-field="token" hidden><label for="privateSyncToken">访问令牌（Bearer Token）</label><div class="sync-secret-row"><input id="privateSyncToken" class="settings-inline-input" type="password" autocomplete="off" placeholder="填入服务端生成的访问令牌"><button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncToken">显示</button></div></div>
+         <div class="sync-field" data-sync-mode-field="token" hidden><label for="privateSyncPassphrase">端到端加密口令（E2EE · 强烈推荐）</label><div class="sync-secret-row"><input id="privateSyncPassphrase" class="settings-inline-input" type="password" autocomplete="off" placeholder="本机 AES-256-GCM 加密，服务器仅存密文"><button type="button" class="settings-pill-action sync-eye-btn" data-toggle-secret="privateSyncPassphrase">显示</button></div></div>
+        </div>
+        <p class="sync-auth-hint" id="privateSyncAccountHint" data-sync-mode-field="account">采用零知识派生校验，明文密码永不上传，同时自动用于本地 AES-256-GCM 端到端加密；会话过期或服务端重启将自动静默续签。</p>
         <div class="sync-form-foot">
          <p class="sync-status-msg" id="privateSyncStatusMsg" role="status"></p>
          <div class="sync-form-btns">
+          <button type="button" class="settings-pill-action sync-logout-btn" id="privateSyncLogoutBtn" hidden>退出登录</button>
           <button type="button" class="settings-pill-action" id="privateSyncTestConnBtn">测试连接</button>
-          <button type="button" class="primary settings-mini-btn" id="privateSyncSaveBtn">保存配置</button>
+          <button type="button" class="primary settings-mini-btn" id="privateSyncSaveBtn">登录并保存</button>
          </div>
         </div>
        </div>

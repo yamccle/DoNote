@@ -170,6 +170,27 @@
   padding: 14px 16px 15px; border-top: 1px solid var(--st-row-divider);
   display: grid; gap: 12px; background: color-mix(in srgb, var(--st-sidebar-bg) 52%, var(--st-card-bg));
 }
+.sync-auth-tabs {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px; width: fit-content; max-width: 100%;
+  border-radius: 10px; border: 1px solid var(--st-border); background: var(--st-seg-track);
+}
+.sync-auth-tab {
+  border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500;
+  padding: 5px 12px; border-radius: 7px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease;
+}
+.sync-auth-tab:hover { color: var(--ink); }
+.sync-auth-tab[aria-selected="true"] {
+  background: var(--st-card-bg); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.sync-auth-hint {
+  margin: -2px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted);
+}
+[data-sync-mode-field][hidden], .sync-logout-btn[hidden] { display: none; }
+.sync-logout-btn {
+  color: #dc2626; border-color: color-mix(in srgb, #ef4444 32%, var(--st-border));
+}
+:root[data-theme="dark"] .sync-logout-btn { color: #f87171; }
 .sync-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .sync-field { display: grid; gap: 5px; min-width: 0; }
 .sync-field label { font-size: 12px; font-weight: 500; color: var(--text-soft); }

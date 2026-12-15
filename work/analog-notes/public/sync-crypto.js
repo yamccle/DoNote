@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取批注条目集合、删除墓碑以及用户在「多端协同」设置的端到端加密口令。
- * [OUTPUT]: 暴露 window.DoNoteSyncCrypto，提供 PDF/PPT 批注元素级 CRDT 合并与 PBKDF2-HKDF-AES256GCM 端到端加解密。
+ * [OUTPUT]: 暴露 window.DoNoteSyncCrypto，提供 PDF/PPT 批注元素级 CRDT 合并、零知识账号认证哈希派生与 PBKDF2-HKDF-AES256GCM 端到端加解密。
  * [POS]: 多端同步安全与无冲突合并内核，供 pdf-annotations.js、presentation-preview.js 与 sync-foundation.js 调用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -233,6 +233,23 @@
 
     masterKeyCache.set(pass, task);
     return task;
+  }
+
+  async function deriveWebAuthHash(username, passphrase) {
+    const user = String(username || '').trim().toLowerCase();
+    if (!user) throw new Error('请输入登录账号。');
+    const hkdfKey = await getHkdfMasterKey(passphrase);
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: encoder.encode('donote-web-auth-salt-v1'),
+        info: encoder.encode('donote-web-auth-v1:' + user)
+      },
+      hkdfKey,
+      256
+    );
+    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
   async function deriveItemAesKey(passphrase, saltBytes, contextLabel) {
@@ -484,6 +501,7 @@
     getPassphrase,
     setPassphrase,
     isE2eeEnabled,
+    deriveWebAuthHash,
     sealJson,
     openJson,
     sealRecord,

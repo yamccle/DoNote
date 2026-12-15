@@ -12,6 +12,7 @@
 
   let mounted = false;
   let connExpanded = null;
+  let activeAuthMode = 'account';
 
   function formatBytes(bytes) {
     const n = Number(bytes) || 0;
@@ -127,7 +128,7 @@
     if (title && sub) {
       if (!configured) {
         title.textContent = '尚未连接私有云服务器';
-        sub.textContent = '配置阿里云 ECS 地址与访问令牌后，即可开启跨设备全量加密增量同步';
+        sub.textContent = '登录私有云账号或配置访问令牌后，即可开启跨设备全量加密增量同步';
       } else if (state === 'syncing') {
         title.textContent = pct !== null ? `正在同步资料库 · ${pct}%` : '正在同步资料库…';
         const securityTag = (e2ee ? 'E2EE 端到端加密' : '增量同步') + (cfg.dpapiProtected ? ' · DPAPI 保护' : '');
@@ -182,8 +183,9 @@
     const sumSub = document.getElementById('syncConnSummarySub');
     if (sumTitle && sumSub) {
       sumTitle.textContent = configured ? cfg.endpoint : '私有云节点未设置';
+      const accountTag = cfg.authMode === 'account' && cfg.username ? `账号 ${cfg.username}（自动续签） · ` : '';
       sumSub.textContent = configured
-        ? `${e2ee ? '本机 AES-256-GCM 加密（服务器仅存密文）' : '未设 E2EE 口令'}${cfg.dpapiProtected ? ' · DPAPI 加密存盘' : ''}`
+        ? `${accountTag}${e2ee ? '本机 AES-256-GCM 加密（服务器仅存密文）' : '未设 E2EE 口令'}${cfg.dpapiProtected ? ' · DPAPI 加密存盘' : ''}`
         : '支持阿里云 ECS 公网 IP 或 HTTPS 域名 · 凭据通过 Windows DPAPI 加密保护';
     }
 
@@ -196,6 +198,22 @@
       }
       topPill.title = liveMsg || '私有云同步 · 点击立即同步';
     }
+  }
+
+  function applyAuthModeUi(mode) {
+    const clean = mode === 'token' ? 'token' : 'account';
+    activeAuthMode = clean;
+    const cfg = syncApi()?.getConfig?.() || {};
+    document.querySelectorAll('[data-sync-auth-mode]').forEach(tab => {
+      tab.setAttribute('aria-selected', String(tab.dataset.syncAuthMode === clean));
+    });
+    document.querySelectorAll('[data-sync-mode-field]').forEach(el => {
+      el.hidden = el.dataset.syncModeField !== clean;
+    });
+    const saveBtn = document.getElementById('privateSyncSaveBtn');
+    if (saveBtn) saveBtn.textContent = clean === 'account' ? '登录并保存' : '保存配置';
+    const logoutBtn = document.getElementById('privateSyncLogoutBtn');
+    if (logoutBtn) logoutBtn.hidden = !(clean === 'account' && cfg.authMode === 'account' && cfg.token);
   }
 
   function applyConnFold(configured) {
@@ -218,10 +236,16 @@
     if (forcePopulate) {
       const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
       setV('privateSyncEndpoint', cfg.endpoint);
-      setV('privateSyncToken', cfg.token);
+      setV('privateSyncUsername', cfg.username);
+      setV('privateSyncAccountPass', cfg.passphrase);
+      setV('privateSyncToken', cfg.authMode === 'token' ? cfg.token : '');
       setV('privateSyncPassphrase', cfg.passphrase);
       setV('privateSyncDeviceName', summary.deviceName);
+      applyAuthModeUi(cfg.authMode || 'account');
       applyConnFold(api.isConfigured?.());
+    } else {
+      const logoutBtn = document.getElementById('privateSyncLogoutBtn');
+      if (logoutBtn) logoutBtn.hidden = !(activeAuthMode === 'account' && cfg.authMode === 'account' && cfg.token);
     }
 
     const autoBtn = document.getElementById('privateSyncAutoToggle');
@@ -250,15 +274,32 @@
   function persistFormConfig(opts = {}) {
     const api = syncApi();
     const endpoint = (document.getElementById('privateSyncEndpoint')?.value || '').trim();
-    const token = (document.getElementById('privateSyncToken')?.value || '').trim();
     const autoOn = document.getElementById('privateSyncAutoToggle')?.getAttribute('aria-checked') === 'true';
+    const deviceName = document.getElementById('privateSyncDeviceName')?.value || '';
+    if (activeAuthMode === 'account') {
+      const username = (document.getElementById('privateSyncUsername')?.value || '').trim();
+      const accountPass = document.getElementById('privateSyncAccountPass')?.value || '';
+      const explicitClear = Boolean(opts.allowClearToken && !endpoint && !username);
+      return api.saveConfig({
+        endpoint,
+        authMode: endpoint ? 'account' : '',
+        username,
+        clearToken: explicitClear,
+        passphrase: accountPass,
+        deviceName,
+        autoSync: autoOn
+      });
+    }
+    const token = (document.getElementById('privateSyncToken')?.value || '').trim();
     const explicitClear = Boolean(opts.allowClearToken && !endpoint && !token);
     return api.saveConfig({
       endpoint,
+      authMode: endpoint ? 'token' : '',
+      username: '',
       token,
       clearToken: explicitClear,
       passphrase: document.getElementById('privateSyncPassphrase')?.value || '',
-      deviceName: document.getElementById('privateSyncDeviceName')?.value || '',
+      deviceName,
       autoSync: autoOn
     });
   }
@@ -330,8 +371,65 @@
       document.querySelector('[data-settings-group="sync"]')?.click?.();
     });
 
-    document.getElementById('privateSyncSaveBtn')?.addEventListener('click', event => {
+    page.querySelectorAll('[data-sync-auth-mode]').forEach(tab => {
+      tab.addEventListener('click', event => {
+        event.stopPropagation();
+        const nextMode = tab.dataset.syncAuthMode === 'token' ? 'token' : 'account';
+        applyAuthModeUi(nextMode);
+        setStatusMessage('', '');
+      });
+    });
+
+    document.getElementById('privateSyncLogoutBtn')?.addEventListener('click', async event => {
       event.stopPropagation();
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        await syncApi().logoutAccount({ clearPassphrase: false });
+        connExpanded = true;
+        refreshCard(true);
+        const msg = '已退出云端账号（本地资料与加密口令已安全保留）。';
+        setStatusMessage(msg, '');
+        if (typeof toast === 'function') toast('已退出云端账号');
+      } catch (err) {
+        setStatusMessage(err?.message || '退出登录失败。', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('privateSyncSaveBtn')?.addEventListener('click', async event => {
+      event.stopPropagation();
+      const btn = event.currentTarget;
+      if (activeAuthMode === 'account') {
+        const endpoint = (document.getElementById('privateSyncEndpoint')?.value || '').trim();
+        const username = (document.getElementById('privateSyncUsername')?.value || '').trim();
+        const passphrase = (document.getElementById('privateSyncAccountPass')?.value || '').trim();
+        const deviceName = document.getElementById('privateSyncDeviceName')?.value || '';
+        const autoSync = document.getElementById('privateSyncAutoToggle')?.getAttribute('aria-checked') === 'true';
+        if (!endpoint && !username && !passphrase) {
+          persistFormConfig({ allowClearToken: true });
+          setStatusMessage('已清空私有云同步配置。', 'ok');
+          if (typeof toast === 'function') toast('已清空私有云同步配置。');
+          return;
+        }
+        btn.disabled = true;
+        setStatusMessage('正在零知识派生校验并登录私有云…', 'busy');
+        try {
+          const res = await syncApi().loginWithAccount({ endpoint, username, passphrase, deviceName, autoSync });
+          await syncApi().probeNode().catch(() => {});
+          connExpanded = false;
+          refreshCard(true);
+          const msg = `已登录账号 ${res.config?.username || username}（已开启 E2EE 端到端加密与自动续签）。`;
+          setStatusMessage(msg, 'ok');
+          if (typeof toast === 'function') toast('私有云账号登录成功');
+        } catch (err) {
+          setStatusMessage(err?.message || '账号登录失败，请检查服务器地址、账号与密码。', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
       try {
         const saved = persistFormConfig({ allowClearToken: true });
         const msg = saved.endpoint && saved.token
@@ -351,6 +449,25 @@
         const formToken = (document.getElementById('privateSyncToken')?.value || '').trim();
         if (triggerBtn) triggerBtn.disabled = true;
         setStatusMessage('正在探测私有云节点…', 'busy');
+        if (fromForm && activeAuthMode === 'account') {
+          const health = await syncApi().probeServerHealth(formEndpoint);
+          if (!health?.webAuthEnabled) {
+            setStatusMessage('服务器连通正常，但尚未开启账号密码登录（DONOTE_WEB_USER），请切换为「访问令牌」模式或先配置服务端账号。', 'error');
+            return;
+          }
+          const cfg = syncApi().getConfig?.() || {};
+          if (cfg.authMode === 'account' && cfg.token && cfg.endpoint && formEndpoint && new URL(formEndpoint).origin === cfg.endpoint) {
+            const res = await syncApi().probeNode();
+            const msg = `连接正常 · 云端记录 ${res.totalRecords ?? res.recordCount ?? 0} 条 · 游标 #${res.cursor ?? 0}`;
+            setStatusMessage(msg, 'ok');
+            if (!syncApi().isSyncing?.()) updateVisualState('synced', msg);
+            if (typeof toast === 'function') toast('私有云节点连接正常');
+          } else {
+            setStatusMessage('服务器连通正常且已开启零知识账号登录，点击「登录并保存」即可连接。', 'ok');
+            if (typeof toast === 'function') toast('服务器支持账号密码登录');
+          }
+          return;
+        }
         const res = fromForm
           ? await syncApi().probeNode(formEndpoint || undefined, formToken || undefined)
           : await syncApi().probeNode();
@@ -360,7 +477,7 @@
         if (!syncApi().isSyncing?.()) updateVisualState('synced', msg);
         if (typeof toast === 'function') toast('私有云节点连接正常');
       } catch (err) {
-        const msg = err?.message || '连接失败，请检查服务器地址、端口与令牌。';
+        const msg = err?.message || '连接失败，请检查服务器地址、端口与凭据。';
         setStatusMessage(msg, 'error');
         updateVisualState('error', msg);
       } finally {
@@ -444,10 +561,10 @@
         if (!syncApi()?.isConfigured?.()) {
           connExpanded = true;
           applyConnFold(false);
-          setStatusMessage('请先填写服务器地址与访问令牌。', 'error');
+          setStatusMessage('请先登录私有云账号或填写访问令牌。', 'error');
           return;
         }
-        if (!document.getElementById('privateSyncConnForm')?.hidden) persistFormConfig();
+        if (!document.getElementById('privateSyncConnForm')?.hidden && activeAuthMode === 'token') persistFormConfig();
         btn.disabled = true;
         updateVisualState('syncing', '正在准备同步…', 2);
         setStatusMessage('正在执行增量双向同步…', 'busy');

@@ -1,7 +1,7 @@
 /*
  * [INPUT]: 接收工作台私有云服务器同步消息（type="private-sync"），读取 Data/PrivateSync.bin 加密配置。
- * [OUTPUT]: 提供 DPAPI 加密凭据持久化与原生 HttpClient 同步请求代理，绕过 WebView2 对备案前公网 IP 的 CSP/CORS 限制。
- * [POS]: Windows 宿主私有云同步安全边界，与 sync-foundation.js、sync-realtime.js 协同工作。
+ * [OUTPUT]: 提供 DPAPI 加密凭据持久化（支持账号密码会话与 Bearer 令牌双模式）、零知识登录/登出与健康探测代理、原生 HttpClient 同步代理及 C# 侧会话自动续签助手。
+ * [POS]: Windows 宿主私有云同步安全边界，与 sync-foundation.js、sync-realtime.js 及 ThemePackSync.cs 协同工作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 using System;
@@ -21,8 +21,11 @@ using Microsoft.Web.WebView2.Core;
 internal sealed class PrivateSyncConfigData
 {
     public string endpoint { get; set; }
+    public string authMode { get; set; }
+    public string username { get; set; }
     public string token { get; set; }
     public string passphrase { get; set; }
+    public string sessionExpiresAt { get; set; }
     public string deviceName { get; set; }
     public bool autoSync { get; set; }
     public string policyJson { get; set; }
@@ -266,6 +269,118 @@ internal sealed partial class WorkspaceWindow
         }
     }
 
+    private static string ResolveEffectiveAuthMode(PrivateSyncConfigData cfg)
+    {
+        if (cfg == null) return "";
+        var mode = (cfg.authMode ?? "").Trim().ToLowerInvariant();
+        if (mode == "account" || mode == "token") return mode;
+        if (!string.IsNullOrWhiteSpace(cfg.username)) return "account";
+        if (!string.IsNullOrWhiteSpace(cfg.token)) return "token";
+        return "";
+    }
+
+    private static bool IsHex64(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length != 64) return false;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    private static byte[] Pbkdf2Sha256(byte[] password, byte[] salt, int iterations, int dkLen)
+    {
+        int hashLen = 32;
+        int blockCount = (dkLen + hashLen - 1) / hashLen;
+        byte[] output = new byte[blockCount * hashLen];
+        using (var hmac = new HMACSHA256(password))
+        {
+            byte[] saltAndIndex = new byte[salt.Length + 4];
+            Buffer.BlockCopy(salt, 0, saltAndIndex, 0, salt.Length);
+            for (int block = 1; block <= blockCount; block++)
+            {
+                saltAndIndex[salt.Length] = (byte)(block >> 24);
+                saltAndIndex[salt.Length + 1] = (byte)(block >> 16);
+                saltAndIndex[salt.Length + 2] = (byte)(block >> 8);
+                saltAndIndex[salt.Length + 3] = (byte)block;
+                byte[] u = hmac.ComputeHash(saltAndIndex);
+                byte[] t = new byte[hashLen];
+                Buffer.BlockCopy(u, 0, t, 0, hashLen);
+                for (int i = 2; i <= iterations; i++)
+                {
+                    u = hmac.ComputeHash(u);
+                    for (int j = 0; j < hashLen; j++) t[j] ^= u[j];
+                }
+                Buffer.BlockCopy(t, 0, output, (block - 1) * hashLen, hashLen);
+            }
+        }
+        if (output.Length == dkLen) return output;
+        byte[] trimmed = new byte[dkLen];
+        Buffer.BlockCopy(output, 0, trimmed, 0, dkLen);
+        return trimmed;
+    }
+
+    private static string ComputeWebAuthHashHex(string username, string passphrase)
+    {
+        string user = (username ?? "").Trim().ToLowerInvariant();
+        string pass = (passphrase ?? "").Trim();
+        if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass)) return "";
+        byte[] masterKey = Pbkdf2Sha256(
+            Encoding.UTF8.GetBytes("donote-e2ee-pass-v1:" + pass),
+            Encoding.UTF8.GetBytes("donote-e2ee-master-salt-v1"),
+            210000,
+            32);
+        byte[] prk;
+        using (var extract = new HMACSHA256(Encoding.UTF8.GetBytes("donote-web-auth-salt-v1")))
+        {
+            prk = extract.ComputeHash(masterKey);
+        }
+        byte[] info = Encoding.UTF8.GetBytes("donote-web-auth-v1:" + user);
+        byte[] expandInput = new byte[info.Length + 1];
+        Buffer.BlockCopy(info, 0, expandInput, 0, info.Length);
+        expandInput[info.Length] = 1;
+        byte[] okm;
+        using (var expand = new HMACSHA256(prk))
+        {
+            okm = expand.ComputeHash(expandInput);
+        }
+        return BitConverter.ToString(okm).Replace("-", "").ToLowerInvariant();
+    }
+
+    private async Task<string> TryRefreshAccountSessionTokenAsync(PrivateSyncConfigData cfg)
+    {
+        if (cfg == null) return "";
+        if (ResolveEffectiveAuthMode(cfg) != "account") return "";
+        if (string.IsNullOrWhiteSpace(cfg.endpoint) || string.IsNullOrWhiteSpace(cfg.username) || string.IsNullOrWhiteSpace(cfg.passphrase))
+            return "";
+        Uri baseUri = ValidatePrivateSyncEndpoint(cfg.endpoint);
+        if (baseUri == null) return "";
+        string authHash = ComputeWebAuthHashHex(cfg.username, cfg.passphrase);
+        if (!IsHex64(authHash)) return "";
+        string payload = privateSyncJson.Serialize(new { username = cfg.username.Trim(), authHash = authHash });
+        using (var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/login")))
+        {
+            msg.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+            using (var resp = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseContentRead, cts.Token))
+            {
+                if (!resp.IsSuccessStatusCode) return "";
+                string text = await resp.Content.ReadAsStringAsync();
+                var parsed = privateSyncJson.Deserialize<Dictionary<string, object>>(text);
+                if (parsed == null) return "";
+                string newToken = (PsString(parsed, "token") ?? "").Trim();
+                if (string.IsNullOrEmpty(newToken)) return "";
+                cfg.token = newToken;
+                cfg.sessionExpiresAt = (PsString(parsed, "expiresAt") ?? "").Trim();
+                SavePrivateSyncConfig(cfg);
+                return newToken;
+            }
+        }
+    }
+
     private static Uri ValidatePrivateSyncEndpoint(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
@@ -318,8 +433,11 @@ internal sealed partial class WorkspaceWindow
                 PostPrivateSyncReply(web, id, true, new
                 {
                     endpoint = cfg.endpoint ?? "",
+                    authMode = ResolveEffectiveAuthMode(cfg),
+                    username = cfg.username ?? "",
                     token = cfg.token ?? "",
                     passphrase = cfg.passphrase ?? "",
+                    sessionExpiresAt = cfg.sessionExpiresAt ?? "",
                     deviceName = cfg.deviceName ?? "",
                     autoSync = cfg.autoSync,
                     policyJson = cfg.policyJson ?? "",
@@ -339,11 +457,20 @@ internal sealed partial class WorkspaceWindow
                 var effectiveToken = !string.IsNullOrEmpty(incomingToken)
                     ? incomingToken
                     : ((clearToken || string.IsNullOrEmpty(normalized)) ? "" : (sameEndpoint ? (current.token ?? "") : ""));
+                var rawMode = req.ContainsKey("authMode") ? (PsString(req, "authMode") ?? "").Trim().ToLowerInvariant() : ResolveEffectiveAuthMode(current);
+                if (rawMode != "account" && rawMode != "token") rawMode = string.IsNullOrEmpty(normalized) ? "" : ResolveEffectiveAuthMode(current);
+                var incomingUser = req.ContainsKey("username") ? (PsString(req, "username") ?? "").Trim() : (sameEndpoint ? (current.username ?? "") : "");
+                var incomingExpires = req.ContainsKey("sessionExpiresAt")
+                    ? (PsString(req, "sessionExpiresAt") ?? "").Trim()
+                    : ((clearToken || string.IsNullOrEmpty(effectiveToken)) ? "" : (sameEndpoint ? (current.sessionExpiresAt ?? "") : ""));
                 var next = new PrivateSyncConfigData
                 {
                     endpoint = normalized,
+                    authMode = rawMode,
+                    username = string.IsNullOrEmpty(normalized) ? "" : incomingUser,
                     token = effectiveToken,
                     passphrase = req.ContainsKey("passphrase") ? (PsString(req, "passphrase") ?? "").Trim() : (current.passphrase ?? ""),
+                    sessionExpiresAt = string.IsNullOrEmpty(effectiveToken) ? "" : incomingExpires,
                     deviceName = (PsString(req, "deviceName") ?? current.deviceName ?? "").Trim(),
                     autoSync = PsBool(req, "autoSync", current.autoSync),
                     policyJson = PsString(req, "policyJson") ?? current.policyJson ?? ""
@@ -352,10 +479,92 @@ internal sealed partial class WorkspaceWindow
                 PostPrivateSyncReply(web, id, true, new
                 {
                     endpoint = next.endpoint,
+                    authMode = ResolveEffectiveAuthMode(next),
+                    username = next.username,
                     hasToken = !string.IsNullOrEmpty(next.token),
+                    sessionExpiresAt = next.sessionExpiresAt,
                     autoSync = next.autoSync,
                     dpapiProtected = true
                 }, null);
+                return true;
+            }
+
+            if (action == "probe-health")
+            {
+                var cfg = ReadPrivateSyncConfig();
+                var rawBase = PsString(req, "base");
+                var baseUri = ValidatePrivateSyncEndpoint(string.IsNullOrWhiteSpace(rawBase) ? cfg.endpoint : rawBase);
+                if (baseUri == null) throw new InvalidDataException("尚未配置私有云服务器地址。");
+                using (var msg = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, "/health")))
+                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+                using (var response = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseContentRead, cts.Token))
+                {
+                    var text = await response.Content.ReadAsStringAsync();
+                    PostPrivateSyncReply(web, id, true, new
+                    {
+                        status = (int)response.StatusCode,
+                        ok = response.IsSuccessStatusCode,
+                        bodyText = text
+                    }, null);
+                }
+                return true;
+            }
+
+            if (action == "auth-login")
+            {
+                var cfg = ReadPrivateSyncConfig();
+                var rawBase = PsString(req, "base");
+                var baseUri = ValidatePrivateSyncEndpoint(string.IsNullOrWhiteSpace(rawBase) ? cfg.endpoint : rawBase);
+                if (baseUri == null) throw new InvalidDataException("尚未配置私有云服务器地址。");
+                var username = (PsString(req, "username") ?? "").Trim();
+                var authHash = (PsString(req, "authHash") ?? "").Trim().ToLowerInvariant();
+                if (string.IsNullOrEmpty(username)) throw new InvalidDataException("请输入登录账号。");
+                if (!IsHex64(authHash)) throw new InvalidDataException("零知识认证哈希格式无效。");
+                var payload = privateSyncJson.Serialize(new { username = username, authHash = authHash });
+                using (var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/login")))
+                {
+                    msg.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+                    using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+                    using (var response = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseContentRead, cts.Token))
+                    {
+                        var text = await response.Content.ReadAsStringAsync();
+                        PostPrivateSyncReply(web, id, true, new
+                        {
+                            status = (int)response.StatusCode,
+                            ok = response.IsSuccessStatusCode,
+                            bodyText = text
+                        }, null);
+                    }
+                }
+                return true;
+            }
+
+            if (action == "auth-logout")
+            {
+                var cfg = ReadPrivateSyncConfig();
+                var rawBase = PsString(req, "base");
+                var token = (PsString(req, "token") ?? cfg.token ?? "").Trim();
+                Uri baseUri = null;
+                try { baseUri = ValidatePrivateSyncEndpoint(string.IsNullOrWhiteSpace(rawBase) ? cfg.endpoint : rawBase); }
+                catch { }
+                if (baseUri != null && !string.IsNullOrEmpty(token) && token.StartsWith("ws_", StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        using (var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/logout")))
+                        {
+                            msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                            using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                            using (var _ = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, cts.Token)) { }
+                        }
+                    }
+                    catch { }
+                }
+                cfg.token = "";
+                cfg.sessionExpiresAt = "";
+                if (PsBool(req, "clearPassphrase", false)) cfg.passphrase = "";
+                SavePrivateSyncConfig(cfg);
+                PostPrivateSyncReply(web, id, true, new { ok = true }, null);
                 return true;
             }
 

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
- * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health 与鉴权保护的 /api/sync/v1/* 接口，原子落盘状态与去重附件。
+ * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、DONOTE_WEB_USER、DONOTE_WEB_AUTH_VERIFIER、DONOTE_WEB_SESSION_TTL_DAYS、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
+ * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health、零知识账号会话（SHA-256 摘要持久化落盘）/api/auth/* 与鉴权保护的 /api/sync/v1/* 接口，原子落盘状态与去重附件。
  * [POS]: 自建 Linux / 阿里云 ECS 极轻量容器服务端入口，零第三方 npm 依赖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,14 +21,39 @@ const downloadTickets = new Map(); // ticket -> { fileName, expiresAt }
 const SYNC_TOKEN = String(process.env.DONOTE_SYNC_TOKEN || '').trim();
 const WEB_USER = String(process.env.DONOTE_WEB_USER || '').trim();
 const WEB_AUTH_VERIFIER = String(process.env.DONOTE_WEB_AUTH_VERIFIER || '').trim();
-const WEB_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const webSessions = new Map(); // sessionToken -> { username, expiresAt }
+const WEB_SESSION_TTL_DAYS = Math.min(90, Math.max(1, Number(process.env.DONOTE_WEB_SESSION_TTL_DAYS || 7) || 7));
+const WEB_SESSION_TTL_MS = WEB_SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+const webSessions = new Map(); // sha256(sessionToken) -> { username, expiresAt }
 const CORS_ORIGINS = new Set(
   String(process.env.DONOTE_SYNC_CORS_ORIGINS || '')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean)
 );
+
+function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token || ''), 'utf8').digest('hex');
+}
+
+function pruneWebSessions(now = Date.now()) {
+  let pruned = false;
+  for (const [k, v] of webSessions) {
+    if (!v || typeof v.expiresAt !== 'number' || now > v.expiresAt) {
+      webSessions.delete(k);
+      pruned = true;
+    }
+  }
+  return pruned;
+}
+
+function serializeWebSessions() {
+  pruneWebSessions();
+  const out = {};
+  for (const [hash, sess] of webSessions) {
+    out[hash] = { username: sess.username, expiresAt: sess.expiresAt };
+  }
+  return out;
+}
 
 function verifyWebAuthHash(authHash) {
   if (!WEB_USER || !WEB_AUTH_VERIFIER) return false;
@@ -46,29 +71,43 @@ function verifyWebAuthHash(authHash) {
 }
 
 function isValidWebSession(token) {
-  if (!token) return false;
-  const sess = webSessions.get(token);
+  if (!token || !token.startsWith('ws_')) return false;
+  const hash = hashSessionToken(token);
+  const sess = webSessions.get(hash);
   if (!sess) return false;
   if (Date.now() > sess.expiresAt) {
-    webSessions.delete(token);
+    webSessions.delete(hash);
+    void transact(s => { s.webSessions = serializeWebSessions(); }).catch(() => {});
     return false;
   }
   return true;
 }
 
-function issueWebSession(username) {
+async function issueWebSession(username) {
   const now = Date.now();
-  for (const [k, v] of webSessions) {
-    if (now > v.expiresAt) webSessions.delete(k);
-  }
-  if (webSessions.size >= 50) {
+  pruneWebSessions(now);
+  while (webSessions.size >= 50) {
     const oldest = webSessions.keys().next().value;
-    if (oldest) webSessions.delete(oldest);
+    if (!oldest) break;
+    webSessions.delete(oldest);
   }
   const sessionToken = 'ws_' + crypto.randomBytes(32).toString('hex');
   const expiresAt = now + WEB_SESSION_TTL_MS;
-  webSessions.set(sessionToken, { username, expiresAt });
+  webSessions.set(hashSessionToken(sessionToken), { username, expiresAt });
+  await transact(s => {
+    s.webSessions = serializeWebSessions();
+  });
   return { sessionToken, expiresAt };
+}
+
+async function revokeWebSession(token) {
+  if (!token || !token.startsWith('ws_')) return false;
+  const hash = hashSessionToken(token);
+  if (!webSessions.delete(hash)) return false;
+  await transact(s => {
+    s.webSessions = serializeWebSessions();
+  });
+  return true;
 }
 
 if (SYNC_TOKEN.length < 24) {
@@ -80,7 +119,7 @@ const STATE_FILE = path.join(DATA_DIR, 'state.json');
 await fs.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
 const syncStore = await createSyncStore(DATA_DIR);
 
-let state = { syncSpaces: {}, syncBlobs: {}, audit: [] };
+let state = { syncSpaces: {}, syncBlobs: {}, webSessions: {}, audit: [] };
 try {
   const raw = await fs.readFile(STATE_FILE, 'utf8');
   const parsed = JSON.parse(raw);
@@ -88,8 +127,15 @@ try {
     state = {
       syncSpaces: parsed.syncSpaces || {},
       syncBlobs: parsed.syncBlobs || {},
+      webSessions: parsed.webSessions && typeof parsed.webSessions === 'object' ? parsed.webSessions : {},
       audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-200) : []
     };
+    const now = Date.now();
+    for (const [hash, sess] of Object.entries(state.webSessions)) {
+      if (/^[a-f0-9]{64}$/.test(hash) && sess && typeof sess.username === 'string' && typeof sess.expiresAt === 'number' && sess.expiresAt > now) {
+        webSessions.set(hash, { username: sess.username, expiresAt: sess.expiresAt });
+      }
+    }
   }
 } catch {}
 
@@ -440,7 +486,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       loginFailures.delete(ip);
-      const { sessionToken, expiresAt } = issueWebSession(WEB_USER);
+      const { sessionToken, expiresAt } = await issueWebSession(WEB_USER);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true, token: sessionToken, username: WEB_USER, expiresAt: new Date(expiresAt).toISOString() }));
     } catch (err) {
@@ -453,7 +499,7 @@ const server = http.createServer(async (req, res) => {
   if (route === '/api/auth/logout' && req.method === 'POST') {
     const auth = String(req.headers.authorization || '');
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (token) webSessions.delete(token);
+    if (token) await revokeWebSession(token).catch(() => {});
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ ok: true }));
     return;

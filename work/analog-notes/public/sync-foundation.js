@@ -1,18 +1,13 @@
 /**
- * [INPUT]: 读取本机 IndexedDB 记录状态、PDF/PPT 批注库、DoNoteSyncCrypto 加解密内核与远端 /api/sync/v1 节点响应。
- * [OUTPUT]: 暴露 window.DoNoteSync 核心协议接口，实现增量记录同步、PDF/PPT 批注级细粒度 CRDT 合并、删除标记读取与批注包收集。
- * [POS]: 文件夹对齐与既有同步服务共用的记录、删除标记和批注包内核。设置页不再绑定网址、令牌或加密口令。
+ * [INPUT]: 读取本机 IndexedDB 记录状态、PDF/PPT 批注库、DoNoteSyncCrypto、DoNoteSyncTransport 与 DoNoteSyncAuth 认证会话层。
+ * [OUTPUT]: 暴露 window.DoNoteSync 核心协议接口，实现增量记录同步、PDF/PPT 批注级细粒度 CRDT 合并、删除标记读取与批注包收集，并转发 DoNoteSyncAuth 认证接口。
+ * [POS]: 文件夹对齐与私有云同步共用的记录、删除标记和批注包内核，依赖 sync-auth.js 提供有效凭据与单飞续签。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
 
 (function () {
-  const DEVICE_ID_KEY = 'donote-sync-device-id';
-  const DEVICE_NAME_KEY = 'donote-sync-device-name';
-  const ENDPOINT_KEY = 'donote-sync-endpoint';
-  const DEVICE_TOKEN_KEY = 'donote-sync-device-token';
   const ACCOUNT_ID_KEY = 'donote-account-id';
-  const AUTO_SYNC_KEY = 'donote-sync-auto-enabled';
   const LAST_SYNC_KEY = 'donote-sync-last-summary';
   const PUSHED_DIGEST_PREFIX = 'donote-sync-pushed-digest:';
   const MAX_TOMBSTONES = 500;
@@ -22,102 +17,31 @@
   let lastSyncState = { state: 'idle', message: '', percent: null, at: '' };
   let lastServerStatus = null;
   const transport = () => window.DoNoteSyncTransport;
+  const auth = () => window.DoNoteSyncAuth;
 
   function emitSyncStatus(state, message = '', percent = null) {
     lastSyncState = { state, message, percent: typeof percent === 'number' ? Math.max(0, Math.min(100, Math.round(percent))) : null, at: new Date().toISOString() };
     try { window.dispatchEvent(new CustomEvent('donote:sync-status', { detail: lastSyncState })); } catch {}
   }
 
-  function isAutoSyncEnabled() { try { return localStorage.getItem(AUTO_SYNC_KEY) === '1'; } catch { return false; } }
-
-  function setAutoSyncEnabled(enabled) {
-    try { if (enabled) localStorage.setItem(AUTO_SYNC_KEY, '1'); else localStorage.removeItem(AUTO_SYNC_KEY); } catch {}
-    window.DoNoteSync?.refreshSettingsCard?.();
-    return !!enabled;
-  }
-
-  function getSavedConfig() {
-    try {
-      return {
-        endpoint: (localStorage.getItem(ENDPOINT_KEY) || '').trim(),
-        token: (inMemoryHostToken || localStorage.getItem(DEVICE_TOKEN_KEY) || '').trim(),
-        passphrase: window.DoNoteSyncCrypto?.getPassphrase?.() || '',
-        autoSync: isAutoSyncEnabled(),
-        lastSummary: localStorage.getItem(LAST_SYNC_KEY) || '',
-        dpapiProtected
-      };
-    } catch { return { endpoint: '', token: inMemoryHostToken || '', passphrase: '', autoSync: false, lastSummary: '', dpapiProtected }; }
-  }
-
-  function isConfigured() { const cfg = getSavedConfig(); return Boolean(cfg.endpoint && cfg.token); }
-
-  function saveConfig(patch = {}) {
-    const prev = getSavedConfig();
-    const { endpoint, token, passphrase, autoSync, deviceName, policy, clearToken } = patch;
-    const normalized = String(endpoint === undefined ? prev.endpoint : endpoint || '').trim() ? normalizeSyncUrl(endpoint === undefined ? prev.endpoint : endpoint) : '';
-    const rawToken = String(token === undefined ? prev.token : token || '').trim();
-    const cleanToken = rawToken || (clearToken || !normalized ? '' : (normalized === prev.endpoint ? prev.token : ''));
-    const useHost = !!transport()?.hasDesktopHost?.();
-    try {
-      if (normalized) localStorage.setItem(ENDPOINT_KEY, normalized); else localStorage.removeItem(ENDPOINT_KEY);
-      if (!useHost && cleanToken) localStorage.setItem(DEVICE_TOKEN_KEY, cleanToken);
-      else localStorage.removeItem(DEVICE_TOKEN_KEY);
-    } catch {}
-    if (useHost) inMemoryHostToken = cleanToken;
-    if (typeof passphrase === 'string') window.DoNoteSyncCrypto?.setPassphrase?.(passphrase);
-    if (typeof autoSync === 'boolean') setAutoSyncEnabled(autoSync);
-    if (typeof deviceName === 'string' && deviceName.trim()) setDeviceName(deviceName.trim());
-    const effectivePolicy = policy ? transport()?.setSyncPolicy?.(policy) : transport()?.getSyncPolicy?.();
-    if (useHost) {
-      void transport().saveHostConfig({
-        endpoint: normalized,
-        token: cleanToken,
-        clearToken: Boolean(clearToken || !normalized),
-        passphrase: typeof passphrase === 'string' ? passphrase : (window.DoNoteSyncCrypto?.getPassphrase?.() || ''),
-        deviceName: getDeviceName(),
-        autoSync: isAutoSyncEnabled(),
-        policyJson: JSON.stringify(effectivePolicy || {})
-      });
-    }
-    emitSyncStatus(normalized && cleanToken ? 'idle' : 'unconfigured', '');
-    window.DoNoteSync?.refreshSettingsCard?.();
-    return getSavedConfig();
-  }
-
-  let inMemoryHostToken = '';
-  let dpapiProtected = false;
-
-  async function hydrateHostConfig() {
-    const t = transport();
-    if (!t?.loadHostConfig) return getSavedConfig();
-    const hostCfg = await t.loadHostConfig();
-    if (!hostCfg) return getSavedConfig();
-    dpapiProtected = !!hostCfg.dpapiProtected;
-    if (hostCfg.endpoint) {
-      try { localStorage.setItem(ENDPOINT_KEY, hostCfg.endpoint); } catch {}
-    }
-    if (typeof hostCfg.token === 'string') {
-      inMemoryHostToken = hostCfg.token.trim();
-      try { localStorage.removeItem(DEVICE_TOKEN_KEY); } catch {}
-    }
-    if (typeof hostCfg.passphrase === 'string' && hostCfg.passphrase) {
-      window.DoNoteSyncCrypto?.setPassphrase?.(hostCfg.passphrase);
-    }
-    if (typeof hostCfg.deviceName === 'string' && hostCfg.deviceName.trim()) {
-      try { localStorage.setItem(DEVICE_NAME_KEY, hostCfg.deviceName.trim().slice(0, 40)); } catch {}
-    }
-    if (typeof hostCfg.autoSync === 'boolean') {
-      try {
-        if (hostCfg.autoSync) localStorage.setItem(AUTO_SYNC_KEY, '1');
-        else localStorage.removeItem(AUTO_SYNC_KEY);
-      } catch {}
-    }
-    if (hostCfg.policyJson) {
-      try { t.setSyncPolicy(JSON.parse(hostCfg.policyJson)); } catch {}
-    }
-    window.DoNoteSync?.refreshSettingsCard?.(true);
-    return getSavedConfig();
-  }
+  const isAutoSyncEnabled = () => Boolean(auth()?.isAutoSyncEnabled?.());
+  const setAutoSyncEnabled = enabled => Boolean(auth()?.setAutoSyncEnabled?.(enabled));
+  const getSavedConfig = () => auth()?.getSavedConfig?.() || { endpoint: '', authMode: '', username: '', token: '', passphrase: '', sessionExpiresAt: '', autoSync: false, lastSummary: '', dpapiProtected: false };
+  const isConfigured = () => Boolean(auth()?.isConfigured?.());
+  const saveConfig = patch => auth()?.saveConfig?.(patch);
+  const hydrateHostConfig = () => auth()?.hydrateHostConfig?.();
+  const getDeviceId = () => auth()?.getDeviceId?.() || 'dev-local';
+  const getDeviceName = () => auth()?.getDeviceName?.() || '本机桌面工作台';
+  const setDeviceName = name => auth()?.setDeviceName?.(name);
+  const loginWithAccount = opts => auth()?.loginWithAccount?.(opts);
+  const logoutAccount = async opts => {
+    lastServerStatus = null;
+    return auth()?.logoutAccount?.(opts);
+  };
+  const probeServerHealth = rawUrl => auth()?.probeServerHealth?.(rawUrl);
+  const refreshAccountSession = opts => auth()?.refreshAccountSession?.(opts);
+  const resolveEffectiveConnection = (rawUrl, rawToken) => auth().resolveEffectiveConnection(rawUrl, rawToken);
+  const ensureActiveConnection = (rawUrl, rawToken) => auth().ensureActiveConnection(rawUrl, rawToken);
 
   function scheduleAutoSync(delayMs = 5000) {
     if (!isAutoSyncEnabled() || !isConfigured()) return;
@@ -130,31 +54,6 @@
         emitSyncStatus('error', err?.message || '自动同步失败');
       });
     }, Math.max(1500, delayMs));
-  }
-
-  function getDeviceId() {
-    try {
-      let id = localStorage.getItem(DEVICE_ID_KEY);
-      if (!id || !/^dev-[a-z0-9]{8,32}$/i.test(id)) {
-        id = 'dev-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-        localStorage.setItem(DEVICE_ID_KEY, id);
-      }
-      return id;
-    } catch {
-      return 'dev-local';
-    }
-  }
-
-  function getDeviceName() {
-    try { return (localStorage.getItem(DEVICE_NAME_KEY) || '').trim() || '本机桌面工作台'; }
-    catch { return '本机桌面工作台'; }
-  }
-
-  function setDeviceName(name) {
-    const clean = String(name || '').trim().slice(0, 40) || '本机桌面工作台';
-    try { localStorage.setItem(DEVICE_NAME_KEY, clean); } catch {}
-    window.DoNoteSync.refreshSettingsCard?.();
-    return clean;
   }
 
   const cursorStorageKey = profileId => 'donote-sync-cursor/' + profileId;
@@ -293,33 +192,12 @@
     return { updated };
   }
 
-  function normalizeSyncUrl(raw) {
-    const value = String(raw || '').trim();
-    if (!value) throw new Error('请填写同步服务地址（例如 http://127.0.0.1:4318）。');
-    const url = new URL(value);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-      throw new Error('同步服务地址格式无效。');
-    }
-    return url.origin;
-  }
-
-  function resolveEffectiveConnection(rawUrl, rawToken) {
-    const fallbackConn = typeof bridgeConnection !== 'undefined' ? bridgeConnection : null;
-    const savedEndpoint = (() => { try { return localStorage.getItem(ENDPOINT_KEY) || ''; } catch { return ''; } })();
-    const base = normalizeSyncUrl(rawUrl || document.getElementById('settingsSyncEndpoint')?.value || savedEndpoint || fallbackConn?.base || document.getElementById('bridgeUrl')?.value || 'http://127.0.0.1:4318');
-    const savedToken = (() => { try { return inMemoryHostToken || localStorage.getItem(DEVICE_TOKEN_KEY) || ''; } catch { return inMemoryHostToken || ''; } })();
-    const token = String(rawToken || document.getElementById('settingsSyncToken')?.value || savedToken || fallbackConn?.token || document.getElementById('bridgeAdminToken')?.value || '').trim();
-    if (!token) throw new Error('请填写同步管理令牌，或先在「AI 管理」启动连接本机服务。');
-    try { localStorage.setItem(ENDPOINT_KEY, base); } catch {}
-    return { base, token };
-  }
-
   async function syncFetchJson(base, token, route, opts = {}) {
     return transport().requestJson(base, token, route, opts);
   }
 
   async function probeNode(rawUrl, rawToken) {
-    const { base, token } = resolveEffectiveConnection(rawUrl, rawToken);
+    const { base, token } = await ensureActiveConnection(rawUrl, rawToken);
     const profileId = appState?.activeId || 'default';
     const status = await syncFetchJson(base, token, '/api/sync/v1/status?profileId=' + encodeURIComponent(profileId));
     lastServerStatus = status;
@@ -459,7 +337,7 @@
   }
 
   async function runOrphanGc({ dryRun = true, graceHours = 0 } = {}) {
-    const { base, token } = resolveEffectiveConnection();
+    const { base, token } = await ensureActiveConnection();
     const passphrase = window.DoNoteSyncCrypto?.getPassphrase?.() || '';
     const liveHashes = await collectLiveBlobHashes(base, passphrase);
     const res = await transport().runBlobGc(base, token, { liveHashes, dryRun, graceHours });
@@ -492,7 +370,7 @@
     };
 
     try {
-      const { base, token } = resolveEffectiveConnection(rawUrl, rawToken);
+      const { base, token } = await ensureActiveConnection(rawUrl, rawToken);
       updateTask('正在校验本机附件内容寻址指纹…', 6);
       await ensureAttachmentHashes({
         onProgress: (done, total, name) => updateTask('正在计算附件指纹 ' + (done + 1) + '/' + total + ' · ' + name, 6 + Math.round((done / Math.max(1, total)) * 8))
@@ -763,6 +641,7 @@
   window.DoNoteSync = {
     deviceId: getDeviceId, deviceName: getDeviceName, setDeviceName, readSyncCursor,
     isSyncing: () => syncing, isConfigured, getConfig: getSavedConfig, saveConfig, hydrateHostConfig,
+    loginWithAccount, logoutAccount, probeServerHealth, refreshAccountSession,
     getSyncPolicy: () => transport()?.getSyncPolicy?.() || {},
     setSyncPolicy: patch => {
       const next = transport()?.setSyncPolicy?.(patch) || {};
@@ -775,13 +654,6 @@
     getLastServerStatus: () => lastServerStatus, isAutoSyncEnabled, setAutoSyncEnabled, scheduleAutoSync,
     getLastStatus: () => lastSyncState, resolveEffectiveConnection, stampRecordMutation, recordTombstone,
     getReadinessSummary, readTombstones, collectAnnotationBundles: collectLocalAnnotationBundles,
-    collectMdAnnotationBundles: collectLocalMdAnnotationBundles, ensureAttachmentHashes, probeNode, syncNow, cancelSync, runOrphanGc,
-    saveAccountSession(session) {
-      const endpoint = normalizeSyncUrl(session.endpoint), token = String(session.token || '').trim(), accountId = String(session.accountId || '').trim();
-      if (!token || !accountId) throw new Error('登录结果不完整。');
-      localStorage.setItem(ENDPOINT_KEY, endpoint); localStorage.setItem(DEVICE_TOKEN_KEY, token); localStorage.setItem(ACCOUNT_ID_KEY, accountId);
-      const eEl = document.getElementById('settingsSyncEndpoint'), tEl = document.getElementById('settingsSyncToken');
-      if (eEl) eEl.value = endpoint; if (tEl) tEl.value = token;
-    }
+    collectMdAnnotationBundles: collectLocalMdAnnotationBundles, ensureAttachmentHashes, probeNode, syncNow, cancelSync, runOrphanGc
   };
 })();

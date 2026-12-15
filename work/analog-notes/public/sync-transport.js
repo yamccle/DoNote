@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖桌面 WebView2 宿主 PrivateSyncHost.cs（存在时）或标准 fetch API、localStorage。
- * [OUTPUT]: 暴露 window.DoNoteSyncTransport，提供全量资料库同步策略（默认含 PDF/视频/图片，上限 2048MB）、附件分类器、近 20 条同步活动日志与 DPAPI/HTTP 宿主代理。
+ * [OUTPUT]: 暴露 window.DoNoteSyncTransport，提供全量资料库同步策略（默认含 PDF/视频/图片，上限 2048MB）、零知识账号登录/登出代理、401 单飞自动续签重试、附件分类器、近 20 条同步活动日志与 DPAPI/HTTP 宿主代理。
  * [POS]: 私有云同步传输与策略边界层，解耦 sync-foundation.js 与底层宿主/浏览器传输差异。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,6 +29,23 @@
   let hostProbePromise = null;
   let streamProxy = null;
   let streamProxyPromise = null;
+  let authRefreshHandler = null;
+
+  function setAuthRefreshHandler(fn) {
+    authRefreshHandler = typeof fn === 'function' ? fn : null;
+  }
+
+  async function runWithAuthRetry(base, token, execFn) {
+    try {
+      return await execFn(token);
+    } catch (err) {
+      if (Number(err?.status) === 401 && typeof authRefreshHandler === 'function') {
+        const nextToken = await authRefreshHandler({ base, failedToken: token });
+        if (nextToken && nextToken !== token) return execFn(nextToken);
+      }
+      throw err;
+    }
+  }
 
   function hasWebviewBridge() {
     return typeof window !== 'undefined'
@@ -334,57 +351,61 @@
   async function requestJson(base, token, route, { method = 'GET', body, signal, timeoutMs = 120000 } = {}) {
     if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
     const proxy = await ensureStreamProxy();
-    if (proxy || !hasDesktopHost()) {
-      const res = await fetchSyncRaw(base, token, route, {
-        method,
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal,
-        timeoutMs
-      });
-      if (!res.ok) {
-        let msg = '同步服务返回 HTTP ' + res.status;
-        try { msg = (await res.json()).error || msg; } catch {}
-        throw Object.assign(new Error(msg), { status: res.status });
+    return runWithAuthRetry(base, token, async activeToken => {
+      if (proxy || !hasDesktopHost()) {
+        const res = await fetchSyncRaw(base, activeToken, route, {
+          method,
+          headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal,
+          timeoutMs
+        });
+        if (!res.ok) {
+          let msg = '同步服务返回 HTTP ' + res.status;
+          try { msg = (await res.json()).error || msg; } catch {}
+          throw Object.assign(new Error(msg), { status: res.status });
+        }
+        return res.json();
       }
-      return res.json();
-    }
-    const reply = await callDesktopHost({
-      action: 'request', base, token, route, method,
-      bodyText: body !== undefined ? JSON.stringify(body) : null, binaryResponse: false
-    }, timeoutMs);
-    if (!reply.ok) {
-      let msg = '同步服务返回 HTTP ' + reply.status;
-      try { msg = JSON.parse(reply.bodyText || '{}').error || msg; } catch {}
-      throw Object.assign(new Error(msg), { status: reply.status });
-    }
-    return JSON.parse(reply.bodyText || '{}');
+      const reply = await callDesktopHost({
+        action: 'request', base, token: activeToken, route, method,
+        bodyText: body !== undefined ? JSON.stringify(body) : null, binaryResponse: false
+      }, timeoutMs);
+      if (!reply.ok) {
+        let msg = '同步服务返回 HTTP ' + reply.status;
+        try { msg = JSON.parse(reply.bodyText || '{}').error || msg; } catch {}
+        throw Object.assign(new Error(msg), { status: reply.status });
+      }
+      return JSON.parse(reply.bodyText || '{}');
+    });
   }
 
   async function putSingleBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal } = {}) {
     const timeoutMs = blobTransferTimeoutMs(blob?.size);
     const proxy = await ensureStreamProxy();
-    if (proxy || !hasDesktopHost()) {
-      const res = await fetchSyncRaw(base, token, '/api/sync/v1/blobs/' + hash, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': contentType || 'application/octet-stream',
-          'X-Profile-Id': profileId || '',
-          'X-Blob-Category': blobCategory || 'other'
-        },
-        body: blob,
-        signal,
-        timeoutMs
-      });
-      if (!res.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + res.status), { status: res.status });
-      return;
-    }
-    const reply = await callDesktopHost({
-      action: 'request', base, token, route: '/api/sync/v1/blobs/' + hash, method: 'PUT',
-      profileId: profileId || '', contentType: contentType || 'application/octet-stream',
-      blobCategory: blobCategory || 'other', bodyBase64: await bytesToBase64(blob), binaryResponse: false
-    }, timeoutMs);
-    if (!reply.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + reply.status), { status: reply.status });
+    return runWithAuthRetry(base, token, async activeToken => {
+      if (proxy || !hasDesktopHost()) {
+        const res = await fetchSyncRaw(base, activeToken, '/api/sync/v1/blobs/' + hash, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': contentType || 'application/octet-stream',
+            'X-Profile-Id': profileId || '',
+            'X-Blob-Category': blobCategory || 'other'
+          },
+          body: blob,
+          signal,
+          timeoutMs
+        });
+        if (!res.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + res.status), { status: res.status });
+        return;
+      }
+      const reply = await callDesktopHost({
+        action: 'request', base, token: activeToken, route: '/api/sync/v1/blobs/' + hash, method: 'PUT',
+        profileId: profileId || '', contentType: contentType || 'application/octet-stream',
+        blobCategory: blobCategory || 'other', bodyBase64: await bytesToBase64(blob), binaryResponse: false
+      }, timeoutMs);
+      if (!reply.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + reply.status), { status: reply.status });
+    });
   }
 
   async function putBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal, onChunkProgress } = {}) {
@@ -436,9 +457,9 @@
       const end = Math.min(totalSize, start + chunkSize);
       const partBlob = blob.slice(start, end);
       const partRoute = `/api/sync/v1/uploads/${init.uploadId}/parts/${idx}`;
-      await withRetry(async () => {
+      await withRetry(() => runWithAuthRetry(base, token, async activeToken => {
         if (proxy || !hasDesktopHost()) {
-          const res = await fetchSyncRaw(base, token, partRoute, {
+          const res = await fetchSyncRaw(base, activeToken, partRoute, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/octet-stream' },
             body: partBlob,
@@ -448,12 +469,12 @@
           if (!res.ok) throw Object.assign(new Error(`分片 ${idx + 1}/${totalParts} 上传失败 HTTP ${res.status}`), { status: res.status });
         } else {
           const reply = await callDesktopHost({
-            action: 'request', base, token, route: partRoute, method: 'PUT',
+            action: 'request', base, token: activeToken, route: partRoute, method: 'PUT',
             contentType: 'application/octet-stream', bodyBase64: await bytesToBase64(partBlob), binaryResponse: false
           }, 180000);
           if (!reply.ok) throw Object.assign(new Error(`分片 ${idx + 1}/${totalParts} 上传失败 HTTP ${reply.status}`), { status: reply.status });
         }
-      }, { retries: 3, signal });
+      }), { retries: 3, signal });
       sentBytes += (end - start);
       onChunkProgress?.(sentBytes, totalSize, idx + 1, totalParts);
     }
@@ -466,17 +487,19 @@
   async function getBlob(base, token, hash, mime = 'application/octet-stream', { signal } = {}) {
     if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
     const proxy = await ensureStreamProxy();
-    if (proxy || !hasDesktopHost()) {
-      const res = await fetchSyncRaw(base, token, '/api/sync/v1/blobs/' + hash, { method: 'GET', signal, timeoutMs: 300000 });
-      if (!res.ok) throw Object.assign(new Error('拉取远端附件失败 HTTP ' + res.status), { status: res.status });
-      const raw = await res.blob();
-      return mime && raw.type !== mime ? new Blob([raw], { type: mime }) : raw;
-    }
-    const reply = await callDesktopHost({
-      action: 'request', base, token, route: '/api/sync/v1/blobs/' + hash, method: 'GET', binaryResponse: true
-    }, 300000);
-    if (!reply.ok) throw Object.assign(new Error('拉取远端附件失败 HTTP ' + reply.status), { status: reply.status });
-    return base64ToBlob(reply.bodyBase64, mime || reply.contentType);
+    return runWithAuthRetry(base, token, async activeToken => {
+      if (proxy || !hasDesktopHost()) {
+        const res = await fetchSyncRaw(base, activeToken, '/api/sync/v1/blobs/' + hash, { method: 'GET', signal, timeoutMs: 300000 });
+        if (!res.ok) throw Object.assign(new Error('拉取远端附件失败 HTTP ' + res.status), { status: res.status });
+        const raw = await res.blob();
+        return mime && raw.type !== mime ? new Blob([raw], { type: mime }) : raw;
+      }
+      const reply = await callDesktopHost({
+        action: 'request', base, token: activeToken, route: '/api/sync/v1/blobs/' + hash, method: 'GET', binaryResponse: true
+      }, 300000);
+      if (!reply.ok) throw Object.assign(new Error('拉取远端附件失败 HTTP ' + reply.status), { status: reply.status });
+      return base64ToBlob(reply.bodyBase64, mime || reply.contentType);
+    });
   }
 
   async function uploadMissingBlobs({
@@ -640,6 +663,50 @@
     });
   }
 
+  async function probeHealth(base) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    if (hasDesktopHost()) {
+      const reply = await callDesktopHost({ action: 'probe-health', base }, 12000);
+      let data = {};
+      try { data = JSON.parse(reply.bodyText || '{}'); } catch {}
+      if (!reply.ok) throw Object.assign(new Error(data?.error || ('健康检查失败 HTTP ' + reply.status)), { status: reply.status });
+      return data;
+    }
+    const res = await fetch(base + '/health', { method: 'GET', redirect: 'error', signal: makeCombinedSignal(10000) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data?.error || ('健康检查失败 HTTP ' + res.status)), { status: res.status });
+    return data;
+  }
+
+  async function loginAccount(base, { username, authHash }) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    if (hasDesktopHost()) {
+      const reply = await callDesktopHost({ action: 'auth-login', base, username, authHash }, 22000);
+      let data = {};
+      try { data = JSON.parse(reply.bodyText || '{}'); } catch {}
+      if (!reply.ok || !data?.token) throw Object.assign(new Error(data?.error || ('登录失败 HTTP ' + reply.status)), { status: reply.status });
+      return data;
+    }
+    const res = await fetch(base + '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, authHash }), redirect: 'error', signal: makeCombinedSignal(20000)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.token) throw Object.assign(new Error(data?.error || ('登录失败 HTTP ' + res.status)), { status: res.status });
+    return data;
+  }
+
+  async function logoutAccount(base, token, { clearPassphrase = false } = {}) {
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    if (hasDesktopHost()) {
+      try { await callDesktopHost({ action: 'auth-logout', base, token, clearPassphrase }, 8000); } catch {}
+      return;
+    }
+    if (base && token && String(token).startsWith('ws_')) {
+      try { await fetch(base + '/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, signal: makeCombinedSignal(5000) }); } catch {}
+    }
+  }
+
   async function loadHostConfig() {
     if (!hasWebviewBridge()) {
       hostCapable = false;
@@ -685,6 +752,10 @@
     formatSpeedEta,
     uploadMissingBlobs,
     runBlobGc,
+    setAuthRefreshHandler,
+    probeHealth,
+    loginAccount,
+    logoutAccount,
     requestJson,
     putBlob,
     getBlob,

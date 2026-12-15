@@ -65,8 +65,11 @@
 - `knowledge-tree-data.js`、`knowledge-tree-inspector.js`、`knowledge-tree-boards.js`、`knowledge-tree-extras.js`、`knowledge-tree-preview.js`、`knowledge-tree-ui.js`、`knowledge-tree.css`、`knowledge-tree-extras.css` 和 `knowledge-tree-preview.css` 提供默认全屏的「知识脉络 · 思维树工作台」：含「思维树 / 关系图 / MD 导图（MindBraid）」三视图双引擎切换与检查器直达、自定义思维导图 CRUD 与自由拉入无关联文档、净化推荐枢纽文档、当前视图范围动态分类胶囊、向右/左右平衡思维树与关系图双视图、`revision` 图谱缓存、空白取消选中全亮、节点拖拽与 30 步可见撤销/重做、防重绘竞态的 `appState` 画布持久化、拖线关联、右键新建/删除可索引文本框/图片夹与错位联动分组框、自定义快捷键录制、迷你地图、高清导出、一键送入研究工坊，以及可拖拽分栏的多格式无缝内置预览窗。
 - `mindbraid-host.js`、`mindbraid-ui.js`、`mindbraid-host.css` 与懒加载离线产物 `mindbraid-engine.mjs` / `mindbraid-engine.css`（编译自 MIT 协议上游 `Soren-ac/MindBraid v0.1.12`）提供专业单篇 Markdown 思维导图与演说引擎：支持 8 种布局、13 风格 × 14 配色、键盘流编辑双向写回 `.md` 附件、富文本 `bodyHtml` 只读保护与一键生成关联 `.md` 副本、场景模板新建、`.xmind`/`.mmap`/`.mind`/`.md` 导入与多格式导出、快捷演说与保存 Deck 放映、站内双链跳回 DoNote、KaTeX 公式/代码高亮/本地图片渲染、Esc 分层防误关保护及 `profile.mindBraidStore` 备份恢复 UUID 重映射。
 - `notes-studio-host.js`、`notes-studio-popovers.js`、`notes-studio-ui.js`、`notes-studio.css` 与懒加载离线产物 `milkdown-engine.mjs` / `milkdown-engine.css`（编译自 MIT 协议 `@milkdown/crepe@7.23.1`）提供全站沉浸式所见即所得（WYSIWYG）笔记写作台：零语法门槛中文工具栏与 `/` 斜杠菜单、表格/KaTeX 公式/代码块/本地附件图片上传与解析、`[[` 多模态双链（直链笔记/PDF 页码/视频时间戳并自动喂给 `pdf-backlinks.js` 与知识脉络图谱）、大纲/双链/MindBraid 右栏实时分屏联动、复用统一配置的本机 AI 写作助手，以及 `.md` 预览器默认所见即所得编辑升级。
-- `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并（含同页幻灯片离线并发批注无损归并）及底层加解密协议原语（桌面 UI 当前暂未挂载口令面板）。
-- `sync-foundation.js` 提供 `window.DoNoteSync` 的设备标识、删除标记、批注包收集和附件指纹。文件夹对齐复用这些能力。`sync-realtime.js` 不再连接同步服务，也不绑定设置页。
+- `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并、零知识账号认证哈希派生（`deriveWebAuthHash`）及 DNE1/DNE2 端到端加解密协议原语。
+- `sync-transport.js` 提供 `window.DoNoteSyncTransport`，封装全量同步策略、分片断点续传、活动日志、零知识登录/登出/健康探测代理与 401 自动续签重放钩子。
+- `sync-auth.js` 提供 `window.DoNoteSyncAuth`，统一管理私有云双模式（账号密码登录 / Bearer 令牌）配置持久化、零知识会话登录/登出、12 小时提前续签与单飞 401 自动续签熔断保护。
+- `sync-foundation.js` 提供 `window.DoNoteSync` 的增量记录/批注/附件双向同步引擎、设备标识、删除标记、批注包收集和附件指纹，并委托 `sync-auth.js` 获取有效会话连接。
+- `sync-realtime.js` 驱动「设置 → 多端协同」界面（同步健康卡、云端存储水位条、账号密码 / Bearer 令牌双模式连接表单、选择性策略、活动日志与顶栏状态胶囊）。
 - `ai-management.js` 驱动精简版 AI 助手连接器弹窗，撤销助手凭证时立即彻底移除不再累积陈旧条目。
 - `workspace-evolution.css` 和 `workspace-polish.css` 定义侧边栏微层次、顶栏毛玻璃去重与幽灵态、精简版 AI 管理页、后台任务中心、胶囊分页器、分段范围胶囊及双主题卡片悬停精修样式。
 - `workspace-touch.css`、`workspace-transitions.css` 和 `workspace-exit-motion.js` 组成末位加载的无障碍热区与交互动效补丁层：补齐全站 `<24px` 控件的可点击热区（含透明伪元素外扩与自绘勾选框）、统一按压回弹/导轨指示条/弹出层/抽屉过渡与 `prefers-reduced-motion` 降级，以及为用户关闭路径与 Toast 补齐退场动画。
