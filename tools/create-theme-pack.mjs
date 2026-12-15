@@ -142,7 +142,7 @@ window.DoNoteThemeSDK?.register('${opts.id}', {
 }
 writeFileSync(
   path.join(targetDir, 'README.md'),
-  `# ${displayName}\n\n- 皮肤编号：\`${opts.id}\`\n- 安装方式：将本文件夹拖入 DoNote「设置 → 通用 → 外置皮肤包」即可热更新使用。\n- 规范文档：参见 \`docs/THEME-SDK.md\`。\n`,
+  `# ${displayName}\n\n- 皮肤编号：\`${opts.id}\`\n- 安装方式：将本文件夹拖入 DoNote「设置 → 外观与阅读 → 外置皮肤包」即可热更新使用。\n- 规范文档：参见 \`docs/THEME-SDK.md\`。\n`,
   'utf8'
 );
 

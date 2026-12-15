@@ -17,6 +17,7 @@ const schemaPath = path.join(repoRoot, 'docs', 'theme-pack-v1.schema.json');
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const PREVIEW_RE = /^(?!\/)(?!.*\.\.)[^:]+\.(png|jpg|jpeg|webp|gif|svg)$/i;
 const RESERVED_IDS = new Set(['default', 'warm', 'mist', 'sage', 'sand']);
 const REMOTE_IMPORT_RE = /@import\s+(?:url\s*\(\s*)?['"]?\s*https?:\/\//i;
 const SUB_12PX_RE = /font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)px/gi;
@@ -67,6 +68,14 @@ export function validateThemePackDir(dirPath, folderName) {
     if (!code.includes('DoNoteThemeSDK')) errors.push(`脚本必须通过 DoNoteThemeSDK.register 注册: ${jsRel}`);
   }
 
+  if (manifest.preview && (!PREVIEW_RE.test(manifest.preview) || !safeCheck(manifest.preview, null))) {
+    errors.push(`preview 预览图路径或格式无效: ${manifest.preview}`);
+  }
+  if (manifest.swatch) {
+    for (const field of ['primary', 'accent', 'surface']) {
+      if (manifest.swatch[field] && !HEX_RE.test(manifest.swatch[field])) errors.push(`swatch.${field} 必须为 #RRGGBB`);
+    }
+  }
   if (manifest.chrome) {
     for (const mode of ['light', 'dark']) {
       const spec = manifest.chrome[mode];
@@ -87,10 +96,14 @@ export function validateThemePackDir(dirPath, folderName) {
   return errors;
 }
 
-// 1. 验证机器可读 Schema JSON 本身合法
+// 1. 验证机器可读 Schema JSON 与 SDK 文档路径一致性
 const schema = JSON.parse(readFileSync(schemaPath, 'utf8'));
 assert.equal(schema.properties.schemaVersion.const, 1);
 assert.deepEqual(schema.properties.options.items.properties.type.enum, ['toggle', 'select', 'range', 'color']);
+assert.ok(schema.properties.preview.pattern.includes('gif'), 'schema preview pattern must match C# AllowedThemeExtensions (include gif)');
+const themeSdkDoc = readFileSync(path.join(repoRoot, 'docs', 'THEME-SDK.md'), 'utf8');
+assert.ok(themeSdkDoc.includes('设置 → 外观与阅读'), 'THEME-SDK.md must point to 外观与阅读 (not outdated 通用)');
+assert.ok(!themeSdkDoc.includes('设置 → 通用 → 外置皮肤包'), 'THEME-SDK.md must not retain stale 通用 path');
 
 // 2. 验证仓库 themes/ 下所有官方皮肤包
 assert.ok(existsSync(themesDir), 'themes/ directory must exist');

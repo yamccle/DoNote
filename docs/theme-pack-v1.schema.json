@@ -34,8 +34,8 @@
     "minAppVersion": { "type": "string", "maxLength": 32 },
     "preview": {
       "type": "string",
-      "pattern": "^(?!/)(?!.*\\.\\.)[^:]+\\.(png|jpg|jpeg|webp|svg)$",
-      "description": "可选相对路径预览图，将在设置中心皮肤卡片顶部展示。"
+      "pattern": "^(?!/)(?!.*\\.\\.)[^:]+\\.(png|jpg|jpeg|webp|gif|svg)$",
+      "description": "可选相对路径预览图（支持 png/jpg/jpeg/webp/gif/svg），将在设置中心皮肤卡片顶部展示。"
     },
     "styles": {
       "type": "array",

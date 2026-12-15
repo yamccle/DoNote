@@ -4,41 +4,46 @@
 
 ---
 
-## 1. 目录位置与热更新机制
+## 1. 目录位置、安装入口与热更新机制
 
-- 所有外置皮肤包存放于用户数据目录下的 **`Data\themes\<id>\`**（例如 `H:\DoNote\Data\themes\pixel-guild\`）。
-- `Data\` 受 DoNote 在线更新器与卸载器保护：软件升级不会覆盖你的皮肤包，且可随移动硬盘跨电脑携带。
+- **存放路径**：所有外置皮肤包存放于用户数据目录下的 **`Data\themes\<id>\`**（例如 `H:\DoNote\Data\themes\pixel-guild\`）。
+- **升级安全**：`Data\` 目录受 DoNote 在线更新器与卸载器保护——软件热升级、覆盖安装或迁移移动硬盘时不会覆盖你的皮肤包。
 - **安装方式（三选一）**：
-  1. 在 **设置 → 通用 → 外置皮肤包** 中，直接**拖入皮肤文件夹或 `.zip` / `.dntheme`**；
+  1. 在 **设置 → 外观与阅读 → 外置皮肤包（支持热更新）** 中，直接**拖入皮肤文件夹或 `.zip` / `.dntheme`**（也可点击「导入文件夹」/「导入 ZIP」）；
   2. 将包含 `theme.json` 的皮肤文件夹直接拖到 DoNote 主窗口任意空白处；
-  3. 点击 **「打开皮肤目录」**，直接把文件夹放进 `Data\themes\`。
-- **实时热重载**：修改皮肤包内的 `theme.json`、`.css` 或 `.js` 并保存后，宿主会在 280ms 内自动完成校验、双缓冲刷新 CSS 并重新执行脚本 `unmount() → mount(ctx)`，无需重启软件、不丢失正在编辑的记录或 PDF 阅读位置。
+  3. 点击 **「打开目录」**，将皮肤文件夹直接放入 `Data\themes\`（若需重命名触发重载，可点卡片右上角 `↻` 刷新）。
+- **实时热重载**：修改皮肤包内的 `theme.json`、`.css` 或 `.js` 并保存后，宿主通过 `FileSystemWatcher` 在 **280 ms** 防抖窗口内完成校验、**双缓冲加载新版 CSS**（先挂载新样式再移除旧样式，无闪烁），并自动执行脚本生命周期 `unmount() → cleanup() → mount(ctx)`；不重启软件、不丢失正在编辑的记录或阅读位置。
 - **应急安全回退**：按 **`Ctrl + Shift + Alt + 0`** 可在任意时刻一键卸载外置皮肤并切回内置 `默认` 主题。
 
 ---
 
-## 2. 标准皮肤包目录结构
+## 2. 标准皮肤包目录结构与文件白名单
 
 ```text
 <theme-id>/
 ├── theme.json            # [必需] Schema v1 清单文件（<= 256 KB）
-├── preview.png           # [可选] 预览图（.png / .jpg / .webp / .svg）
+├── preview.png           # [可选] 预览图（.png / .jpg / .jpeg / .webp / .gif / .svg）
 ├── styles/
 │   ├── tokens.css        # [必需] 日/夜 CSS 语义变量
 │   ├── shell.css         # [可选] 侧栏、顶栏、卡片、设置中心样式
-│   └── modules.css       # [可选] 阅读器、研究工坊、空间工作台样式
+│   └── modules.css       # [可选] 阅读器、研究工坊、写作台、空间工作台样式
 ├── runtime.js            # [可选] 自定义交互脚本（使用 DoNoteThemeSDK 注册）
-└── assets/               # [可选] 图片、SVG 图标或本地字体（.woff2 / .ttf）
+└── assets/               # [可选] 图片、SVG 图标或本地字体（.woff2 / .woff / .ttf / .otf）
 ```
+
+### 文件与体量白名单（宿主硬强制）
+- **允许的文件扩展名（共 15 种）**：`.json`、`.css`、`.js`、`.svg`、`.png`、`.jpg`、`.jpeg`、`.webp`、`.gif`、`.woff2`、`.woff`、`.ttf`、`.otf`、`.md`、`.txt`。其余扩展名（如 `.exe`、`.mp3`、`.html` 等）及以 `.` 开头的隐藏目录在导入、导出与云端同步时会被自动过滤。
+- **体量上限**：`theme.json <= 256 KB`；单文件 `<= 4 MB`；整包总大小 `<= 32 MB`；整包文件总数 `<= 240`。
 
 ---
 
 ## 3. `theme.json` 严格校验规范（Schema v1）
 
-> 机器可读 JSON Schema 已内置在 [theme-pack-v1.schema.json](./theme-pack-v1.schema.json)（随安装包输出至 `docs/theme-pack-v1.schema.json`），在 VS Code 中编辑 `theme.json` 时可获得实时自动补全与报错提示。
+> 机器可读 JSON Schema 位于 [theme-pack-v1.schema.json](./theme-pack-v1.schema.json)（随安装包输出至 `docs/theme-pack-v1.schema.json`），在 VS Code 中配置 `$schema` 后可获得实时自动补全与报错提示。
 
 ```json
 {
+  "$schema": "../../docs/theme-pack-v1.schema.json",
   "schemaVersion": 1,
   "id": "my-custom-skin",
   "name": "我的自定义皮肤",
@@ -46,6 +51,7 @@
   "author": "Your Name",
   "description": "一句话说明你的皮肤风格",
   "minAppVersion": "26.1174.0",
+  "preview": "preview.png",
   "styles": ["styles/tokens.css", "styles/shell.css"],
   "scripts": ["runtime.js"],
   "swatch": {
@@ -60,9 +66,19 @@
   },
   "splash": {
     "label": "自定义开场动画名",
+    "duration": 2720,
+    "festive": true,
     "subtitle": "标 语",
     "inkLight": ["#6b492c", "#8b623e", "#c55342", "#4b9468"],
-    "inkDark":  ["#efe6d5", "#dfb866", "#e28472", "#57c4b3"]
+    "inkDark":  ["#efe6d5", "#dfb866", "#e28472", "#57c4b3"],
+    "goldLight": "#d4a64a",
+    "goldDark": "#dfb866",
+    "snowLight": "rgba(212, 166, 74, 0.44)",
+    "snowDark": "rgba(223, 184, 102, 0.70)",
+    "bokehLight": ["rgba(212,166,74,0.18)", "rgba(197,83,66,0.10)"],
+    "bokehDark": ["rgba(223,184,102,0.16)", "rgba(87,196,179,0.12)"],
+    "subLight": "#6b492c",
+    "subDark": "#dfb866"
   },
   "options": [
     { "key": "mySwitch", "type": "toggle", "label": "皮肤自定义开关", "desc": "会自动出现在设置中心", "default": true }
@@ -71,23 +87,32 @@
 ```
 
 ### 硬校验规则
-- `schemaVersion` 必须为整数 `1`。
-- `id` 必须匹配 `/^[a-z0-9][a-z0-9-]{1,39}$/`，**必须与文件夹名完全一致**，且禁止占用内置名（`default` / `warm` / `mist` / `sage` / `sand`）。
-- `styles` 为必填字符串数组（1–8 个相对 `.css` 路径），`scripts` 为可选数组（0–4 个相对 `.js` 路径）；严禁 `..` 路径穿越或绝对路径；单文件上限 4 MB，整包上限 32 MB、240 文件。
-- `chrome` 中所有颜色必须为 7 位 `#RRGGBB` 十六进制值，用于同步 Windows 自绘标题栏。
-- 若校验失败，设置中心卡片会直接显示红色报错原因，方便你即时修复。
+- `additionalProperties: false`：顶层仅允许 Schema 定义的字段，不可随意添加未声明属性。
+- `schemaVersion` 必须为整数 `1`；`name` 为必填且 `<= 60` 字符；`version` 需符合 SemVer（如 `1.0.0`）。
+- `id` 必须匹配 `/^[a-z0-9][a-z0-9-]{1,39}$/`（2–40 位小写字母/数字/连字符），**必须与 `Data\themes\<id>` 文件夹名完全一致**，且禁止占用内置保留名（`default` / `warm` / `mist` / `sage` / `sand`）。
+- `styles` 为必填字符串数组（1–8 个已存在的本地 `.css` 相对路径）；`scripts` 为可选数组（0–4 个已存在的本地 `.js` 相对路径）；严禁绝对路径、`:` 协议前缀或 `..` 路径穿越；所有 `.css` 禁止 `@import url('http(s)://...')`。
+- `chrome` 与 `swatch` 中所有颜色必须为 7 位 `#RRGGBB` 十六进制值（不可用 3 位 `#fff`）。原生标题栏按 `chrome[light|dark]` → CSS `--dn-chrome-bg` → `--paper` 顺序读取四色（背景/文字/强调/底部分割线）。
+- `splash`（可选）：外置开场动画主题自动注册进「设置 → 通用 → 开场动画风格」，其中 `duration` 范围 `1800–4000` ms，`inkLight` / `inkDark` 需为 4 色数组，`bokehLight` / `bokehDark` 需为 2 色数组。
+- 若校验失败，设置中心卡片会直接以红色提示展示具体原因，不会激活破损皮肤。
 
 ---
 
-## 4. 稳定 CSS 作用域与官方变量契约
+## 4. 稳定 CSS 作用域、级联层与官方变量契约
 
-启用皮肤 `<id>` 时，根节点 `<html>` 会自动挂载：
+启用皮肤 `<id>` 时，根节点 `<html>` 会自动挂载以下属性：
 - `data-theme-pack="<id>"`
 - `data-palette="ext:<id>"`
 - `data-theme="light" | "dark"`
 - `data-ui-style="classic" | "spatial"`
+- `data-density="comfortable" | "compact"`
 
-**强烈建议所有样式规则均以 `:root[data-theme-pack="<id>"]` 为前缀**，确保与内置主题和日夜切换完全正交。
+**强制约定**：所有样式规则必须以 `:root[data-theme-pack="<id>"]` 开头（夜间覆盖使用 `:root[data-theme="dark"][data-theme-pack="<id>"]`），确保与其他皮肤、内置主题及日夜切换完全隔离、零残留卸载。
+
+### 官方级联层与 CSP 安全边界
+- **CSS 级联层序**：`@layer donote.base, donote.theme-pack, donote.sanctuary;`
+  - 未显式包入 `@layer` 的外置皮肤规则默认位于匿名最高业务层，天然优于 `donote.base`，无需滥用 `!important`；
+  - `donote.sanctuary` 末尾护航层锁定阅读正文（`.pdf-page canvas` / `.textLayer` / `.katex` / `.md-preview-body` / `.milkdown` / `pre` / `code`）与设置关闭钮（`#desktopSettingsClose`）的可达性。
+- **虚拟主机与 CSP**：工作台运行于 `https://yams-one.example`，外置皮肤资源通过只读虚拟主机 `https://themes.yams-one.example/<id>/` 加载。外部 `http(s)://` 脚本、字体与 `@import` 会被宿主校验或 WebView2 CSP 拦截，所有字体/图片请使用包内相对路径（或 `ctx.assetUrl(...)`）。
 
 ### 核心语义变量表（长期向后兼容）
 
@@ -101,62 +126,73 @@
 | `--shadow-card` / `--shadow-float` | 卡片与弹窗阴影 | `--dn-chrome-bg` | 标题栏底色兜底 |
 | `#desktopSettings` 内 `--st-*` | 设置中心侧栏/主区/卡片/分割线令牌 | `--heat-1` / `--heat-2` / `--heat-3` | 活跃热力图三级阶梯 |
 
-### 稳定关键 DOM 槽位
-- 导航侧栏：`#workspaceRail`（**切勿覆盖其 `position: fixed`**，否则会破坏主区排版）
-- 顶栏与原版标志：`.topbar`、`.workspace-brand-mark`
-- 首页卡片：`#homeResume`、`#homePlans`、`.box`、`.spatial-bento-card`
-- 设置中心：`#desktopSettings`、`.settings-sidebar`、`.settings-card`
-- 阅读器与研究工坊：`#reader.reader-enhanced`、`#researchStudioDialog`、`#studioChatPane`
-
-### 阅读净土设计红线
-1. PDF 页面（`.pdf-page` / `.textLayer`）、Markdown 预览（`.md-preview-body`）、Milkdown 编辑器（`.milkdown`）、KaTeX 公式（`.katex`）与代码块（`pre` / `code`）**应保留清晰可读的常规字体与高对比度**。
-2. 全站字号应遵循 `>= 12px` 规范，交互热区 `>= 24px`。
+### 稳定关键 DOM 槽位与防破坏红线
+1. **布局红线**：导航侧栏 `#workspaceRail` **严禁覆盖 `position: fixed`**（禁止改为 `relative` 或 `static`），否则会破坏全站主区流式排版。
+2. **阅读净土红线**：PDF 页面（`.pdf-page` / `.textLayer`）、Markdown 预览（`.md-preview-body`）、Milkdown 编辑器（`.milkdown`）、KaTeX 公式（`.katex`）与代码块（`pre` / `code`）必须保留清晰可读的常规字体与 `>= 4.5:1` 对比度。
+3. **无障碍红线**：正文字号与控件标签 **严禁小于 `12px`**，所有可交互控件点击热区应 **`>= 24px × 24px`**，禁止使用 `<button>` / `<a>` 之外不可聚焦的 `div` 充当按钮。
 
 ---
 
 ## 5. Style Settings 富参数化（无需改 CSS 实时微调）
 
-`theme.json` 的 `options` 数组支持四种标准控件，启用皮肤后自动呈现在设置中心并带一键「恢复默认参数」按钮：
+`theme.json` 的 `options` 数组（最多 16 项）支持四种标准控件，启用皮肤后自动呈现在「外观与阅读 → 外置皮肤包」下方并附带「恢复默认参数」按钮。所有 `key`（`^[a-zA-Z0-9_-]{1,32}$`）都会经 camelCase → kebab-case 转换（例如 `cardShadow` → `card-shadow`）映射至 `<html>`：
 
-| `type` | 渲染控件 | 自动映射至 `<html>` | 示例用法 |
+| `type` | 渲染控件 | 自动映射至 `<html>` | 细节约束 |
 |---|---|---|---|
-| `toggle` | 开关 | `data-tp-opt-<kebab>="true\|false"` | 控制附加组件或音效 |
-| `select` | 下拉选择（需 `choices`） | `data-tp-opt-<kebab>` 与 `--tp-opt-<kebab>` | 切换木纹强度、边框风格 |
-| `range` | 滑块（需 `min`/`max`/`step`/`unit`） | `--tp-opt-<kebab>: <值><unit>` | 实时调节圆角、硬阴影深度 |
-| `color` | 取色器（`#RRGGBB`） | `--tp-opt-<kebab>: <#hex>` | 用户自由替换主题强调色 |
+| `toggle` | 开关 | `data-tp-opt-<kebab>="true\|false"` | `default` 缺省时默认 `true` |
+| `select` | 下拉选择（需 `choices`，`<=12` 项） | `data-tp-opt-<kebab>` 与 `--tp-opt-<kebab>` | 同时设置属性与 CSS 变量 |
+| `range` | 滑块（需 `min` / `max` / `step` / `unit`） | `--tp-opt-<kebab>: <值><unit>` | 运行时自动 clamp 到 `[min, max]` |
+| `color` | 取色器 | `--tp-opt-<kebab>: <#rrggbb>` | 必须为 `#RRGGBB` 6 位十六进制 |
 
-## 6. CSS 级联层序与脚手架工具
+---
 
-- 主程序声明了官方级联层序 `@layer donote.base, donote.theme-pack, donote.sanctuary;`；未分层的外置皮肤 CSS 天然拥有高于 `donote.base` 的优先级，而 `donote.sanctuary` 守护 PDF/KaTeX/代码块清晰度与设置关闭按钮可达性。
-- **3 秒生成新皮肤骨架**：
-  ```bash
-  node tools/create-theme-pack.mjs my-theme --name "我的书房" --author "YourName" --with-script --install
-  ```
-- **跨设备云同步与静态社区索引**：
-  - 点击「云端同步」自动通过已配置的私有云服务器（`donote-themes-v1` 独立命名空间）去重同步 `Data\themes\` 下的皮肤包；
-  - 点击「社区索引」可读取静态 HTTPS 索引 JSON（格式见 `docs/themes-index.example.json`），宿主强制执行公网防 SSRF 与 SHA-256 哈希校验后再安装。
+## 6. 自定义脚本生命周期、安全信任与分发生态
 
-## 7. 自定义脚本生命周期：`window.DoNoteThemeSDK`
-
-如果皮肤包在 `theme.json` 中声明了 `"scripts": ["runtime.js"]`，首次启用时会向用户弹出一次信任确认。脚本必须通过 `DoNoteThemeSDK.register` 注册，并将所有副作用交给 `ctx.onCleanup` 回收，以支持无泄漏热重载：
+### 6.1 脚本注册与零泄漏清理：`window.DoNoteThemeSDK`
+声明了 `"scripts": ["runtime.js"]` 的皮肤包须严格使用 `DoNoteThemeSDK.register` 注册，并在 `ctx.onCleanup` 中回收所有观察者、定时器、事件监听与注入节点，否则热重载会引发事件叠加与内存泄漏：
 
 ```js
 window.DoNoteThemeSDK?.register('my-custom-skin', {
   mount(ctx) {
-    // ctx.id            当前皮肤 id
-    // ctx.manifest      已校验的 theme.json 对象
-    // ctx.assetUrl(rel) 生成带防缓存版本号的包内资源 URL
-    // ctx.getPref(k, d) / ctx.setPref(k, v) 读写该皮肤的 options 开关状态
-    // ctx.swapIcon(el, svgMarkup) 无损替换图标（卸载时自动还原原图标）
-    // ctx.playBlip('click' | 'chime') 内置轻柔 8-bit 合成音效
-    // ctx.getScholarStats() 获取基于真实记录的学者统计数据
-    // ctx.onCleanup(fn) 注册卸载与热重载时自动执行的清理回调
+    // ctx.id                 当前皮肤 id
+    // ctx.revision           当前热重载修订号
+    // ctx.origin             虚拟主机根地址（https://themes.yams-one.example/<id>）
+    // ctx.manifest           已校验的 theme.json 清单对象
+    // ctx.assetUrl(rel)      生成带 ?v=<rev> 防缓存版本号的包内资源 URL
+    // ctx.getPref(k, def)    读取该皮肤的 options 偏好值
+    // ctx.setPref(k, val)    写入偏好并触发 donote-theme-pack-pref 事件
+    // ctx.swapIcon(el, svg)  无损替换图标（卸载时自动隐藏替代槽并恢复原图标）
+    // ctx.restoreIcons()     手动恢复被 swapIcon 替换的全部图标
+    // ctx.playBlip(kind)     播放内置轻柔 8-bit 合成音效（'click' | 'chime'，自动遵循系统减少动态偏好）
+    // ctx.getScholarStats()  返回 { level, exp, pct, records, resources, notes, solved, activeDays, unlockedAch }
+    // ctx.toast(msg)         调用主工作台底部轻量提示
+    // ctx.onCleanup(fn)      注册卸载 / 热重载时必执行的清理回调
 
     const onPref = e => { if (e.detail?.themeId === ctx.id) { /* 响应设置开关 */ } };
     window.addEventListener('donote-theme-pack-pref', onPref);
     ctx.onCleanup(() => window.removeEventListener('donote-theme-pack-pref', onPref));
+  },
+  unmount() {
+    // 可选：补充同步清理逻辑（大多数场景直接用 ctx.onCleanup 即可）
   }
 });
 ```
+
+### 6.2 脚本哈希信任模型（`scriptsSha256`）
+- 宿主对声明的 `scripts` 拼接计算确定性 SHA-256（`scriptsSha256`）。
+- **官方随包皮肤**：首次释放至 `Data\themes\` 时宿主实时比对安装包 `bundled-themes\<id>\` 的脚本哈希一致才签发 `officialBundledVerified: true`（不以 `id` 字符串直接放行）。
+- **社区 / 自制脚本皮肤**：首次启用或导入新版导致 `scriptsSha256` 变化时，会弹出一次安全确认窗；在 `Data\themes\` 本地热编辑已信任皮肤时自动延续当前窗口信任以支持高频调试。
+
+### 6.3 脚手架、云同步与静态社区索引
+- **3 秒生成骨架**：
+  ```bash
+  node tools/create-theme-pack.mjs my-theme --name "我的书房" --author "YourName" --with-script --install
+  ```
+- **发布前自动化门禁校验**：
+  ```bash
+  node tools/tests/test-theme-packs.mjs
+  ```
+- **跨设备云同步**：点击「设置 → 外观与阅读 → 云端同步」，宿主通过已登录/已配置的私有云服务器（`donote-themes-v1` 独立命名空间，确定性 ZIP + SHA-256 去重，支持账号会话 12 小时提前续签与 401 自动恢复）同步 `Data\themes\` 下的有效皮肤包。
+- **静态社区索引**：点击「社区索引」读取仅限 `HTTPS` 的索引 JSON（格式见 [themes-index.example.json](./themes-index.example.json)），宿主强制执行公网 DNS 防 SSRF 核验与下载包 **SHA-256 强制校验** 后方可执行原子替换安装。
 
 参考官方完整示范：`themes/pixel-guild/`。
