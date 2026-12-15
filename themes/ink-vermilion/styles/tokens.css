@@ -1,0 +1,171 @@
+/**
+ * [INPUT]: 依赖 html[data-theme-pack="ink-vermilion"]、data-theme、data-ui-style 与 Style Settings --tp-opt-* 令牌。
+ * [OUTPUT]: 定义「松烟雅集书斋 · Ink & Vermilion」白昼宣纸朱丝栏与星夜松烟描金双时空语义色板与设置中心令牌。
+ * [POS]: themes/ink-vermilion 外置皮肤包令牌层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── Day Mode: 宣纸朱丝栏 · 手工生宣 × 印泥朱砂 × 矿物群青 ── */
+:root[data-theme-pack="ink-vermilion"],
+:root[data-ui-style="spatial"][data-theme-pack="ink-vermilion"] {
+  --dn-chrome-bg: #efe8da;
+  --iv-sidebar: #efe8da;
+  --iv-rule-line: color-mix(in srgb, var(--strong) 78%, #d49084);
+  --iv-rule-soft: color-mix(in srgb, var(--iv-rule-line) 42%, transparent);
+  --iv-stitch-color: rgba(38, 75, 115, 0.48);
+  --iv-indigo: #264b73;
+  --iv-bamboo: #3b7355;
+  --iv-gold: #b88a38;
+  --iv-grain: rgba(90, 72, 60, 0.045);
+  --iv-elev: var(--tp-opt-card-elevation, 2px);
+  --iv-shadow-soft: 0 var(--iv-elev) calc(var(--iv-elev) * 4) rgba(42, 34, 28, 0.08);
+
+  --paper: #f7f3ea;
+  --bg: #f7f3ea;
+  --surface: #fcfaf4;
+  --surface-soft: #f2ebdc;
+  --surface-muted: #f2ebdc;
+  --surface-hover: #eae1ce;
+  --ink: #1e252e;
+  --text: #1e252e;
+  --text-soft: #434b54;
+  --muted: #646a70;
+  --line: #d8cbb8;
+  --field-border: #c6b69f;
+  --strong: var(--tp-opt-accent-color, #b93b2f);
+  --on-strong: #fcfaf4;
+  --strong-hover: color-mix(in srgb, var(--strong) 88%, #000000);
+  --accent: var(--tp-opt-accent-color, #b93b2f);
+  --orange: var(--tp-opt-accent-color, #b93b2f);
+  --info: #264b73;
+  --ok: #3b7355;
+  --green: #3b7355;
+  --purple: #6b4e7c;
+  --warn: #b87c2a;
+  --danger-ink: #b93b2f;
+  --cover: #ece3d2;
+  --reader-bg: #f3ede0;
+  --pdf-paper: #fcfaf4;
+  --heat-1: #ebd2c8;
+  --heat-2: #d68878;
+  --heat-3: #b93b2f;
+  --scrim: rgba(24, 28, 34, 0.44);
+
+  --radius-control: 3px;
+  --radius-card: 4px;
+  --radius-float: 6px;
+  --shadow-card: 0 2px 8px rgba(42, 34, 28, 0.07);
+  --shadow-xs: 0 1px 3px rgba(42, 34, 28, 0.06);
+  --shadow-card-hover: 0 4px 14px rgba(42, 34, 28, 0.11);
+  --shadow-float: 0 14px 36px rgba(24, 28, 34, 0.20);
+
+  --glass-bg: rgba(239, 232, 218, 0.96);
+  --glass-bg-strong: rgba(252, 250, 244, 0.98);
+  --glass-border: rgba(200, 107, 94, 0.34);
+  --aurora-a: rgba(185, 59, 47, 0.05);
+  --aurora-b: rgba(38, 75, 115, 0.05);
+  --aurora-glow: 0 0 0 1px rgba(185, 59, 47, 0.28), 0 3px 10px rgba(42, 34, 28, 0.08);
+}
+
+/* ── 乌丝栏变体（日） ── */
+:root[data-theme-pack="ink-vermilion"][data-tp-opt-ruling-style="ink"] {
+  --iv-rule-line: #49525e;
+  --iv-rule-soft: rgba(73, 82, 94, 0.36);
+}
+
+/* ── Night Mode: 松烟描金夜读 · 江户绀青 × 洒金泥金 × 暖象牙白 ── */
+:root[data-theme="dark"][data-theme-pack="ink-vermilion"],
+:root[data-theme="dark"][data-ui-style="spatial"][data-theme-pack="ink-vermilion"] {
+  --dn-chrome-bg: #0e131b;
+  --iv-sidebar: #0e131b;
+  --iv-rule-line: #9a7d47;
+  --iv-rule-soft: rgba(216, 179, 106, 0.34);
+  --iv-stitch-color: rgba(216, 179, 106, 0.45);
+  --iv-indigo: #7aa4cc;
+  --iv-bamboo: #69b38a;
+  --iv-gold: #d8b36a;
+  --iv-grain: rgba(216, 179, 106, 0.055);
+  --iv-elev: var(--tp-opt-card-elevation, 2px);
+  --iv-shadow-soft: 0 var(--iv-elev) calc(var(--iv-elev) * 5) rgba(0, 0, 0, 0.44);
+
+  --paper: #121821;
+  --bg: #121821;
+  --surface: #171f2b;
+  --surface-soft: #131a25;
+  --surface-muted: #131a25;
+  --surface-hover: #1e2838;
+  --ink: #ece4d3;
+  --text: #ece4d3;
+  --text-soft: #c9c0ae;
+  --muted: #939ba8;
+  --line: #2c3645;
+  --field-border: #3d4859;
+  --strong: #d8b36a;
+  --on-strong: #121821;
+  --strong-hover: #e5c583;
+  --accent: #d8b36a;
+  --orange: #e09866;
+  --info: #7aa4cc;
+  --ok: #69b38a;
+  --green: #69b38a;
+  --purple: #b89fd4;
+  --warn: #e0aa54;
+  --danger-ink: #e37466;
+  --cover: #151d28;
+  --reader-bg: #10161f;
+  --pdf-paper: #f4efe4;
+  --heat-1: #3c3526;
+  --heat-2: #8f733e;
+  --heat-3: #d8b36a;
+  --scrim: rgba(5, 8, 13, 0.78);
+
+  --shadow-card: 0 3px 12px rgba(0, 0, 0, 0.36);
+  --shadow-xs: 0 1px 4px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.48);
+  --shadow-float: 0 16px 42px rgba(0, 0, 0, 0.66);
+
+  --glass-bg: rgba(14, 19, 27, 0.96);
+  --glass-bg-strong: rgba(23, 31, 43, 0.98);
+  --glass-border: rgba(216, 179, 106, 0.30);
+  --aurora-a: rgba(216, 179, 106, 0.08);
+  --aurora-b: rgba(122, 164, 204, 0.06);
+  --aurora-glow: 0 0 0 1px rgba(216, 179, 106, 0.34), 0 4px 14px rgba(0, 0, 0, 0.42);
+}
+:root[data-theme="dark"][data-theme-pack="ink-vermilion"][data-tp-opt-ruling-style="ink"] {
+  --iv-rule-line: #5b6a80;
+  --iv-rule-soft: rgba(122, 146, 176, 0.32);
+}
+
+/* ── 设置中心专属令牌 ── */
+:root[data-theme-pack="ink-vermilion"] #desktopSettings {
+  --st-sidebar-bg: #efe8da;
+  --st-main-bg: #f7f3ea;
+  --st-card-bg: #fcfaf4;
+  --st-border: #d8cbb8;
+  --st-row-divider: rgba(90, 72, 60, 0.12);
+  --st-nav-active-bg: #fcfaf4;
+  --st-nav-hover-bg: rgba(252, 250, 244, 0.72);
+  --st-seg-track: #e8dfd0;
+  --st-seg-active-bg: #fcfaf4;
+  --st-pill-bg: #f2ebdc;
+  --st-pill-hover: #e8dfd0;
+  --st-choice-active-bg: color-mix(in srgb, var(--strong) 9%, transparent);
+  --st-choice-active-border: var(--strong);
+  --st-choice-active-ink: #1e252e;
+}
+:root[data-theme="dark"][data-theme-pack="ink-vermilion"] #desktopSettings {
+  --st-sidebar-bg: #0e131b;
+  --st-main-bg: #121821;
+  --st-card-bg: #171f2b;
+  --st-border: #2c3645;
+  --st-row-divider: rgba(216, 179, 106, 0.12);
+  --st-nav-active-bg: #171f2b;
+  --st-nav-hover-bg: rgba(30, 40, 56, 0.80);
+  --st-seg-track: #0c1018;
+  --st-seg-active-bg: #1e2838;
+  --st-pill-bg: #131a25;
+  --st-pill-hover: #1e2838;
+  --st-choice-active-bg: rgba(216, 179, 106, 0.12);
+  --st-choice-active-border: #d8b36a;
+  --st-choice-active-ink: #ece4d3;
+}

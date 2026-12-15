@@ -1,0 +1,127 @@
+{
+  "$schema": "../../docs/theme-pack-v1.schema.json",
+  "schemaVersion": 1,
+  "id": "ink-vermilion",
+  "name": "松烟雅集书斋 · Ink & Vermilion",
+  "version": "1.0.0",
+  "author": "DoNote Official",
+  "description": "宋代古籍朱丝栏生宣 × 江户松烟描金夜读 · 20 枚零重复木版套色东方图标、四眼线装针脚、动态篆刻文房治印牌与砚台三态研墨助手",
+  "minAppVersion": "26.1174.0",
+  "preview": "preview.svg",
+  "styles": [
+    "styles/tokens.css",
+    "styles/binding.css",
+    "styles/shell.css",
+    "styles/modules.css"
+  ],
+  "scripts": [
+    "runtime.js"
+  ],
+  "swatch": {
+    "primary": "#b93b2f",
+    "accent": "#264b73",
+    "surface": "#f7f3ea",
+    "shape": "rounded"
+  },
+  "chrome": {
+    "light": {
+      "background": "#efe8da",
+      "text": "#1e252e",
+      "accent": "#b93b2f",
+      "divider": "#d8cbb8"
+    },
+    "dark": {
+      "background": "#0e131b",
+      "text": "#ece4d3",
+      "accent": "#d8b36a",
+      "divider": "#343b48"
+    }
+  },
+  "splash": {
+    "label": "松烟雅集 · 朱丝宣纸",
+    "duration": 2900,
+    "festive": true,
+    "subtitle": "松 烟 雅 集  ·  开 卷 清 欢",
+    "inkLight": ["#1e252e", "#264b73", "#b93b2f", "#3b7355"],
+    "inkDark": ["#ece4d3", "#d8b36a", "#d66859", "#7aa4cc"],
+    "goldLight": "#b93b2f",
+    "goldDark": "#d8b36a",
+    "snowLight": "rgba(185, 59, 47, 0.28)",
+    "snowDark": "rgba(216, 179, 106, 0.56)",
+    "bokehLight": ["rgba(185,59,47,0.12)", "rgba(38,75,115,0.10)"],
+    "bokehDark": ["rgba(216,179,106,0.16)", "rgba(122,164,204,0.12)"],
+    "subLight": "#5a483c",
+    "subDark": "#d8b36a"
+  },
+  "options": [
+    {
+      "key": "rulingStyle",
+      "type": "select",
+      "label": "古籍边栏样式",
+      "desc": "自由切换宋版朱丝双栏、徽墨乌丝双栏或极简素笺单线",
+      "default": "vermilion",
+      "choices": [
+        { "value": "vermilion", "label": "朱丝双栏（默认）" },
+        { "value": "ink", "label": "乌丝双栏" },
+        { "value": "plain", "label": "素笺极简单线" }
+      ]
+    },
+    {
+      "key": "bookStitch",
+      "type": "toggle",
+      "label": "卡片线装四眼针脚",
+      "desc": "在内容卡片左侧边缘点缀极细古籍四眼丝线装帧针脚",
+      "default": true
+    },
+    {
+      "key": "paperTexture",
+      "type": "toggle",
+      "label": "宣纸纤维与夜读洒金",
+      "desc": "开启极轻生宣纸纹（夜间为稀疏描金箔微点）",
+      "default": true
+    },
+    {
+      "key": "sealBadge",
+      "type": "toggle",
+      "label": "文房治印牌与研墨助手",
+      "desc": "侧栏显示动态篆刻方印与竹简进度条，研究工坊显示砚台三态条",
+      "default": true
+    },
+    {
+      "key": "sealStyle",
+      "type": "select",
+      "label": "方印篆刻形态",
+      "desc": "切换文房治印牌的朱文阳刻（红字白底）或白文阴刻（白字红底）",
+      "default": "zhuwen",
+      "choices": [
+        { "value": "zhuwen", "label": "朱文阳刻（默认）" },
+        { "value": "baiwen", "label": "白文阴刻" }
+      ]
+    },
+    {
+      "key": "audio",
+      "type": "toggle",
+      "label": "轻柔翻卷点击提示音",
+      "desc": "点击按钮与切换书斋视图时播放柔和轻音（默认关闭）",
+      "default": false
+    },
+    {
+      "key": "accentColor",
+      "type": "color",
+      "label": "白昼印泥主强调色",
+      "desc": "默认传统印泥朱砂 #b93b2f，可改为群青 #264b73 或竹青 #3b7355",
+      "default": "#b93b2f"
+    },
+    {
+      "key": "cardElevation",
+      "type": "range",
+      "label": "宣纸浮影柔和度",
+      "desc": "调节卡片底部的纸张轻盈浮影高度（0px 为平贴书案）",
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "unit": "px",
+      "default": 2
+    }
+  ]
+}

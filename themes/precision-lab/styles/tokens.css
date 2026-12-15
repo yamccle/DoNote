@@ -1,0 +1,175 @@
+/**
+ * [INPUT]: 依赖 html[data-theme-pack="precision-lab"]、data-theme、data-ui-style 与 Style Settings --tp-opt-* 令牌。
+ * [OUTPUT]: 定义「瑞士精密仪器室 · Precision Lab」白昼光学实验室与星夜示波器暗室双时空语义色板与设置中心令牌。
+ * [POS]: themes/precision-lab 外置皮肤包令牌层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── Day Mode: 瑞士光学实验室 · 哑光阳极铝 × 博朗国际橙 × 毫米格栅 ── */
+:root[data-theme-pack="precision-lab"],
+:root[data-ui-style="spatial"][data-theme-pack="precision-lab"] {
+  --dn-chrome-bg: #e6e8e2;
+  --pl-sidebar: #e6e8e2;
+  --pl-border-strong: #2b2f33;
+  --pl-hairline: #c5c8c1;
+  --pl-grid-fine: rgba(25, 28, 31, 0.042);
+  --pl-grid-major: rgba(25, 28, 31, 0.09);
+  --pl-bevel-hi: rgba(255, 255, 255, 0.82);
+  --pl-bevel-lo: rgba(25, 28, 31, 0.14);
+  --pl-led-ok: #1e7e5a;
+  --pl-led-warn: #d48216;
+  --pl-led-accent: var(--tp-opt-accent-color, #ff4f17);
+  --pl-lcd-bg: #dce3d5;
+  --pl-lcd-border: #3c453a;
+  --pl-lcd-ink: #1a241b;
+  --pl-lcd-muted: #4b5a49;
+  --pl-shadow-depth: var(--tp-opt-shadow-depth, 2px);
+  --pl-shadow-color: rgba(25, 28, 31, 0.16);
+  --pl-shadow-panel: 0 var(--pl-shadow-depth) 0 var(--pl-shadow-color);
+
+  --paper: #f1f2ee;
+  --bg: #f1f2ee;
+  --surface: #fafbf8;
+  --surface-soft: #e9ebe5;
+  --surface-muted: #e9ebe5;
+  --surface-hover: #dfe2da;
+  --ink: #191c1f;
+  --text: #191c1f;
+  --text-soft: #383e45;
+  --muted: #586069;
+  --line: #c5c8c1;
+  --field-border: #9da29b;
+  --strong: var(--tp-opt-accent-color, #ff4f17);
+  --on-strong: #ffffff;
+  --strong-hover: color-mix(in srgb, var(--strong) 88%, #000000);
+  --accent: var(--tp-opt-accent-color, #ff4f17);
+  --orange: var(--tp-opt-accent-color, #ff4f17);
+  --info: #1d5fa3;
+  --ok: #1e7e5a;
+  --green: #1e7e5a;
+  --purple: #5b4d96;
+  --warn: #b86d10;
+  --danger-ink: #c63224;
+  --cover: #e3e6de;
+  --reader-bg: #e7e9e3;
+  --pdf-paper: #ffffff;
+  --heat-1: #ffd4c2;
+  --heat-2: #ff8e66;
+  --heat-3: #ff4f17;
+  --scrim: rgba(18, 22, 26, 0.46);
+
+  --radius-control: 2px;
+  --radius-card: 3px;
+  --radius-float: 4px;
+  --shadow-card: 0 2px 0 rgba(25, 28, 31, 0.12);
+  --shadow-xs: 0 1px 0 rgba(25, 28, 31, 0.10);
+  --shadow-card-hover: 0 3px 0 rgba(25, 28, 31, 0.18);
+  --shadow-float: 0 12px 32px rgba(18, 22, 26, 0.22);
+
+  --glass-bg: rgba(230, 232, 226, 0.96);
+  --glass-bg-strong: rgba(250, 251, 248, 0.98);
+  --glass-border: rgba(43, 47, 51, 0.24);
+  --aurora-a: rgba(255, 79, 23, 0.06);
+  --aurora-b: rgba(30, 126, 90, 0.05);
+  --aurora-glow: 0 0 0 1px rgba(255, 79, 23, 0.34), 0 2px 0 rgba(25, 28, 31, 0.14);
+}
+
+/* ── Night Mode: 示波器荧光暗室 · 深钴炭黑 × 磷光青绿 × 琥珀刻度 ── */
+:root[data-theme="dark"][data-theme-pack="precision-lab"],
+:root[data-theme="dark"][data-ui-style="spatial"][data-theme-pack="precision-lab"] {
+  --dn-chrome-bg: #091017;
+  --pl-sidebar: #091017;
+  --pl-border-strong: #34f5c5;
+  --pl-hairline: #21384d;
+  --pl-grid-fine: rgba(52, 245, 197, 0.042);
+  --pl-grid-major: rgba(52, 245, 197, 0.095);
+  --pl-bevel-hi: rgba(154, 248, 226, 0.14);
+  --pl-bevel-lo: rgba(0, 0, 0, 0.45);
+  --pl-led-ok: #34f5c5;
+  --pl-led-warn: #f5b041;
+  --pl-led-accent: #34f5c5;
+  --pl-lcd-bg: #071018;
+  --pl-lcd-border: #224a5e;
+  --pl-lcd-ink: #34f5c5;
+  --pl-lcd-muted: #7aa3b5;
+  --pl-shadow-depth: var(--tp-opt-shadow-depth, 2px);
+  --pl-shadow-color: rgba(0, 0, 0, 0.52);
+  --pl-shadow-panel: 0 var(--pl-shadow-depth) 0 var(--pl-shadow-color);
+
+  --paper: #0c141d;
+  --bg: #0c141d;
+  --surface: #111c28;
+  --surface-soft: #0d1722;
+  --surface-muted: #0d1722;
+  --surface-hover: #172737;
+  --ink: #e4f3ef;
+  --text: #e4f3ef;
+  --text-soft: #bad3dc;
+  --muted: #80a0b2;
+  --line: #21384d;
+  --field-border: #2a4762;
+  --strong: #34f5c5;
+  --on-strong: #06141a;
+  --strong-hover: #5ff8d2;
+  --accent: #34f5c5;
+  --orange: #f5b041;
+  --info: #5fb0ff;
+  --ok: #34f5c5;
+  --green: #34f5c5;
+  --purple: #a792f2;
+  --warn: #f5b041;
+  --danger-ink: #ff7062;
+  --cover: #101b27;
+  --reader-bg: #0a121a;
+  --pdf-paper: #f3f5f6;
+  --heat-1: #134b45;
+  --heat-2: #1f9b85;
+  --heat-3: #34f5c5;
+  --scrim: rgba(4, 9, 15, 0.78);
+
+  --shadow-card: 0 2px 0 rgba(0, 0, 0, 0.44);
+  --shadow-xs: 0 1px 0 rgba(0, 0, 0, 0.34);
+  --shadow-card-hover: 0 3px 0 rgba(0, 0, 0, 0.56);
+  --shadow-float: 0 16px 38px rgba(0, 0, 0, 0.65);
+
+  --glass-bg: rgba(9, 16, 23, 0.96);
+  --glass-bg-strong: rgba(17, 28, 40, 0.98);
+  --glass-border: rgba(52, 245, 197, 0.28);
+  --aurora-a: rgba(52, 245, 197, 0.08);
+  --aurora-b: rgba(245, 176, 65, 0.06);
+  --aurora-glow: 0 0 0 1px rgba(52, 245, 197, 0.36), 0 2px 0 rgba(0, 0, 0, 0.48);
+}
+
+/* ── 设置中心专属令牌 ── */
+:root[data-theme-pack="precision-lab"] #desktopSettings {
+  --st-sidebar-bg: #e6e8e2;
+  --st-main-bg: #f1f2ee;
+  --st-card-bg: #fafbf8;
+  --st-border: #c5c8c1;
+  --st-row-divider: rgba(25, 28, 31, 0.10);
+  --st-nav-active-bg: #fafbf8;
+  --st-nav-hover-bg: rgba(250, 251, 248, 0.72);
+  --st-seg-track: #dfe2da;
+  --st-seg-active-bg: #fafbf8;
+  --st-pill-bg: #e9ebe5;
+  --st-pill-hover: #dde0d8;
+  --st-choice-active-bg: color-mix(in srgb, var(--strong) 9%, transparent);
+  --st-choice-active-border: var(--strong);
+  --st-choice-active-ink: #191c1f;
+}
+:root[data-theme="dark"][data-theme-pack="precision-lab"] #desktopSettings {
+  --st-sidebar-bg: #091017;
+  --st-main-bg: #0c141d;
+  --st-card-bg: #111c28;
+  --st-border: #21384d;
+  --st-row-divider: rgba(52, 245, 197, 0.12);
+  --st-nav-active-bg: #111c28;
+  --st-nav-hover-bg: rgba(23, 39, 55, 0.80);
+  --st-seg-track: #081018;
+  --st-seg-active-bg: #172737;
+  --st-pill-bg: #0d1722;
+  --st-pill-hover: #172737;
+  --st-choice-active-bg: rgba(52, 245, 197, 0.12);
+  --st-choice-active-border: #34f5c5;
+  --st-choice-active-ink: #e4f3ef;
+}

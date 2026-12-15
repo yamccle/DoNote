@@ -1,0 +1,215 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/glass.css 与 html[data-theme-pack="solarpunk-conservatory"]。
+ * [OUTPUT]: 实现晨曦日光/星夜萤火柔光画布、温室液态玻璃顶栏与侧栏（严守 fixed 不变）、以及 5 阶段真实成长知识生态瓶盆栽挂件。
+ * [POS]: themes/solarpunk-conservatory 工作台外壳与导航样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 晨曦日光 / 星夜萤火光晕画布（可开关） ── */
+:root[data-theme-pack="solarpunk-conservatory"] body {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(ellipse 68% 55% at 88% 8%, var(--sc-glow-a) 0%, transparent 66%),
+    radial-gradient(ellipse 60% 52% at 14% 92%, var(--sc-glow-b) 0%, transparent 68%);
+  background-attachment: fixed;
+}
+:root[data-theme="dark"][data-theme-pack="solarpunk-conservatory"] body {
+  background-image:
+    radial-gradient(ellipse 62% 48% at 82% 14%, var(--sc-glow-a) 0%, transparent 68%),
+    radial-gradient(ellipse 56% 50% at 16% 86%, var(--sc-glow-b) 0%, transparent 70%),
+    radial-gradient(rgba(243, 190, 90, 0.14) 1.2px, transparent 1.2px),
+    radial-gradient(rgba(75, 232, 200, 0.12) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 54px 54px, 78px 78px;
+  background-position: 0 0, 0 0, 12px 18px, 34px 40px;
+}
+:root[data-theme-pack="solarpunk-conservatory"][data-tp-opt-sunlight-glow="false"] body {
+  background-image: none !important;
+}
+
+:root[data-theme-pack="solarpunk-conservatory"] svg.dn-tp-svg {
+  flex: none;
+  display: inline-block;
+}
+
+/* ── 2. 温室玻璃顶栏与品牌徽章 ── */
+:root[data-theme-pack="solarpunk-conservatory"] .topbar {
+  background: var(--sc-sidebar) !important;
+  backdrop-filter: blur(var(--sc-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--sc-glass-blur)) !important;
+  border-bottom: 1px solid var(--sc-border-glass) !important;
+  box-shadow: inset 0 -1px 0 var(--sc-specular);
+}
+:root[data-theme-pack="solarpunk-conservatory"] .workspace-brand-mark,
+:root[data-theme-pack="solarpunk-conservatory"] .settings-foot-brand img {
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--sc-border-strong);
+  box-shadow: inset 0 1px 0 var(--sc-specular);
+}
+:root[data-theme-pack="solarpunk-conservatory"] .cmdk-hero-bar {
+  border-radius: 999px;
+  border: 1px solid var(--sc-border-glass);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--sc-specular);
+}
+
+/* ── 3. 温室侧栏（严守 position: fixed，绝不覆写） ── */
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail {
+  background: var(--sc-sidebar) !important;
+  backdrop-filter: blur(var(--sc-glass-blur)) !important;
+  -webkit-backdrop-filter: blur(var(--sc-glass-blur)) !important;
+  border-right: 1px solid var(--sc-border-glass) !important;
+  box-shadow: inset -1px 0 0 var(--sc-specular);
+}
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail .rail-divider {
+  border: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--sc-border-strong) 24%, var(--sc-border-strong) 76%, transparent);
+}
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail .rail-section-label {
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail button:not(.rail-avatar) {
+  position: relative;
+  border-radius: var(--sc-radius-ctrl);
+  border: 1px solid transparent;
+  color: var(--ink);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail button:not(.rail-avatar):hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  border-color: var(--sc-border-glass);
+}
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail button[aria-current="page"] {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--sc-border-strong) !important;
+  box-shadow: inset 0 1px 0 var(--sc-specular), 0 3px 10px rgba(20, 52, 38, 0.10) !important;
+  font-weight: 700;
+}
+
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail button.rail-avatar {
+  border-radius: var(--sc-radius-ctrl) !important;
+  border: 1px solid var(--sc-border-glass) !important;
+  background: var(--surface) !important;
+}
+:root[data-theme-pack="solarpunk-conservatory"] #workspaceRail .rail-initial {
+  border-radius: 50%;
+  background: var(--surface-soft);
+  border: 1px solid var(--sc-border-strong);
+  color: var(--strong);
+}
+
+/* ── 4. 侧栏底部「知识生态瓶 · 5 阶段成长盆栽」(.sc-terrarium-card) ── */
+@keyframes scBioPulse {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(75, 232, 200, 0)); }
+  50% { filter: drop-shadow(0 0 5px rgba(75, 232, 200, 0.45)); }
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-terrarium-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 9px;
+  background: var(--surface);
+  border: 1px solid var(--sc-border-strong);
+  border-radius: var(--sc-radius);
+  box-shadow: inset 0 1px 0 var(--sc-specular), var(--sc-shadow-glass);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-terrarium-card:hover {
+  border-color: var(--strong);
+  background: var(--surface-hover);
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-jar-frame {
+  width: 38px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--strong) 8%, var(--surface-soft));
+  border: 1px solid var(--sc-border-glass);
+}
+:root[data-theme="dark"][data-theme-pack="solarpunk-conservatory"]:not([data-tp-opt-firefly-motion="false"]) .sc-jar-frame svg {
+  animation: scBioPulse 3.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="solarpunk-conservatory"] .sc-jar-frame svg { animation: none !important; }
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-ter-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-ter-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-ter-top strong {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-ter-top span {
+  font-size: 12px;
+  color: var(--strong);
+  font-weight: 700;
+  white-space: nowrap;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-vein-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--sc-border-glass);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-vein-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--strong), var(--sc-amber));
+  transition: width 260ms ease;
+}
+:root[data-theme-pack="solarpunk-conservatory"] .sc-vein-fill::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.9;
+}
+
+@media (max-width: 1119px) {
+  :root[data-theme-pack="solarpunk-conservatory"] .sc-terrarium-card { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  :root[data-theme-pack="solarpunk-conservatory"] .sc-ter-info { display: none; }
+  :root[data-theme-pack="solarpunk-conservatory"] .sc-jar-frame { width: 34px; height: 34px; border: 0; background: transparent; }
+}
+:root[data-theme-pack="solarpunk-conservatory"].spatial-rail-collapsed .sc-terrarium-card { width: 40px; height: 40px; padding: 0; justify-content: center; }
+:root[data-theme-pack="solarpunk-conservatory"].spatial-rail-collapsed .sc-ter-info { display: none; }
+:root[data-theme-pack="solarpunk-conservatory"].spatial-rail-collapsed .sc-jar-frame { width: 34px; height: 34px; border: 0; background: transparent; }
+
+:root[data-theme-pack="solarpunk-conservatory"] .heat-cell,
+:root[data-theme-pack="solarpunk-conservatory"] .activity-cell {
+  border-radius: 4px !important;
+}

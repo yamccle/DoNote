@@ -1,0 +1,247 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/controls.css 与 html[data-theme-pack="precision-lab"]。
+ * [OUTPUT]: 实现毫米坐标网格画布、顶栏校准标尺、侧栏机箱接缝线（保持 fixed 不变）、等宽通道编号 [01]-[08]、以及科研遥测仪 LCD 挂件。
+ * [POS]: themes/precision-lab 工作台外壳与导航样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 画布工程网格（支持 fine / cross / none 三档实时切换） ── */
+:root[data-theme-pack="precision-lab"] body {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(to right, var(--pl-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--pl-grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--pl-grid-fine) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--pl-grid-fine) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+}
+:root[data-theme-pack="precision-lab"][data-tp-opt-grid-style="cross"] body {
+  background-image:
+    radial-gradient(var(--pl-grid-major) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+}
+:root[data-theme-pack="precision-lab"][data-tp-opt-grid-style="none"] body {
+  background-image: none !important;
+}
+
+:root[data-theme-pack="precision-lab"] svg.dn-tp-svg {
+  flex: none;
+  display: inline-block;
+}
+
+/* ── 2. 顶栏与原版品牌徽章 ── */
+:root[data-theme-pack="precision-lab"] .topbar {
+  background: color-mix(in srgb, var(--pl-sidebar) 90%, var(--surface)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 1px solid var(--pl-hairline) !important;
+  box-shadow: inset 0 -1px 0 var(--pl-bevel-hi);
+}
+:root[data-theme-pack="precision-lab"] .workspace-brand-mark,
+:root[data-theme-pack="precision-lab"] .settings-foot-brand img {
+  padding: 2px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--pl-border-strong);
+  box-shadow: 0 1px 0 var(--pl-shadow-color);
+}
+:root[data-theme-pack="precision-lab"] .cmdk-hero-bar {
+  border-radius: 2px;
+  border: 1px solid var(--field-border);
+  background: var(--surface);
+  box-shadow: inset 0 1px 2px var(--pl-bevel-lo);
+}
+:root[data-theme-pack="precision-lab"] .cmdk-hero-kbd kbd {
+  border-radius: 2px;
+  border: 1px solid var(--pl-hairline);
+  background: var(--surface-soft);
+  font-family: var(--font-mono);
+}
+
+/* ── 3. 左侧导航栏（严守 position: fixed，不可覆写） ── */
+:root[data-theme-pack="precision-lab"] #workspaceRail {
+  background: var(--pl-sidebar) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right: 1px solid var(--pl-hairline) !important;
+  box-shadow: inset -1px 0 0 var(--pl-bevel-hi);
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail .rail-divider {
+  border: 0;
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--pl-hairline) 0 4px, transparent 4px 7px);
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail .rail-section-label {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail button:not(.rail-avatar) {
+  position: relative;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  color: var(--ink);
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail button:not(.rail-avatar):hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  border-color: var(--pl-hairline);
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail button[aria-current="page"] {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--pl-border-strong) !important;
+  box-shadow: inset 3px 0 0 var(--accent), 0 1px 0 var(--pl-shadow-color) !important;
+  font-weight: 700;
+}
+
+/* 侧栏等宽通道编号（01–08，支持开关，折叠态自动隐藏） */
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="all"]::after { content: "01"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="plan"]::after { content: "02"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="journal"]::after { content: "03"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="study"]::after { content: "04"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="issue"]::after { content: "05"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="resource"]::after { content: "06"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="pinned"]::after { content: "07"; }
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view]::after {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.72;
+  letter-spacing: 0.04em;
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view="account"]::after,
+:root[data-theme-pack="precision-lab"][data-tp-opt-index-numbers="false"] #workspaceRail button[data-rail-view]::after,
+:root[data-theme-pack="precision-lab"].spatial-rail-collapsed #workspaceRail button[data-rail-view]::after {
+  display: none !important;
+}
+@media (max-width: 1119px) {
+  :root[data-theme-pack="precision-lab"] #workspaceRail button[data-rail-view]::after { display: none !important; }
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail button[aria-current="page"]::after {
+  color: var(--accent);
+  opacity: 1;
+  font-weight: 700;
+}
+
+:root[data-theme-pack="precision-lab"] #workspaceRail button.rail-avatar {
+  border-radius: 2px !important;
+  border: 1px solid var(--pl-hairline) !important;
+  background: var(--surface) !important;
+}
+:root[data-theme-pack="precision-lab"] #workspaceRail .rail-initial {
+  border-radius: 2px;
+  background: var(--surface-soft);
+  border: 1px solid var(--pl-border-strong);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+/* ── 4. 侧栏底部「科研遥测仪 · Telemetry Deck」 ── */
+@keyframes plLedPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+:root[data-theme-pack="precision-lab"] .pl-telemetry-card {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 9px;
+  background: var(--pl-lcd-bg);
+  border: 1.5px solid var(--pl-lcd-border);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.16), 0 1px 0 var(--pl-bevel-hi);
+  color: var(--pl-lcd-ink);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+}
+:root[data-theme-pack="precision-lab"] .pl-telemetry-card:hover {
+  border-color: var(--accent);
+}
+:root[data-theme-pack="precision-lab"] .pl-tel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+:root[data-theme-pack="precision-lab"] .pl-tel-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  color: var(--pl-lcd-ink);
+  white-space: nowrap;
+}
+:root[data-theme-pack="precision-lab"] .pl-tel-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pl-led-ok);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  animation: plLedPulse 2.4s ease-in-out infinite;
+  flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="precision-lab"] .pl-tel-led { animation: none; }
+}
+:root[data-theme-pack="precision-lab"] .pl-tel-rank {
+  font-size: 12px;
+  color: var(--pl-lcd-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-theme-pack="precision-lab"] .pl-vu-bar {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2px;
+  height: 9px;
+  padding: 1px;
+  background: rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--pl-lcd-border);
+  box-sizing: border-box;
+}
+:root[data-theme-pack="precision-lab"] .pl-vu-bar i {
+  display: block;
+  height: 100%;
+  background: var(--pl-led-ok);
+}
+:root[data-theme-pack="precision-lab"] .pl-vu-bar i.mid { background: var(--pl-led-warn); }
+:root[data-theme-pack="precision-lab"] .pl-vu-bar i.hi { background: var(--pl-led-accent); }
+:root[data-theme-pack="precision-lab"] .pl-vu-bar i.off { background: transparent; opacity: 0.22; }
+:root[data-theme-pack="precision-lab"] .pl-tel-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--pl-lcd-muted);
+  line-height: 1.15;
+}
+
+@media (max-width: 1119px) {
+  :root[data-theme-pack="precision-lab"] .pl-telemetry-card { width: 38px; height: 38px; padding: 0; place-items: center; }
+  :root[data-theme-pack="precision-lab"] .pl-tel-rank,
+  :root[data-theme-pack="precision-lab"] .pl-vu-bar,
+  :root[data-theme-pack="precision-lab"] .pl-tel-meta,
+  :root[data-theme-pack="precision-lab"] .pl-tel-lv { display: none; }
+}
+:root[data-theme-pack="precision-lab"].spatial-rail-collapsed .pl-telemetry-card { width: 38px; height: 38px; padding: 0; place-items: center; }
+:root[data-theme-pack="precision-lab"].spatial-rail-collapsed .pl-tel-rank,
+:root[data-theme-pack="precision-lab"].spatial-rail-collapsed .pl-vu-bar,
+:root[data-theme-pack="precision-lab"].spatial-rail-collapsed .pl-tel-meta,
+:root[data-theme-pack="precision-lab"].spatial-rail-collapsed .pl-tel-lv { display: none; }
+
+/* ── 5. 热力图方块精密刻度化 ── */
+:root[data-theme-pack="precision-lab"] .heat-cell,
+:root[data-theme-pack="precision-lab"] .activity-cell {
+  border-radius: 1px !important;
+  box-shadow: inset 0 0 0 1px rgba(25, 28, 31, 0.10);
+}

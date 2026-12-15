@@ -1,0 +1,127 @@
+{
+  "$schema": "../../docs/theme-pack-v1.schema.json",
+  "schemaVersion": 1,
+  "id": "solarpunk-conservatory",
+  "name": "晨露玻璃花房 · Solarpunk Conservatory",
+  "version": "1.0.0",
+  "author": "DoNote Official",
+  "description": "Solarpunk 晨露液态磨砂玻璃温室 × 深海荧光生态舱 · 20 枚零重复植物器皿图标、露珠开关、5 阶段真实成长知识生态瓶盆栽与萤火虫三态向导",
+  "minAppVersion": "26.1174.0",
+  "preview": "preview.svg",
+  "styles": [
+    "styles/tokens.css",
+    "styles/glass.css",
+    "styles/shell.css",
+    "styles/modules.css"
+  ],
+  "scripts": [
+    "runtime.js"
+  ],
+  "swatch": {
+    "primary": "#1f7a5a",
+    "accent": "#4be8c8",
+    "surface": "#edf5f0",
+    "shape": "rounded"
+  },
+  "chrome": {
+    "light": {
+      "background": "#e6f0ea",
+      "text": "#142921",
+      "accent": "#1f7a5a",
+      "divider": "#c4dbce"
+    },
+    "dark": {
+      "background": "#091412",
+      "text": "#e1f6f0",
+      "accent": "#4be8c8",
+      "divider": "#1d3d37"
+    }
+  },
+  "splash": {
+    "label": "晨露花房 · 知识生态",
+    "duration": 2760,
+    "festive": true,
+    "subtitle": "晨 露 玻 璃 花 房  ·  生 息 滋 长",
+    "inkLight": ["#142921", "#1f7a5a", "#d9932e", "#2d7d9a"],
+    "inkDark": ["#e1f6f0", "#4be8c8", "#f3be5a", "#68c796"],
+    "goldLight": "#d9932e",
+    "goldDark": "#4be8c8",
+    "snowLight": "rgba(31, 122, 90, 0.36)",
+    "snowDark": "rgba(75, 232, 200, 0.68)",
+    "bokehLight": ["rgba(217,147,46,0.18)", "rgba(31,122,90,0.14)"],
+    "bokehDark": ["rgba(75,232,200,0.18)", "rgba(243,190,90,0.14)"],
+    "subLight": "#1f5c45",
+    "subDark": "#4be8c8"
+  },
+  "options": [
+    {
+      "key": "glassBlur",
+      "type": "range",
+      "label": "液态磨砂模糊度",
+      "desc": "调节磨砂玻璃折射模糊半径（0px 为零开销纯清透模式）",
+      "min": 0,
+      "max": 18,
+      "step": 2,
+      "unit": "px",
+      "default": 10
+    },
+    {
+      "key": "sunlightGlow",
+      "type": "toggle",
+      "label": "晨曦日光与星夜萤火光晕",
+      "desc": "开启温室画布角落的自然晨曦暖光与星夜萤火虫柔光斑",
+      "default": true
+    },
+    {
+      "key": "specimenTrim",
+      "type": "select",
+      "label": "卡片标本框风格",
+      "desc": "切换液态高光玻璃、19 世纪植物标本细双框或极简轻雾",
+      "default": "glass",
+      "choices": [
+        { "value": "glass", "label": "液态高光玻璃（默认）" },
+        { "value": "botanical", "label": "植物标本双线框" },
+        { "value": "minimal", "label": "极简轻雾卡片" }
+      ]
+    },
+    {
+      "key": "terrarium",
+      "type": "toggle",
+      "label": "知识生态瓶与萤火虫向导",
+      "desc": "侧栏显示随等级 5 阶段生长的生态瓶盆栽，工坊显示萤火虫三态",
+      "default": true
+    },
+    {
+      "key": "fireflyMotion",
+      "type": "toggle",
+      "label": "萤火微光呼吸动效",
+      "desc": "控制星夜生态微光与思考态漂浮动画（自动遵循系统减少动效）",
+      "default": true
+    },
+    {
+      "key": "audio",
+      "type": "toggle",
+      "label": "轻柔露珠点击提示音",
+      "desc": "点击按钮与切换视图时播放柔和轻音（默认关闭）",
+      "default": false
+    },
+    {
+      "key": "accentColor",
+      "type": "color",
+      "label": "白昼植物主强调色",
+      "desc": "默认森林翡翠绿 #1f7a5a，可自定义为鼠尾草绿或蜂蜜琥珀",
+      "default": "#1f7a5a"
+    },
+    {
+      "key": "cornerRadius",
+      "type": "range",
+      "label": "液态有机圆角弧度",
+      "desc": "实时调整卡片、面板与控件的圆润程度",
+      "min": 6,
+      "max": 18,
+      "step": 2,
+      "unit": "px",
+      "default": 14
+    }
+  ]
+}

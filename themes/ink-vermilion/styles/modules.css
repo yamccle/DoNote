@@ -1,0 +1,164 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/binding.css 与 html[data-theme-pack="ink-vermilion"]。
+ * [OUTPUT]: 完成宣纸阅读净土护航、研究工坊砚台三态研墨助手、朱砂夹注 [E#] 徽章、写作台书案、知识脉络与题签空间页签样式。
+ * [POS]: themes/ink-vermilion 全业务模块样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 宣纸阅读净土区 ── */
+:root[data-theme-pack="ink-vermilion"] #reader.reader-enhanced {
+  --pdf-chrome: var(--iv-sidebar);
+  --pdf-canvas: var(--reader-bg);
+  --pdf-active: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --pdf-control-radius: 3px;
+}
+:root[data-theme-pack="ink-vermilion"] #reader.reader-enhanced .reader-chrome,
+:root[data-theme-pack="ink-vermilion"] #reader.reader-enhanced .pdf-unified-toolbar {
+  border-bottom: 1px solid var(--line);
+}
+:root[data-theme-pack="ink-vermilion"] #reader.reader-enhanced .reader-tab.active {
+  background: var(--surface);
+  border: 1px solid var(--iv-rule-line);
+  border-bottom-color: var(--surface);
+  border-radius: 3px 3px 0 0;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-theme-pack="ink-vermilion"] .pdf-page {
+  box-shadow: 0 0 0 1px var(--line), 0 6px 20px rgba(42, 34, 28, 0.10);
+  border-radius: 2px;
+}
+:root[data-theme-pack="ink-vermilion"] .pdf-reflow-article,
+:root[data-theme-pack="ink-vermilion"] .md-preview-body,
+:root[data-theme-pack="ink-vermilion"] .milkdown,
+:root[data-theme-pack="ink-vermilion"] .rich-editor,
+:root[data-theme-pack="ink-vermilion"] .web-reader-article {
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── 2. 研究工坊与砚台三态研墨助手 (.iv-studio-ink-bar) ── */
+:root[data-theme-pack="ink-vermilion"] #researchStudioDialog.research-studio-dialog {
+  background: var(--paper);
+  border: 1px solid var(--iv-rule-line);
+}
+:root[data-theme-pack="ink-vermilion"] .studio-context-strip,
+:root[data-theme-pack="ink-vermilion"] .studio-head,
+:root[data-theme-pack="ink-vermilion"] .studio-sources,
+:root[data-theme-pack="ink-vermilion"] .studio-tools {
+  background: var(--iv-sidebar);
+  border-color: var(--line);
+}
+:root[data-theme-pack="ink-vermilion"] .iv-studio-ink-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--iv-sidebar) 64%, var(--paper));
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-ink-medallion {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid var(--iv-rule-line);
+  background: var(--surface);
+  color: var(--ink);
+}
+@keyframes ivInkBreathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+:root[data-theme-pack="ink-vermilion"] .iv-studio-ink-bar[data-state="thinking"] .iv-ink-medallion {
+  animation: ivInkBreathe 1.4s ease-in-out infinite;
+  border-color: var(--iv-indigo);
+}
+:root[data-theme-pack="ink-vermilion"] .iv-studio-ink-bar[data-state="ready"] .iv-ink-medallion {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--iv-rule-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="ink-vermilion"] .iv-studio-ink-bar[data-state="thinking"] .iv-ink-medallion { animation: none; }
+}
+:root[data-theme-pack="ink-vermilion"] .iv-ink-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-ink-seal-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 2px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-ink-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+:root[data-theme-pack="ink-vermilion"] .studio-msg-assistant,
+:root[data-theme-pack="ink-vermilion"] .studio-card,
+:root[data-theme-pack="ink-vermilion"] .studio-empty,
+:root[data-theme-pack="ink-vermilion"] .agui-hitl-card {
+  border-radius: 4px;
+  border: 1px solid var(--iv-rule-soft);
+  background: var(--surface);
+  box-shadow: var(--iv-shadow-soft);
+}
+/* 古籍夹注式 [E#] 引用徽章 */
+:root[data-theme-pack="ink-vermilion"] .studio-cite,
+:root[data-theme-pack="ink-vermilion"] .evidence-cite-pill,
+:root[data-theme-pack="ink-vermilion"] .reader-ai-cite,
+:root[data-theme-pack="ink-vermilion"] .chip,
+:root[data-theme-pack="ink-vermilion"] .tag-pill {
+  border-radius: 2px !important;
+  border: 1px solid var(--iv-rule-line) !important;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface)) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+/* ── 3. 写作台、知识脉络、题签空间页签与 Toast ── */
+:root[data-theme-pack="ink-vermilion"] .ns-toolbar,
+:root[data-theme-pack="ink-vermilion"] .kt-topbar {
+  background: var(--iv-sidebar);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-ui-style="spatial"][data-theme-pack="ink-vermilion"] .spatial-tab-strip {
+  background: var(--iv-sidebar);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-ui-style="spatial"][data-theme-pack="ink-vermilion"] .spatial-tab {
+  border-radius: 3px !important;
+  border: 1px solid transparent;
+}
+:root[data-ui-style="spatial"][data-theme-pack="ink-vermilion"] .spatial-tab.is-active {
+  background: var(--surface);
+  border: 1px solid var(--iv-rule-line);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-theme-pack="ink-vermilion"] .toast,
+:root[data-theme-pack="ink-vermilion"] #toast,
+:root[data-theme-pack="ink-vermilion"] .window-tray,
+:root[data-theme-pack="ink-vermilion"] .task-tray {
+  border-radius: 4px !important;
+  border: 1px solid var(--iv-rule-line) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow-float) !important;
+}

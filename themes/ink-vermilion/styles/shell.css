@@ -1,0 +1,216 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/binding.css 与 html[data-theme-pack="ink-vermilion"]。
+ * [OUTPUT]: 实现生宣纸纹/夜读洒金画布、书斋顶栏、朱砂圆印激活导航（保持 fixed 不变）、以及文房治印牌与竹简进度条。
+ * [POS]: themes/ink-vermilion 工作台外壳与导航样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 生宣纸纹 / 星夜洒金画布（可开关） ── */
+:root[data-theme-pack="ink-vermilion"] body {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(var(--iv-grain) 1px, transparent 1px),
+    linear-gradient(125deg, rgba(185, 59, 47, 0.018) 0%, transparent 45%, rgba(38, 75, 115, 0.022) 100%);
+  background-size: 22px 22px, 100% 100%;
+}
+:root[data-theme="dark"][data-theme-pack="ink-vermilion"] body {
+  background-image:
+    radial-gradient(rgba(216, 179, 106, 0.11) 1px, transparent 1px),
+    radial-gradient(rgba(122, 164, 204, 0.06) 1px, transparent 1px);
+  background-size: 46px 46px, 68px 68px;
+  background-position: 0 0, 22px 26px;
+}
+:root[data-theme-pack="ink-vermilion"][data-tp-opt-paper-texture="false"] body {
+  background-image: none !important;
+}
+
+:root[data-theme-pack="ink-vermilion"] svg.dn-tp-svg {
+  flex: none;
+  display: inline-block;
+}
+
+/* ── 2. 书斋顶栏与品牌徽标 ── */
+:root[data-theme-pack="ink-vermilion"] .topbar {
+  background: color-mix(in srgb, var(--iv-sidebar) 88%, var(--surface)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-bottom: 1px solid var(--line) !important;
+  box-shadow: inset 0 -1px 0 var(--iv-rule-soft);
+}
+:root[data-theme-pack="ink-vermilion"] .workspace-brand-mark,
+:root[data-theme-pack="ink-vermilion"] .settings-foot-brand img {
+  padding: 2px;
+  border-radius: 3px;
+  background: var(--surface);
+  border: 1px solid var(--iv-rule-line);
+}
+:root[data-theme-pack="ink-vermilion"] .cmdk-hero-bar {
+  border-radius: 4px;
+  border: 1px solid var(--field-border);
+  background: var(--surface);
+}
+
+/* ── 3. 书斋侧栏（严守 position: fixed，绝不覆写） ── */
+:root[data-theme-pack="ink-vermilion"] #workspaceRail {
+  background: var(--iv-sidebar) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-right: 1px solid var(--line) !important;
+  box-shadow: inset -1px 0 0 var(--iv-rule-soft);
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-divider {
+  border: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--iv-rule-soft) 20%, var(--iv-rule-soft) 80%, transparent);
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-section-label {
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button:not(.rail-avatar) {
+  position: relative;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  color: var(--ink);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button:not(.rail-avatar):hover:not([aria-current]) {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  border-color: var(--line);
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button[aria-current="page"] {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--iv-rule-line) !important;
+  box-shadow: var(--iv-shadow-soft) !important;
+  font-weight: 700;
+}
+/* 激活态克制朱砂小圆印（夜间为描金圆点） */
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--iv-sidebar);
+  pointer-events: none;
+}
+
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button.rail-avatar {
+  border-radius: 4px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-initial {
+  border-radius: 3px;
+  background: var(--surface-soft);
+  border: 1px solid var(--iv-rule-line);
+  color: var(--accent);
+}
+
+/* ── 4. 左下角「文房治印牌 · Literati Seal」(.iv-seal-card) ── */
+:root[data-theme-pack="ink-vermilion"] .iv-seal-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 9px;
+  background: var(--surface);
+  border: 1px solid var(--iv-rule-line);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--iv-rule-soft), var(--iv-shadow-soft);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-seal-card:hover {
+  border-color: var(--accent);
+  background: var(--surface-soft);
+}
+:root[data-theme-pack="ink-vermilion"] .iv-seal-stamp {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+/* 白文阴刻模式 */
+:root[data-theme-pack="ink-vermilion"][data-tp-opt-seal-style="baiwen"] .iv-seal-stamp {
+  background: var(--accent);
+  color: var(--on-strong);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--on-strong) 30%, transparent);
+}
+:root[data-theme-pack="ink-vermilion"] .iv-seal-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-seal-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-seal-top strong {
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-seal-top span {
+  font-size: 12px;
+  color: var(--iv-indigo);
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* 10 片竹简刻度条 */
+:root[data-theme-pack="ink-vermilion"] .iv-bamboo-bar {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2.5px;
+  height: 9px;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-bamboo-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, #000000);
+  box-sizing: border-box;
+}
+:root[data-theme-pack="ink-vermilion"] .iv-bamboo-bar i.off {
+  background: var(--surface-soft);
+  border-color: var(--line);
+}
+
+@media (max-width: 1119px) {
+  :root[data-theme-pack="ink-vermilion"] .iv-seal-card { width: 38px; height: 38px; padding: 0; justify-content: center; box-shadow: none; }
+  :root[data-theme-pack="ink-vermilion"] .iv-seal-info { display: none; }
+  :root[data-theme-pack="ink-vermilion"] .iv-seal-stamp { width: 30px; height: 30px; font-size: 14px; }
+}
+:root[data-theme-pack="ink-vermilion"].spatial-rail-collapsed .iv-seal-card { width: 38px; height: 38px; padding: 0; justify-content: center; box-shadow: none; }
+:root[data-theme-pack="ink-vermilion"].spatial-rail-collapsed .iv-seal-info { display: none; }
+:root[data-theme-pack="ink-vermilion"].spatial-rail-collapsed .iv-seal-stamp { width: 30px; height: 30px; font-size: 14px; }
+
+:root[data-theme-pack="ink-vermilion"] .heat-cell,
+:root[data-theme-pack="ink-vermilion"] .activity-cell {
+  border-radius: 2px !important;
+}

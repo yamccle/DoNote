@@ -1,0 +1,176 @@
+/**
+ * [INPUT]: 依赖 styles/tokens.css、styles/controls.css 与 html[data-theme-pack="precision-lab"]。
+ * [OUTPUT]: 完成阅读净土护航、研究工坊三态示波信号控制台、精密等宽 [E#] 铭牌徽章、写作台激光标尺、知识脉络与空间通道页签样式。
+ * [POS]: themes/precision-lab 全业务模块样式层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── 1. 阅读净土区：外框仪器化，正文与公式 100% 纯净无网格 ── */
+:root[data-theme-pack="precision-lab"] #reader.reader-enhanced {
+  --pdf-chrome: var(--pl-sidebar);
+  --pdf-canvas: var(--reader-bg);
+  --pdf-active: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  --pdf-control-radius: 2px;
+}
+:root[data-theme-pack="precision-lab"] #reader.reader-enhanced .reader-chrome,
+:root[data-theme-pack="precision-lab"] #reader.reader-enhanced .pdf-unified-toolbar {
+  border-bottom: 1px solid var(--pl-hairline);
+}
+:root[data-theme-pack="precision-lab"] #reader.reader-enhanced .reader-tab.active {
+  background: var(--surface);
+  border: 1px solid var(--pl-border-strong);
+  border-bottom-color: var(--surface);
+  border-radius: 2px 2px 0 0;
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-theme-pack="precision-lab"] .pdf-page {
+  box-shadow: 0 0 0 1px var(--pl-hairline), 0 4px 14px rgba(18, 22, 26, 0.14);
+  border-radius: 1px;
+}
+:root[data-theme-pack="precision-lab"] .pdf-reflow-article,
+:root[data-theme-pack="precision-lab"] .md-preview-body,
+:root[data-theme-pack="precision-lab"] .milkdown,
+:root[data-theme-pack="precision-lab"] .rich-editor,
+:root[data-theme-pack="precision-lab"] .web-reader-article {
+  font-family: var(--font-ui);
+  background-image: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── 2. 研究工坊与三态示波信号控制台 (.pl-studio-signal-bar) ── */
+:root[data-theme-pack="precision-lab"] #researchStudioDialog.research-studio-dialog {
+  background: var(--paper);
+  border: 1.5px solid var(--pl-border-strong);
+}
+:root[data-theme-pack="precision-lab"] .studio-context-strip,
+:root[data-theme-pack="precision-lab"] .studio-head,
+:root[data-theme-pack="precision-lab"] .studio-sources,
+:root[data-theme-pack="precision-lab"] .studio-tools {
+  background: var(--pl-sidebar);
+  border-color: var(--pl-hairline);
+}
+:root[data-theme-pack="precision-lab"] .pl-studio-signal-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  background: var(--pl-lcd-bg);
+  border-bottom: 1px solid var(--pl-lcd-border);
+  color: var(--pl-lcd-ink);
+  flex: none;
+}
+:root[data-theme-pack="precision-lab"] .pl-signal-scope {
+  width: 64px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--pl-lcd-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+@keyframes plWaveScan {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-16px); }
+}
+:root[data-theme-pack="precision-lab"] .pl-studio-signal-bar[data-state="thinking"] .pl-wave-svg {
+  animation: plWaveScan 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-pack="precision-lab"] .pl-studio-signal-bar[data-state="thinking"] .pl-wave-svg { animation: none; }
+}
+:root[data-theme-pack="precision-lab"] .pl-signal-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+:root[data-theme-pack="precision-lab"] .pl-signal-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 2px;
+  border: 1px solid var(--pl-lcd-border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+:root[data-theme-pack="precision-lab"] .pl-studio-signal-bar[data-state="ready"] .pl-signal-badge {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+:root[data-theme-pack="precision-lab"] .pl-studio-signal-bar[data-state="thinking"] .pl-signal-badge {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:root[data-theme-pack="precision-lab"] .pl-signal-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pl-lcd-muted);
+  font-size: 12px;
+}
+:root[data-theme-pack="precision-lab"] .studio-msg-assistant,
+:root[data-theme-pack="precision-lab"] .studio-card,
+:root[data-theme-pack="precision-lab"] .studio-empty,
+:root[data-theme-pack="precision-lab"] .agui-hitl-card {
+  border-radius: 3px;
+  border: 1px solid var(--pl-hairline);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 var(--pl-bevel-hi), var(--pl-shadow-panel);
+}
+:root[data-theme-pack="precision-lab"] .studio-cite,
+:root[data-theme-pack="precision-lab"] .evidence-cite-pill,
+:root[data-theme-pack="precision-lab"] .reader-ai-cite,
+:root[data-theme-pack="precision-lab"] .chip,
+:root[data-theme-pack="precision-lab"] .tag-pill {
+  border-radius: 2px !important;
+  border: 1px solid var(--pl-border-strong) !important;
+  background: var(--surface-soft) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+:root[data-theme-pack="precision-lab"] .studio-cite:hover,
+:root[data-theme-pack="precision-lab"] .evidence-cite-pill:hover {
+  background: var(--strong) !important;
+  color: var(--on-strong) !important;
+  border-color: var(--strong) !important;
+}
+
+/* ── 3. 写作台、知识脉络、空间仪器通道标签与 Toast ── */
+:root[data-theme-pack="precision-lab"] .ns-toolbar,
+:root[data-theme-pack="precision-lab"] .kt-topbar {
+  background: var(--pl-sidebar);
+  border-bottom: 1px solid var(--pl-hairline);
+}
+:root[data-ui-style="spatial"][data-theme-pack="precision-lab"] .spatial-tab-strip {
+  background: var(--pl-sidebar);
+  border-bottom: 1px solid var(--pl-hairline);
+}
+:root[data-ui-style="spatial"][data-theme-pack="precision-lab"] .spatial-tab {
+  border-radius: 2px !important;
+  border: 1px solid transparent;
+  font-family: var(--font-ui);
+}
+:root[data-ui-style="spatial"][data-theme-pack="precision-lab"] .spatial-tab.is-active {
+  background: var(--surface);
+  border: 1px solid var(--pl-border-strong);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+:root[data-theme-pack="precision-lab"] .toast,
+:root[data-theme-pack="precision-lab"] #toast,
+:root[data-theme-pack="precision-lab"] .window-tray,
+:root[data-theme-pack="precision-lab"] .task-tray {
+  border-radius: 3px !important;
+  border: 1.5px solid var(--pl-border-strong) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow-float) !important;
+}

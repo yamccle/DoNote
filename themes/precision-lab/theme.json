@@ -1,0 +1,128 @@
+{
+  "$schema": "../../docs/theme-pack-v1.schema.json",
+  "schemaVersion": 1,
+  "id": "precision-lab",
+  "name": "瑞士精密仪器室 · Precision Lab",
+  "version": "1.0.0",
+  "author": "DoNote Official",
+  "description": "Dieter Rams 阳极氧化铝光学实验室 × 磷光青绿示波器暗室 · 20 枚零重复工程线框图标、机械微动控件、十字校准角标与科研遥测仪 LCD 挂件",
+  "minAppVersion": "26.1174.0",
+  "preview": "preview.svg",
+  "styles": [
+    "styles/tokens.css",
+    "styles/controls.css",
+    "styles/shell.css",
+    "styles/modules.css"
+  ],
+  "scripts": [
+    "runtime.js"
+  ],
+  "swatch": {
+    "primary": "#ff4f17",
+    "accent": "#34f5c5",
+    "surface": "#f1f2ee",
+    "shape": "rounded"
+  },
+  "chrome": {
+    "light": {
+      "background": "#e6e8e2",
+      "text": "#191c1f",
+      "accent": "#ff4f17",
+      "divider": "#c5c8c1"
+    },
+    "dark": {
+      "background": "#091017",
+      "text": "#e4f3ef",
+      "accent": "#34f5c5",
+      "divider": "#21384d"
+    }
+  },
+  "splash": {
+    "label": "精密仪器室 · Precision Lab",
+    "duration": 2400,
+    "festive": false,
+    "subtitle": "P R E C I S I O N   L A B  ·  示 波 校 准",
+    "inkLight": ["#191c1f", "#4a5056", "#ff4f17", "#1e7e5a"],
+    "inkDark": ["#e4f3ef", "#34f5c5", "#f5b041", "#57a6ff"],
+    "goldLight": "#ff4f17",
+    "goldDark": "#34f5c5",
+    "snowLight": "rgba(25, 28, 31, 0.22)",
+    "snowDark": "rgba(52, 245, 197, 0.54)",
+    "bokehLight": ["rgba(255,79,23,0.12)", "rgba(30,126,90,0.10)"],
+    "bokehDark": ["rgba(52,245,197,0.16)", "rgba(245,176,65,0.12)"],
+    "subLight": "#393e44",
+    "subDark": "#34f5c5"
+  },
+  "options": [
+    {
+      "key": "gridStyle",
+      "type": "select",
+      "label": "工程坐标网格",
+      "desc": "切换主画布的毫米级坐标网格、十字标点或纯哑光铝面",
+      "default": "fine",
+      "choices": [
+        { "value": "fine", "label": "细毫米坐标网格（默认）" },
+        { "value": "cross", "label": "精密十字标点" },
+        { "value": "none", "label": "纯哑光仪器面" }
+      ]
+    },
+    {
+      "key": "panelCraft",
+      "type": "select",
+      "label": "面板机加工风格",
+      "desc": "切换博朗哑光平框、内凹仪表槽或蓝图双线框",
+      "default": "braun",
+      "choices": [
+        { "value": "braun", "label": "博朗哑光铝平框（默认）" },
+        { "value": "recessed", "label": "内凹仪表槽" },
+        { "value": "wireframe", "label": "工程蓝图强线框" }
+      ]
+    },
+    {
+      "key": "indexNumbers",
+      "type": "toggle",
+      "label": "侧栏等宽通道编号",
+      "desc": "在侧栏栏目右侧显示 01–08 极简等宽通道编号",
+      "default": true
+    },
+    {
+      "key": "crosshairCorners",
+      "type": "toggle",
+      "label": "卡片十字校准角标",
+      "desc": "在主卡片对角叠加 6px 精密校准角标，悬停点亮",
+      "default": true
+    },
+    {
+      "key": "telemetryDeck",
+      "type": "toggle",
+      "label": "科研遥测仪与工坊信号台",
+      "desc": "侧栏显示真实数据 LCD 遥测仪，研究工坊显示三态示波信号栏",
+      "default": true
+    },
+    {
+      "key": "audio",
+      "type": "toggle",
+      "label": "轻柔微动开关提示音",
+      "desc": "点击按键与拨动开关时播放极短促机械提示音（默认关闭）",
+      "default": false
+    },
+    {
+      "key": "accentColor",
+      "type": "color",
+      "label": "白昼仪器主强调色",
+      "desc": "自由替换博朗国际橙主按钮与焦点校准色（默认 #ff4f17）",
+      "default": "#ff4f17"
+    },
+    {
+      "key": "shadowDepth",
+      "type": "range",
+      "label": "面板立体偏移深度",
+      "desc": "调节硬件按键与面板的硬朗层次投影（0px 为极简平铺）",
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "unit": "px",
+      "default": 2
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180" role="img" aria-label="松烟雅集书斋昼夜双态预览">
+  <!-- Day Left: Xuan Paper & Vermilion Lines -->
+  <rect x="0" y="0" width="160" height="180" fill="#f7f3ea"/>
+  <rect x="0" y="0" width="46" height="180" fill="#efe8da"/>
+  <line x1="46" y1="0" x2="46" y2="180" stroke="#d8cbb8" stroke-width="1"/>
+  <rect x="6" y="10" width="34" height="12" rx="2" fill="#fcfaf4" stroke="#c86b5e" stroke-width="0.9"/>
+  <circle cx="10" cy="16" r="2.2" fill="#b93b2f"/>
+  <rect x="15" y="15" width="19" height="2" fill="#1e252e"/>
+  <rect x="8" y="30" width="24" height="2" fill="#5d646b"/>
+  <rect x="8" y="40" width="28" height="2" fill="#5d646b"/>
+  <rect x="8" y="50" width="20" height="2" fill="#5d646b"/>
+  <!-- Seal Badge (Day) -->
+  <rect x="5" y="138" width="36" height="32" rx="3" fill="#fcfaf4" stroke="#c86b5e" stroke-width="0.9"/>
+  <rect x="8" y="143" width="14" height="14" rx="1.5" fill="none" stroke="#b93b2f" stroke-width="1.3"/>
+  <rect x="11" y="146" width="8" height="2" fill="#b93b2f"/>
+  <rect x="14" y="146" width="2" height="8" fill="#b93b2f"/>
+  <rect x="25" y="145" width="12" height="2.5" fill="#1e252e"/>
+  <rect x="25" y="151" width="10" height="2" fill="#264b73"/>
+  <rect x="8" y="162" width="3" height="4" fill="#b93b2f"/>
+  <rect x="13" y="162" width="3" height="4" fill="#b93b2f"/>
+  <rect x="18" y="162" width="3" height="4" fill="#b93b2f"/>
+  <rect x="23" y="162" width="3" height="4" fill="#3b7355"/>
+  <rect x="28" y="162" width="3" height="4" fill="#d8cbb8"/>
+  <rect x="33" y="162" width="3" height="4" fill="#d8cbb8"/>
+  <!-- Day Double-Ruled Card -->
+  <rect x="56" y="14" width="94" height="68" rx="3" fill="#fcfaf4" stroke="#c86b5e" stroke-width="1"/>
+  <rect x="59" y="17" width="88" height="62" rx="2" fill="none" stroke="#c86b5e" stroke-opacity="0.45" stroke-width="0.7"/>
+  <!-- 4-stitch marks -->
+  <line x1="56" y1="26" x2="60" y2="26" stroke="#264b73" stroke-width="1"/>
+  <line x1="56" y1="40" x2="60" y2="40" stroke="#264b73" stroke-width="1"/>
+  <line x1="56" y1="54" x2="60" y2="54" stroke="#264b73" stroke-width="1"/>
+  <line x1="56" y1="68" x2="60" y2="68" stroke="#264b73" stroke-width="1"/>
+  <rect x="66" y="25" width="44" height="4" fill="#1e252e"/>
+  <rect x="66" y="36" width="70" height="2.5" fill="#5d646b"/>
+  <rect x="66" y="44" width="58" height="2.5" fill="#7c828a"/>
+  <rect x="66" y="58" width="28" height="12" rx="2" fill="#b93b2f"/>
+  <rect x="100" y="58" width="34" height="12" rx="2" fill="#f2ebdc" stroke="#d8cbb8" stroke-width="0.8"/>
+  <rect x="56" y="94" width="94" height="72" rx="3" fill="#fcfaf4" stroke="#c86b5e" stroke-width="1"/>
+  <rect x="59" y="97" width="88" height="66" rx="2" fill="none" stroke="#c86b5e" stroke-opacity="0.45" stroke-width="0.7"/>
+  <rect x="66" y="106" width="50" height="3.5" fill="#264b73"/>
+  <rect x="66" y="118" width="72" height="2.5" fill="#5d646b"/>
+  <rect x="66" y="126" width="60" height="2.5" fill="#5d646b"/>
+  <circle cx="136" cy="148" r="7" fill="none" stroke="#b93b2f" stroke-width="1.2"/>
+  <rect x="134" y="145" width="4" height="6" fill="#b93b2f"/>
+
+  <!-- Night Right: Pine-Soot Ink & Gold Leaf -->
+  <rect x="160" y="0" width="160" height="180" fill="#121821"/>
+  <line x1="160" y1="0" x2="160" y2="180" stroke="#d8b36a" stroke-width="1.4"/>
+  <!-- Gold flecks -->
+  <circle cx="182" cy="10" r="0.9" fill="#d8b36a" fill-opacity="0.5"/>
+  <circle cx="294" cy="90" r="1" fill="#d8b36a" fill-opacity="0.45"/>
+  <circle cx="238" cy="172" r="0.9" fill="#d8b36a" fill-opacity="0.5"/>
+  <!-- Night Gilded Card -->
+  <rect x="172" y="16" width="136" height="70" rx="3" fill="#171f2b" stroke="#8e7442" stroke-width="1"/>
+  <rect x="175" y="19" width="130" height="64" rx="2" fill="none" stroke="#d8b36a" stroke-opacity="0.4" stroke-width="0.7"/>
+  <rect x="184" y="29" width="58" height="4" fill="#ece4d3"/>
+  <rect x="184" y="41" width="106" height="2.5" fill="#9aa2ae"/>
+  <rect x="184" y="49" width="88" height="2.5" fill="#778294"/>
+  <rect x="184" y="63" width="38" height="12" rx="2" fill="#d8b36a"/>
+  <rect x="230" y="63" width="44" height="12" rx="2" fill="#131a25" stroke="#8e7442" stroke-width="0.8"/>
+  <!-- Night Seal & Bamboo Card -->
+  <rect x="172" y="98" width="136" height="68" rx="3" fill="#171f2b" stroke="#8e7442" stroke-width="1"/>
+  <rect x="175" y="101" width="130" height="62" rx="2" fill="none" stroke="#d8b36a" stroke-opacity="0.4" stroke-width="0.7"/>
+  <rect x="184" y="112" width="24" height="24" rx="2" fill="#d8b36a"/>
+  <rect x="189" y="117" width="14" height="3" fill="#121821"/>
+  <rect x="194" y="117" width="3" height="14" fill="#121821"/>
+  <rect x="218" y="114" width="48" height="4" fill="#ece4d3"/>
+  <rect x="218" y="125" width="76" height="2.5" fill="#7aa4cc"/>
+  <rect x="184" y="146" width="10" height="7" fill="#d8b36a"/>
+  <rect x="197" y="146" width="10" height="7" fill="#d8b36a"/>
+  <rect x="210" y="146" width="10" height="7" fill="#d8b36a"/>
+  <rect x="223" y="146" width="10" height="7" fill="#69b38a"/>
+  <rect x="236" y="146" width="10" height="7" fill="#2c3645"/>
+</svg>

@@ -1,0 +1,165 @@
+/**
+ * [INPUT]: 依赖 html[data-theme-pack="solarpunk-conservatory"]、data-theme、data-ui-style 与 Style Settings --tp-opt-* 令牌。
+ * [OUTPUT]: 定义「晨露玻璃花房 · Solarpunk Conservatory」白昼晨露温室与星夜荧光生态舱双时空语义色板与设置中心令牌。
+ * [POS]: themes/solarpunk-conservatory 外置皮肤包令牌层。
+ * [PROTOCOL]: Update this header on change, then check docs/THEME-SDK.md
+ */
+
+/* ── Day Mode: 晨露玻璃花房 · 薄荷磨砂玻璃 × 森林翡翠 × 蜂蜜琥珀 ── */
+:root[data-theme-pack="solarpunk-conservatory"],
+:root[data-ui-style="spatial"][data-theme-pack="solarpunk-conservatory"] {
+  --dn-chrome-bg: #e6f0ea;
+  --sc-sidebar: rgba(232, 243, 237, 0.86);
+  --sc-glass-blur: var(--tp-opt-glass-blur, 10px);
+  --sc-radius: var(--tp-opt-corner-radius, 14px);
+  --sc-radius-ctrl: max(6px, calc(var(--sc-radius) - 4px));
+  --sc-specular: rgba(255, 255, 255, 0.88);
+  --sc-border-glass: color-mix(in srgb, var(--strong) 22%, transparent);
+  --sc-border-strong: color-mix(in srgb, var(--strong) 44%, transparent);
+  --sc-amber: #d9932e;
+  --sc-amber-soft: rgba(217, 147, 46, 0.20);
+  --sc-glow-a: rgba(245, 210, 135, 0.28);
+  --sc-glow-b: rgba(31, 122, 90, 0.14);
+  --sc-shadow-glass: 0 8px 24px rgba(20, 52, 38, 0.08), 0 1px 2px rgba(20, 52, 38, 0.06);
+
+  --paper: #edf5f0;
+  --bg: #edf5f0;
+  --surface: rgba(252, 255, 253, 0.88);
+  --surface-soft: rgba(232, 243, 237, 0.84);
+  --surface-muted: rgba(232, 243, 237, 0.84);
+  --surface-hover: rgba(220, 238, 229, 0.92);
+  --ink: #142921;
+  --text: #142921;
+  --text-soft: #315246;
+  --muted: #4b6d60;
+  --line: rgba(31, 122, 90, 0.20);
+  --field-border: rgba(31, 122, 90, 0.30);
+  --strong: var(--tp-opt-accent-color, #1f7a5a);
+  --on-strong: #ffffff;
+  --strong-hover: color-mix(in srgb, var(--strong) 88%, #000000);
+  --accent: var(--tp-opt-accent-color, #1f7a5a);
+  --orange: #d9932e;
+  --info: #226f8f;
+  --ok: #1f7a5a;
+  --green: #1f7a5a;
+  --purple: #64599c;
+  --warn: #c47e1c;
+  --danger-ink: #c6483e;
+  --cover: #e1efe7;
+  --reader-bg: #ebf3ee;
+  --pdf-paper: #fbfdfb;
+  --heat-1: #cbead9;
+  --heat-2: #6dc49a;
+  --heat-3: #1f7a5a;
+  --scrim: rgba(14, 34, 26, 0.42);
+
+  --radius-control: var(--sc-radius-ctrl);
+  --radius-card: var(--sc-radius);
+  --radius-float: calc(var(--sc-radius) + 4px);
+  --shadow-card: 0 6px 20px rgba(20, 52, 38, 0.08);
+  --shadow-xs: 0 2px 6px rgba(20, 52, 38, 0.06);
+  --shadow-card-hover: 0 10px 28px rgba(20, 52, 38, 0.13);
+  --shadow-float: 0 18px 46px rgba(14, 34, 26, 0.20);
+
+  --glass-bg: rgba(232, 243, 237, 0.86);
+  --glass-bg-strong: rgba(252, 255, 253, 0.94);
+  --glass-border: rgba(31, 122, 90, 0.22);
+  --aurora-a: rgba(31, 122, 90, 0.10);
+  --aurora-b: rgba(217, 147, 46, 0.10);
+  --aurora-glow: 0 0 0 1px rgba(31, 122, 90, 0.28), 0 8px 22px rgba(20, 52, 38, 0.10);
+}
+
+/* ── Night Mode: 深海荧光生态舱 · 午夜松林深绿 × 生物荧光青 × 萤火暖金 ── */
+:root[data-theme="dark"][data-theme-pack="solarpunk-conservatory"],
+:root[data-theme="dark"][data-ui-style="spatial"][data-theme-pack="solarpunk-conservatory"] {
+  --dn-chrome-bg: #091412;
+  --sc-sidebar: rgba(10, 22, 20, 0.86);
+  --sc-glass-blur: var(--tp-opt-glass-blur, 10px);
+  --sc-radius: var(--tp-opt-corner-radius, 14px);
+  --sc-radius-ctrl: max(6px, calc(var(--sc-radius) - 4px));
+  --sc-specular: rgba(142, 250, 228, 0.24);
+  --sc-border-glass: rgba(75, 232, 200, 0.22);
+  --sc-border-strong: rgba(75, 232, 200, 0.48);
+  --sc-amber: #f3be5a;
+  --sc-amber-soft: rgba(243, 190, 90, 0.18);
+  --sc-glow-a: rgba(75, 232, 200, 0.15);
+  --sc-glow-b: rgba(243, 190, 90, 0.10);
+  --sc-shadow-glass: 0 10px 28px rgba(0, 0, 0, 0.44), 0 1px 2px rgba(0, 0, 0, 0.34);
+
+  --paper: #0b1715;
+  --bg: #0b1715;
+  --surface: rgba(16, 35, 32, 0.84);
+  --surface-soft: rgba(12, 27, 24, 0.84);
+  --surface-muted: rgba(12, 27, 24, 0.84);
+  --surface-hover: rgba(23, 49, 44, 0.90);
+  --ink: #e1f6f0;
+  --text: #e1f6f0;
+  --text-soft: #b3d8ce;
+  --muted: #84b0a4;
+  --line: rgba(75, 232, 200, 0.20);
+  --field-border: rgba(75, 232, 200, 0.30);
+  --strong: #4be8c8;
+  --on-strong: #06201a;
+  --strong-hover: #70f0d6;
+  --accent: #4be8c8;
+  --orange: #f3be5a;
+  --info: #62c4e8;
+  --ok: #4be8c8;
+  --green: #4be8c8;
+  --purple: #b1a0e8;
+  --warn: #f3be5a;
+  --danger-ink: #f27c72;
+  --cover: #0f211e;
+  --reader-bg: #0a1513;
+  --pdf-paper: #f3f7f5;
+  --heat-1: #16463d;
+  --heat-2: #289681;
+  --heat-3: #4be8c8;
+  --scrim: rgba(4, 10, 9, 0.78);
+
+  --shadow-card: 0 8px 26px rgba(0, 0, 0, 0.42);
+  --shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.30);
+  --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.56);
+  --shadow-float: 0 20px 52px rgba(0, 0, 0, 0.68);
+
+  --glass-bg: rgba(10, 22, 20, 0.86);
+  --glass-bg-strong: rgba(16, 35, 32, 0.94);
+  --glass-border: rgba(75, 232, 200, 0.26);
+  --aurora-a: rgba(75, 232, 200, 0.12);
+  --aurora-b: rgba(243, 190, 90, 0.10);
+  --aurora-glow: 0 0 0 1px rgba(75, 232, 200, 0.36), 0 10px 26px rgba(0, 0, 0, 0.46);
+}
+
+/* ── 设置中心专属令牌 ── */
+:root[data-theme-pack="solarpunk-conservatory"] #desktopSettings {
+  --st-sidebar-bg: #e4f0e9;
+  --st-main-bg: #edf5f0;
+  --st-card-bg: #fafdfb;
+  --st-border: rgba(31, 122, 90, 0.22);
+  --st-row-divider: rgba(31, 122, 90, 0.12);
+  --st-nav-active-bg: #fafdfb;
+  --st-nav-hover-bg: rgba(250, 253, 251, 0.72);
+  --st-seg-track: #dcebe2;
+  --st-seg-active-bg: #fafdfb;
+  --st-pill-bg: #e7f3ec;
+  --st-pill-hover: #d8eadf;
+  --st-choice-active-bg: color-mix(in srgb, var(--strong) 10%, transparent);
+  --st-choice-active-border: var(--strong);
+  --st-choice-active-ink: #142921;
+}
+:root[data-theme="dark"][data-theme-pack="solarpunk-conservatory"] #desktopSettings {
+  --st-sidebar-bg: #0a1614;
+  --st-main-bg: #0b1715;
+  --st-card-bg: #112421;
+  --st-border: rgba(75, 232, 200, 0.22);
+  --st-row-divider: rgba(75, 232, 200, 0.12);
+  --st-nav-active-bg: #112421;
+  --st-nav-hover-bg: rgba(23, 49, 44, 0.78);
+  --st-seg-track: #081210;
+  --st-seg-active-bg: #17312c;
+  --st-pill-bg: #0d1d1a;
+  --st-pill-hover: #17312c;
+  --st-choice-active-bg: rgba(75, 232, 200, 0.14);
+  --st-choice-active-border: #4be8c8;
+  --st-choice-active-ink: #e1f6f0;
+}

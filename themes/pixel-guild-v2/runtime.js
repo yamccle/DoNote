@@ -8,8 +8,9 @@
 
 window.DoNoteThemeSDK?.register('pixel-guild-v2', {
   mount(ctx) {
+    let sid = 0;
     const svg = (size, cls, body) =>
-      `<svg class="dn-tp-svg${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
+      `<svg data-ic="pg2-${++sid}" class="dn-tp-svg${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`;
 
     const PX = {
       /* ---------------- 侧栏 8 大视图图标（零重复） ---------------- */
