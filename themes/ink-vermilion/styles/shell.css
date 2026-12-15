@@ -101,42 +101,43 @@
   pointer-events: none;
 }
 
-:root[data-theme-pack="ink-vermilion"] #workspaceRail button.rail-avatar {
+/* ── 4. 左下角统一身份治印卡（松烟雅集融合版） ── */
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-profile-dock {
   border-radius: 4px !important;
-  border: 1px solid var(--line) !important;
+  border: 1px solid var(--iv-rule-line) !important;
   background: var(--surface) !important;
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--iv-rule-soft), var(--iv-shadow-soft) !important;
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button.rail-avatar {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail button.rail-growth-strip {
+  border-top: 1px dashed var(--iv-rule-soft) !important;
+}
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-initial,
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-skin-emblem {
+  border-radius: 3px;
 }
 :root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-initial {
-  border-radius: 3px;
   background: var(--surface-soft);
   border: 1px solid var(--iv-rule-line);
   color: var(--accent);
 }
-
-/* ── 4. 左下角「文房治印牌 · Literati Seal」(.iv-seal-card) ── */
-:root[data-theme-pack="ink-vermilion"] .iv-seal-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  margin-top: 6px;
-  padding: 8px 9px;
-  background: var(--surface);
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-lv-pill {
+  border-radius: 3px;
   border: 1px solid var(--iv-rule-line);
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--iv-rule-soft), var(--iv-shadow-soft);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-  box-sizing: border-box;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
 }
-:root[data-theme-pack="ink-vermilion"] .iv-seal-card:hover {
-  border-color: var(--accent);
-  background: var(--surface-soft);
+:root[data-theme-pack="ink-vermilion"] #workspaceRail .rail-growth-title {
+  color: var(--iv-indigo);
+  font-weight: 700;
 }
 :root[data-theme-pack="ink-vermilion"] .iv-seal-stamp {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex: none;
   display: grid;
   place-items: center;
@@ -145,48 +146,29 @@
   background: var(--surface);
   color: var(--accent);
   font-weight: 800;
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-sizing: border-box;
 }
-/* 白文阴刻模式 */
 :root[data-theme-pack="ink-vermilion"][data-tp-opt-seal-style="baiwen"] .iv-seal-stamp {
   background: var(--accent);
   color: var(--on-strong);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--on-strong) 30%, transparent);
 }
-:root[data-theme-pack="ink-vermilion"] .iv-seal-info {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
-:root[data-theme-pack="ink-vermilion"] .iv-seal-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
+:root[data-theme-pack="ink-vermilion"] .rail-growth-badge-mini .iv-seal-stamp {
+  width: 18px;
+  height: 18px;
   font-size: 12px;
-  line-height: 1.2;
+  border-width: 1px;
+  box-shadow: none;
 }
-:root[data-theme-pack="ink-vermilion"] .iv-seal-top strong {
-  font-family: var(--font-mono);
-  font-weight: 800;
-  color: var(--ink);
-  white-space: nowrap;
-}
-:root[data-theme-pack="ink-vermilion"] .iv-seal-top span {
-  font-size: 12px;
-  color: var(--iv-indigo);
-  font-weight: 700;
-  white-space: nowrap;
-}
-/* 10 片竹简刻度条 */
 :root[data-theme-pack="ink-vermilion"] .iv-bamboo-bar {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  gap: 2.5px;
-  height: 9px;
+  gap: 2px;
+  width: 100%;
+  height: 8px;
 }
 :root[data-theme-pack="ink-vermilion"] .iv-bamboo-bar i {
   display: block;
@@ -200,15 +182,6 @@
   background: var(--surface-soft);
   border-color: var(--line);
 }
-
-@media (max-width: 1119px) {
-  :root[data-theme-pack="ink-vermilion"] .iv-seal-card { width: 38px; height: 38px; padding: 0; justify-content: center; box-shadow: none; }
-  :root[data-theme-pack="ink-vermilion"] .iv-seal-info { display: none; }
-  :root[data-theme-pack="ink-vermilion"] .iv-seal-stamp { width: 30px; height: 30px; font-size: 14px; }
-}
-:root[data-theme-pack="ink-vermilion"].spatial-rail-collapsed .iv-seal-card { width: 38px; height: 38px; padding: 0; justify-content: center; box-shadow: none; }
-:root[data-theme-pack="ink-vermilion"].spatial-rail-collapsed .iv-seal-info { display: none; }
-:root[data-theme-pack="ink-vermilion"].spatial-rail-collapsed .iv-seal-stamp { width: 30px; height: 30px; font-size: 14px; }
 
 :root[data-theme-pack="ink-vermilion"] .heat-cell,
 :root[data-theme-pack="ink-vermilion"] .activity-cell {

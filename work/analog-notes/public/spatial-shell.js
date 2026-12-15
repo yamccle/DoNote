@@ -545,8 +545,8 @@
       lbl.textContent = tr(railCollapsed ? '展开侧栏' : '收起侧栏');
       btn.append(ico, lbl);
       btn.onclick = () => setRailCollapsed(!railCollapsed, { manual: true });
-      const avatar = rail.querySelector('.rail-avatar');
-      if (avatar) avatar.before(btn);
+      const anchor = rail.querySelector('.rail-profile-dock') || rail.querySelector('.rail-avatar');
+      if (anchor) anchor.before(btn);
       else rail.append(btn);
     }
     if (typeof view !== 'undefined') syncJournalGroupActive(view);

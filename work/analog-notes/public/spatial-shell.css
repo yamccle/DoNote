@@ -537,6 +537,9 @@
 :root[data-ui-style="spatial"].spatial-rail-collapsed .shell { margin-left: 56px !important; }
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-label,
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-sublabel,
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-user-meta,
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-lv-pill,
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-growth-strip,
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-chevron,
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-count,
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-section-label,
@@ -545,9 +548,13 @@
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail button {
   justify-content: center; padding: 6px !important; width: 40px;
 }
-:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-avatar {
-  width: 40px; padding: 4px !important; justify-content: center;
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-profile-dock {
+  width: 42px; align-items: center; border-radius: 10px;
 }
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-avatar {
+  width: 40px; min-height: 40px; padding: 4px !important; justify-content: center;
+}
+:root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRail .rail-mini-progress { display: block; }
 :root[data-ui-style="spatial"].spatial-rail-collapsed #workspaceRailTip {
   background: var(--glass-bg-strong); color: var(--ink); border: 1px solid var(--line);
   box-shadow: var(--shadow-card-hover); backdrop-filter: blur(12px);

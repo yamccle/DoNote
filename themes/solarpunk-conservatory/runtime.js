@@ -105,38 +105,18 @@ window.DoNoteThemeSDK?.register('solarpunk-conservatory', {
       return TERRARIUM_STAGES[4];
     }
 
-    function syncTerrarium() {
-      const rail = document.getElementById('workspaceRail');
-      const existing = document.getElementById('scTerrariumCard');
-      if (!ctx.getPref('terrarium', true) || !rail) {
-        existing?.remove();
-        return;
-      }
-      const s = ctx.getScholarStats();
-      const stage = pickStage(s.level);
-      let card = existing;
-      if (!card) {
-        card = document.createElement('button');
-        card.type = 'button';
-        card.id = 'scTerrariumCard';
-        card.className = 'sc-terrarium-card';
-        card.addEventListener('click', () => {
-          if (ctx.getPref('audio', false)) ctx.playBlip('chime');
-          if (window.DoNoteAchievements?.openHall) window.DoNoteAchievements.openHall();
-          else document.querySelector('#workspaceRail [data-rail-view="pinned"]')?.click();
-        });
-      }
-      const avatarBtn = rail.querySelector('button.rail-avatar');
-      if (avatarBtn && card.nextElementSibling !== avatarBtn) rail.insertBefore(card, avatarBtn);
-      else if (!avatarBtn && card.parentElement !== rail) rail.append(card);
-
-      const widthPct = Math.max(s.pct > 0 ? 10 : 0, Math.min(100, s.pct));
-      card.title = `知识生态瓶 · ${stage.label}期 · LV.${s.level}（经验 ${s.exp}）\n记录 ${s.records} · 文献 ${s.resources} · 精读 ${s.notes} · 已解决 ${s.solved} · 活跃 ${s.activeDays} 天 · 成就 ${s.unlockedAch} 枚`;
-      card.setAttribute('aria-label', `知识生态瓶 ${stage.label}期 LV.${s.level}，成长进度 ${s.pct}%`);
-      card.innerHTML =
-        `<span class="sc-jar-frame" aria-hidden="true">${stage.svg}</span>` +
-        `<span class="sc-ter-info"><span class="sc-ter-top"><strong>LV.${s.level}</strong><span>${stage.label}</span></span>` +
-        `<span class="sc-vein-track" aria-hidden="true"><i class="sc-vein-fill" style="width:${widthPct}%"></i></span></span>`;
+    function registerProfileSkin() {
+      ctx.setProfileCardSkin?.({
+        titles: TERRARIUM_STAGES.map(st => st.label),
+        enabled: () => ctx.getPref('terrarium', true),
+        renderEmblem: s => `<span class="sc-jar-frame">${pickStage(s.level).svg}</span>`,
+        renderMeter: s => {
+          const widthPct = Math.max(s.pct > 0 ? 10 : 0, Math.min(100, s.pct));
+          return `<span class="sc-vein-track" aria-hidden="true"><i class="sc-vein-fill" style="width:${widthPct}%"></i></span>`;
+        },
+        renderSubMeta: s => pickStage(s.level).label,
+        onClick: () => { if (ctx.getPref('audio', false)) ctx.playBlip('chime'); }
+      });
     }
 
     function syncStudioFirefly() {
@@ -184,7 +164,7 @@ window.DoNoteThemeSDK?.register('solarpunk-conservatory', {
       raf = 0;
       watchStudio();
       syncIcons();
-      syncTerrarium();
+      ctx.refreshProfileCard?.();
       syncStudioFirefly();
     }
 
@@ -211,6 +191,7 @@ window.DoNoteThemeSDK?.register('solarpunk-conservatory', {
     window.addEventListener('donote-theme-pack-pref', onPref);
     document.addEventListener('workspace-records-changed', schedule);
     document.addEventListener('click', onClick, { passive: true });
+    registerProfileSkin();
 
     ctx.onCleanup(() => {
       if (raf) cancelAnimationFrame(raf);
@@ -220,7 +201,6 @@ window.DoNoteThemeSDK?.register('solarpunk-conservatory', {
       window.removeEventListener('donote-theme-pack-pref', onPref);
       document.removeEventListener('workspace-records-changed', schedule);
       document.removeEventListener('click', onClick);
-      document.getElementById('scTerrariumCard')?.remove();
       document.getElementById('scStudioFireflyBar')?.remove();
     });
 

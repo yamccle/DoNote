@@ -73,45 +73,24 @@ window.DoNoteThemeSDK?.register('precision-lab', {
       }
     }
 
-    function syncTelemetry() {
-      const rail = document.getElementById('workspaceRail');
-      const existing = document.getElementById('plTelemetryCard');
-      if (!ctx.getPref('telemetryDeck', true) || !rail) {
-        existing?.remove();
-        return;
-      }
-      const s = ctx.getScholarStats();
-      const rank = RANKS[Math.min(RANKS.length - 1, Math.floor((s.level - 1) / 3))];
-      let card = existing;
-      if (!card) {
-        card = document.createElement('button');
-        card.type = 'button';
-        card.id = 'plTelemetryCard';
-        card.className = 'pl-telemetry-card';
-        card.addEventListener('click', () => {
-          if (ctx.getPref('audio', false)) ctx.playBlip('chime');
-          if (window.DoNoteAchievements?.openHall) window.DoNoteAchievements.openHall();
-          else document.querySelector('#workspaceRail [data-rail-view="pinned"]')?.click();
-        });
-      }
-      const avatarBtn = rail.querySelector('button.rail-avatar');
-      if (avatarBtn && card.nextElementSibling !== avatarBtn) rail.insertBefore(card, avatarBtn);
-      else if (!avatarBtn && card.parentElement !== rail) rail.append(card);
-
-      const filled = Math.max(s.pct > 0 ? 1 : 0, Math.round((s.pct / 100) * 12));
+    function buildVuBar(pct) {
+      const filled = Math.max(pct > 0 ? 1 : 0, Math.round((pct / 100) * 12));
       let vu = '<div class="pl-vu-bar" aria-hidden="true">';
       for (let i = 0; i < 12; i++) {
         const cls = i >= filled ? 'off' : (i >= 10 ? 'hi' : (i >= 7 ? 'mid' : ''));
         vu += `<i${cls ? ' class="' + cls + '"' : ''}></i>`;
       }
-      vu += '</div>';
+      return vu + '</div>';
+    }
 
-      card.title = `${rank} · LV.${s.level}（经验 ${s.exp}）\n记录 ${s.records} · 文献 ${s.resources} · 精读 ${s.notes} · 已解决 ${s.solved} · 活跃 ${s.activeDays} 天 · 成就 ${s.unlockedAch} 枚`;
-      card.setAttribute('aria-label', `科研遥测仪 LV.${s.level} ${rank}，进度 ${s.pct}%`);
-      card.innerHTML =
-        `<div class="pl-tel-top"><span class="pl-tel-head"><i class="pl-tel-led" aria-hidden="true"></i><span class="pl-tel-lv">LV.${s.level}</span></span><span class="pl-tel-rank">${rank}</span></div>` +
-        vu +
-        `<div class="pl-tel-meta"><span>REC ${s.records}</span><span>D${s.activeDays}</span></div>`;
+    function registerProfileSkin() {
+      ctx.setProfileCardSkin?.({
+        titles: RANKS,
+        enabled: () => ctx.getPref('telemetryDeck', true),
+        renderEmblem: s => `<span class="pl-lcd-emblem"><i class="pl-tel-led"></i><span>D${s.activeDays}</span></span>`,
+        renderMeter: s => buildVuBar(s.pct),
+        onClick: () => { if (ctx.getPref('audio', false)) ctx.playBlip('chime'); }
+      });
     }
 
     function syncStudioSignal() {
@@ -159,7 +138,7 @@ window.DoNoteThemeSDK?.register('precision-lab', {
       raf = 0;
       watchStudio();
       syncIcons();
-      syncTelemetry();
+      ctx.refreshProfileCard?.();
       syncStudioSignal();
     }
 
@@ -186,6 +165,7 @@ window.DoNoteThemeSDK?.register('precision-lab', {
     window.addEventListener('donote-theme-pack-pref', onPref);
     document.addEventListener('workspace-records-changed', schedule);
     document.addEventListener('click', onClick, { passive: true });
+    registerProfileSkin();
 
     ctx.onCleanup(() => {
       if (raf) cancelAnimationFrame(raf);
@@ -195,7 +175,6 @@ window.DoNoteThemeSDK?.register('precision-lab', {
       window.removeEventListener('donote-theme-pack-pref', onPref);
       document.removeEventListener('workspace-records-changed', schedule);
       document.removeEventListener('click', onClick);
-      document.getElementById('plTelemetryCard')?.remove();
       document.getElementById('plStudioSignalBar')?.remove();
     });
 

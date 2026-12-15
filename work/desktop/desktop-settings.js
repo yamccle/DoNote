@@ -165,6 +165,35 @@
     setTimeout(syncAchievementToggle, 120);
   }
 
+  const growthToggle = document.getElementById('desktopProfileGrowthToggle');
+  const syncGrowthToggle = () => {
+    if (!growthToggle || !window.DoNoteScholar) return;
+    growthToggle.setAttribute('aria-checked', String(window.DoNoteScholar.isGrowthEnabled()));
+  };
+  if (growthToggle) {
+    syncGrowthToggle();
+    growthToggle.addEventListener('click', event => {
+      event.stopPropagation();
+      if (!window.DoNoteScholar) return;
+      const next = window.DoNoteScholar.setGrowthEnabled(!window.DoNoteScholar.isGrowthEnabled());
+      syncGrowthToggle();
+      if (typeof toast === 'function') toast(next ? '已开启侧栏账户卡成长等级展示' : '已切换为精简账户卡');
+    });
+    window.addEventListener('donote-profile-growth-change', syncGrowthToggle);
+  }
+  const emblemModeSel = document.getElementById('desktopProfileEmblemMode');
+  if (emblemModeSel && window.DoNoteScholar) {
+    emblemModeSel.value = window.DoNoteScholar.getEmblemMode();
+    emblemModeSel.addEventListener('change', () => {
+      window.DoNoteScholar.setEmblemMode(emblemModeSel.value);
+      syncVisualChoices();
+    });
+    window.addEventListener('donote-profile-emblem-change', () => {
+      emblemModeSel.value = window.DoNoteScholar.getEmblemMode();
+      syncVisualChoices();
+    });
+  }
+
   const langSel = document.getElementById('desktopLanguage');
   if (langSel && window.DoNoteI18n) {
     langSel.value = window.DoNoteI18n.getLang();

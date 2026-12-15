@@ -107,6 +107,14 @@
     '砂岩': 'Sandstone',
 
     // 外置皮肤包与 Pixel Guild
+    '侧栏账户卡展示成长等级': 'Show Growth Level on Profile Card',
+    '将真实经验等级与进度条原生融入左下角个人档案卡，点击直达成就殿宇': 'Integrate real EXP level and progress bar into the bottom-left profile card',
+    '外置皮肤侧栏徽章样式': 'Theme Pack Profile Emblem',
+    '启用外置皮肤时，左侧 34px 徽章位展示皮肤动态化身或保留个人头像': 'Show theme mascot/emblem or keep your initial avatar when a theme pack is active',
+    '皮肤徽章': 'Theme Emblem',
+    '保留头像': 'Keep Avatar',
+    '已开启侧栏账户卡成长等级展示': 'Profile card growth level enabled',
+    '已切换为精简账户卡': 'Switched to minimal profile card',
     '外置皮肤包（支持热更新）': 'External Theme Packs (Hot-Reload)',
     '导入 ZIP': 'Import ZIP',
     '云端同步': 'Cloud Sync',

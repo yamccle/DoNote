@@ -173,6 +173,7 @@
   }
 
   function computeScholarStats() {
+    if (window.DoNoteScholar?.getStats) return window.DoNoteScholar.getStats();
     const profile = typeof window.activeProfile === 'function' ? window.activeProfile() : null;
     const allRecs = Array.isArray(profile?.records) ? profile.records.filter(r => !r.flashcardKind) : [];
     const resources = allRecs.filter(r => r.type === 'resource').length;
@@ -215,6 +216,7 @@
       try { registeredScripts.get(activePackId)?.unmount?.(); } catch {}
     }
     while (activeCleanups.length) { try { activeCleanups.pop()(); } catch {} }
+    window.DoNoteScholar?.clearProfileCardSkin?.(activePackId);
     restoreSwappedIcons();
     document.querySelectorAll('script[data-donote-theme-script]').forEach(el => el.remove());
   }
@@ -241,7 +243,9 @@
       getPref: (key, fallback) => getThemePref(pack.id, key, fallback),
       setPref: (key, val) => setThemePref(pack.id, key, val),
       swapIcon: swapIconLossless, restoreIcons: restoreSwappedIcons,
-      playBlip, getScholarStats: computeScholarStats, toast: showToast
+      playBlip, getScholarStats: computeScholarStats, toast: showToast,
+      setProfileCardSkin: spec => window.DoNoteScholar?.setProfileCardSkin?.(spec ? { ...spec, themeId: pack.id } : null),
+      refreshProfileCard: () => window.DoNoteScholar?.syncProfileDock?.()
     };
   }
 

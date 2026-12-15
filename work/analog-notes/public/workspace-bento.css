@@ -93,37 +93,101 @@
   font-weight: 650;
   box-shadow: none;
 }
-#workspaceRail .rail-user-meta, #workspaceRail .rail-chevron { display: none; }
+#workspaceRail .rail-user-meta, #workspaceRail .rail-chevron, #workspaceRail .rail-growth-strip { display: none; }
+#workspaceRail .rail-profile-dock {
+  display: flex; flex-direction: column; align-items: center;
+  width: 36px; margin-top: 6px; padding: 0; border-radius: 10px;
+}
 #workspaceRail button.rail-avatar {
+  position: relative;
   width: 36px; height: 36px; padding: 0 !important; border: 0 !important;
   border-radius: 8px !important; background: transparent !important; box-shadow: none !important;
 }
+#workspaceRail .rail-emblem-slot {
+  flex: none; width: 32px; height: 32px; display: grid; place-items: center; position: relative;
+}
 #workspaceRail .rail-initial {
-  flex: none; width: 28px; height: 28px; border-radius: 8px;
+  flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
   background: color-mix(in srgb, var(--accent) 13%, var(--surface-soft));
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
   color: var(--accent); font-size: 13px; font-weight: 700;
 }
+#workspaceRail .rail-skin-emblem {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; overflow: hidden;
+}
+#workspaceRail .rail-skin-emblem[hidden], #workspaceRail .rail-initial[hidden] { display: none !important; }
+#workspaceRail .rail-mini-progress {
+  position: absolute; left: 4px; right: 4px; bottom: 1px; height: 3px; border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 75%, transparent); overflow: hidden; pointer-events: none;
+}
+#workspaceRail .rail-mini-progress > i {
+  display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 220ms ease;
+}
+#workspaceRail .rail-profile-dock[data-growth-enabled="false"] .rail-mini-progress { display: none; }
+#workspaceRail:has(#pgScholarCard) .rail-growth-strip,
+#workspaceRail:has(#pgScholarCard) .rail-lv-pill,
+#workspaceRail:has(#pgScholarCard) .rail-mini-progress { display: none !important; }
 @media (min-width: 1120px) {
+  #workspaceRail .rail-profile-dock {
+    width: 100%; align-items: stretch; margin-top: 8px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: var(--surface-soft); overflow: hidden;
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  }
+  #workspaceRail .rail-profile-dock:hover { border-color: var(--field-border); }
+  #workspaceRail .rail-mini-progress { display: none; }
   #workspaceRail button.rail-avatar {
-    display: flex !important; align-items: center; justify-content: flex-start; gap: 9px;
-    width: 100%; height: auto; min-height: 46px; margin-top: 8px; padding: 6px 9px !important;
-    border: 1px solid var(--line) !important; border-radius: 12px !important;
-    background: var(--surface-soft) !important;
-    transition: border-color 150ms ease, background-color 150ms ease;
+    display: flex !important; align-items: center; justify-content: flex-start; gap: 8px;
+    width: 100%; height: auto; min-height: 44px; margin-top: 0 !important; padding: 6px 8px !important;
+    border: 0 !important; border-radius: 0 !important; background: transparent !important;
+    transition: background-color 150ms ease;
   }
-  #workspaceRail button.rail-avatar:hover {
-    border-color: var(--field-border) !important;
-    background: var(--surface-hover) !important;
-  }
+  #workspaceRail button.rail-avatar:hover { background: var(--surface-hover) !important; }
   #workspaceRail .rail-user-meta { display: grid; gap: 1px; min-width: 0; flex: 1; text-align: start; }
-  #workspaceRail .rail-user-meta .rail-label { font-size: 13px; font-weight: 650; color: var(--ink); line-height: 1.28; }
+  #workspaceRail .rail-user-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  #workspaceRail .rail-user-meta .rail-label {
+    font-size: 13px; font-weight: 650; color: var(--ink); line-height: 1.25;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #workspaceRail .rail-lv-pill {
+    flex: none; padding: 1px 5px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+    color: var(--accent); font-family: var(--font-mono); font-size: 12px; font-weight: 700; line-height: 1.15;
+  }
+  #workspaceRail .rail-lv-pill[hidden] { display: none !important; }
   #workspaceRail .rail-sublabel {
     display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.28;
+    font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.25;
   }
   #workspaceRail .rail-chevron { display: grid; place-items: center; flex: none; color: var(--muted); }
   #workspaceRail .rail-chevron svg { width: 13px !important; height: 13px !important; }
+  #workspaceRail button.rail-growth-strip {
+    display: flex !important; align-items: center; gap: 6px; width: 100%; height: auto; min-height: 26px;
+    margin: 0; padding: 4px 9px 6px !important; border: 0 !important;
+    border-top: 1px dashed color-mix(in srgb, var(--line) 82%, transparent) !important;
+    border-radius: 0 !important; background: transparent !important; box-shadow: none !important;
+    cursor: pointer; text-align: start; transition: background-color 150ms ease;
+  }
+  #workspaceRail button.rail-growth-strip[hidden] { display: none !important; }
+  #workspaceRail button.rail-growth-strip:hover { background: var(--surface-hover) !important; }
+  #workspaceRail .rail-growth-badge-mini {
+    flex: none; width: 18px; height: 18px; display: grid; place-items: center; overflow: hidden;
+  }
+  #workspaceRail .rail-growth-badge-mini[hidden] { display: none !important; }
+  #workspaceRail .rail-growth-badge-mini svg { width: 16px !important; height: 16px !important; }
+  #workspaceRail .rail-growth-meter {
+    flex: 1; min-width: 44px; height: 6px; border-radius: 999px;
+    background: color-mix(in srgb, var(--line) 65%, var(--surface)); overflow: hidden; display: flex; align-items: center;
+  }
+  #workspaceRail .rail-growth-meter[data-custom="1"] { height: auto; background: transparent; border-radius: 0; overflow: visible; }
+  #workspaceRail .rail-growth-fill {
+    display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width 240ms ease;
+  }
+  #workspaceRail .rail-growth-title {
+    flex: none; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 12px; font-weight: 600; color: var(--text-soft); line-height: 1.2;
+  }
 }
 
 /* ── 3. 紧凑可跳转栏目统计条 & 右侧 7天活跃图 ── */

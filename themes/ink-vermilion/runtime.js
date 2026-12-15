@@ -79,41 +79,24 @@ window.DoNoteThemeSDK?.register('ink-vermilion', {
       }
     }
 
-    function syncSealCard() {
-      const rail = document.getElementById('workspaceRail');
-      const existing = document.getElementById('ivSealCard');
-      if (!ctx.getPref('sealBadge', true) || !rail) {
-        existing?.remove();
-        return;
-      }
-      const s = ctx.getScholarStats();
-      const tier = TIERS[Math.min(TIERS.length - 1, Math.floor((s.level - 1) / 3))];
-      let card = existing;
-      if (!card) {
-        card = document.createElement('button');
-        card.type = 'button';
-        card.id = 'ivSealCard';
-        card.className = 'iv-seal-card';
-        card.addEventListener('click', () => {
-          if (ctx.getPref('audio', false)) ctx.playBlip('chime');
-          if (window.DoNoteAchievements?.openHall) window.DoNoteAchievements.openHall();
-          else document.querySelector('#workspaceRail [data-rail-view="pinned"]')?.click();
-        });
-      }
-      const avatarBtn = rail.querySelector('button.rail-avatar');
-      if (avatarBtn && card.nextElementSibling !== avatarBtn) rail.insertBefore(card, avatarBtn);
-      else if (!avatarBtn && card.parentElement !== rail) rail.append(card);
-
-      const filled = Math.max(s.pct > 0 ? 1 : 0, Math.round(s.pct / 10));
+    function buildBambooBar(pct) {
+      const filled = Math.max(pct > 0 ? 1 : 0, Math.round(pct / 10));
       let bar = '<div class="iv-bamboo-bar" aria-hidden="true">';
       for (let i = 0; i < 10; i++) bar += i < filled ? '<i></i>' : '<i class="off"></i>';
-      bar += '</div>';
+      return bar + '</div>';
+    }
 
-      card.title = `${tier.title} · LV.${s.level}（经验 ${s.exp}）\n记录 ${s.records} · 文献 ${s.resources} · 精读 ${s.notes} · 已解决 ${s.solved} · 活跃 ${s.activeDays} 天 · 成就 ${s.unlockedAch} 枚`;
-      card.setAttribute('aria-label', `文房治印牌 ${tier.title} LV.${s.level}，进度 ${s.pct}%`);
-      card.innerHTML =
-        `<span class="iv-seal-stamp" aria-hidden="true">${tier.glyph}</span>` +
-        `<span class="iv-seal-info"><span class="iv-seal-top"><strong>LV.${s.level}</strong><span>${tier.title}</span></span>${bar}</span>`;
+    function registerProfileSkin() {
+      ctx.setProfileCardSkin?.({
+        titles: TIERS.map(t => t.title),
+        enabled: () => ctx.getPref('sealBadge', true),
+        renderEmblem: s => {
+          const tier = TIERS[Math.min(TIERS.length - 1, Math.floor((s.level - 1) / 3))];
+          return `<span class="iv-seal-stamp">${tier.glyph}</span>`;
+        },
+        renderMeter: s => buildBambooBar(s.pct),
+        onClick: () => { if (ctx.getPref('audio', false)) ctx.playBlip('chime'); }
+      });
     }
 
     function syncStudioInk() {
@@ -161,7 +144,7 @@ window.DoNoteThemeSDK?.register('ink-vermilion', {
       raf = 0;
       watchStudio();
       syncIcons();
-      syncSealCard();
+      ctx.refreshProfileCard?.();
       syncStudioInk();
     }
 
@@ -188,6 +171,7 @@ window.DoNoteThemeSDK?.register('ink-vermilion', {
     window.addEventListener('donote-theme-pack-pref', onPref);
     document.addEventListener('workspace-records-changed', schedule);
     document.addEventListener('click', onClick, { passive: true });
+    registerProfileSkin();
 
     ctx.onCleanup(() => {
       if (raf) cancelAnimationFrame(raf);
@@ -197,7 +181,6 @@ window.DoNoteThemeSDK?.register('ink-vermilion', {
       window.removeEventListener('donote-theme-pack-pref', onPref);
       document.removeEventListener('workspace-records-changed', schedule);
       document.removeEventListener('click', onClick);
-      document.getElementById('ivSealCard')?.remove();
       document.getElementById('ivStudioInkBar')?.remove();
     });
 

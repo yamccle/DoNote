@@ -62,19 +62,32 @@ function renderWorkspaceRail(items){
   treeBtn.onclick=()=>{hideWorkspaceRailTip();window.DoNoteKnowledgeTree?.open()};
   rail.append(treeBtn);
   const spacer=document.createElement('div');spacer.className='rail-spacer';rail.append(spacer);
+  const dock=document.createElement('div');dock.className='rail-profile-dock';dock.dataset.railProfileDock='true';
   const avatar=document.createElement('button');avatar.type='button';avatar.className='icon-button rail-avatar';avatar.dataset.railView='account';
+  const emblemSlot=document.createElement('span');emblemSlot.className='rail-emblem-slot';emblemSlot.setAttribute('aria-hidden','true');
   const initial=document.createElement('span');initial.className='rail-initial';initial.textContent=Array.from(label)[0]||'A';
+  const skinEmblem=document.createElement('span');skinEmblem.className='rail-skin-emblem';skinEmblem.hidden=true;
+  emblemSlot.append(initial,skinEmblem);
   const metaWrap=document.createElement('span');metaWrap.className='rail-user-meta';
+  const userTop=document.createElement('span');userTop.className='rail-user-top';
   const accountName=document.createElement('span');accountName.className='rail-label';accountName.textContent=label;
+  const lvPill=document.createElement('span');lvPill.className='rail-lv-pill';lvPill.textContent='LV.1';
+  userTop.append(accountName,lvPill);
   const accountRole=document.createElement('small');accountRole.className='rail-sublabel';accountRole.textContent=profile?.role||'切换工作台';
-  metaWrap.append(accountName,accountRole);
+  metaWrap.append(userTop,accountRole);
   const chevron=document.createElement('span');chevron.className='rail-chevron';chevron.setAttribute('aria-hidden','true');
   chevron.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5.5 4.5 3.5 3.5-3.5 3.5"/></svg>';
-  avatar.append(initial,metaWrap,chevron);
+  const miniProg=document.createElement('span');miniProg.className='rail-mini-progress';miniProg.setAttribute('aria-hidden','true');
+  miniProg.innerHTML='<i></i>';
+  avatar.append(emblemSlot,metaWrap,chevron,miniProg);
   avatar.title=label+(profile?.role?' · '+profile.role:'')+'（点击切换账户）';
   avatar.setAttribute('aria-label','当前账户：'+label+'，点击切换账户');
   avatar.onclick=()=>{const users=$('usersBtn');if(users)users.click()};
-  rail.append(avatar);
+  const growthBtn=document.createElement('button');growthBtn.type='button';growthBtn.className='rail-growth-strip';growthBtn.dataset.railGrowth='true';
+  growthBtn.innerHTML='<span class="rail-growth-badge-mini" hidden aria-hidden="true"></span><span class="rail-growth-meter" aria-hidden="true"><i class="rail-growth-fill"></i></span><span class="rail-growth-title">见习研者</span>';
+  dock.append(avatar,growthBtn);
+  rail.append(dock);
+  window.DoNoteScholar?.syncProfileDock?.();
  }
  for(const button of rail.querySelectorAll('[data-rail-view]')){
   if(button.dataset.railView===view)button.setAttribute('aria-current','page');

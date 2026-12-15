@@ -164,8 +164,10 @@ window.DoNoteThemeSDK?.register('my-custom-skin', {
     // ctx.swapIcon(el, svg)  无损替换图标（卸载时自动隐藏替代槽并恢复原图标）
     // ctx.restoreIcons()     手动恢复被 swapIcon 替换的全部图标
     // ctx.playBlip(kind)     播放内置轻柔 8-bit 合成音效（'click' | 'chime'，自动遵循系统减少动态偏好）
-    // ctx.getScholarStats()  返回 { level, exp, pct, records, resources, notes, solved, activeDays, unlockedAch }
-    // ctx.toast(msg)         调用主工作台底部轻量提示
+    // ctx.getScholarStats()        返回 { level, exp, curFloor, nextCeil, nextExpGap, pct, tierIndex, defaultTitle, records, resources, notes, solved, activeDays, unlockedAch }
+    // ctx.setProfileCardSkin(spec) 声明式接管主程序左下角「统一身份成长卡」插槽（{ titles, renderEmblem, renderMeter, renderSubMeta, enabled, onClick }），卸载时宿主自动还原原版，禁止另起第二张重复卡片
+    // ctx.refreshProfileCard()     当皮肤 Style Settings 变更时手动触发统一身份成长卡重绘
+    // ctx.toast(msg)               调用主工作台底部轻量提示
     // ctx.onCleanup(fn)      注册卸载 / 热重载时必执行的清理回调
 
     const onPref = e => { if (e.detail?.themeId === ctx.id) { /* 响应设置开关 */ } };
