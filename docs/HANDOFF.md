@@ -27,8 +27,9 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r182 / 26.1215.002**（`outputs/r182/`；**仅发布 `r181 → r182` 增量补丁**，新增 `OnlineUpdateFeed.cs` 与 `LocalUpdate.cs` 免限流更新链，优先通过 `HEAD /releases/latest`、`raw.githubusercontent.com`、`releases.atom` 与 Releases CDN RSA-2048 签名清单及 `HEAD Content-Length` 规划单跳/多跳更新路径，彻底消除共享 IP 下 `api.github.com` 触发 `403 rate limit exceeded` 失败，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
-- 上一版本 **r181 / 26.1215.001**（`outputs/r181/`；为 PC 端「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌」双模式零知识登录与单飞 401 自动续签/熔断保护，扩展 C# 宿主 DPAPI 凭据结构与 `/api/auth/*` 原生代理，修复 `ThemePackSync.cs` 皮肤云同步路由，并升级服务端 `server.mjs` 将会话 SHA-256 摘要持久化至 `state.json`）。
+- 最新发布 **r183 / 26.1215.003**（`outputs/r183/`；**仅发布 `r182 → r183` 增量补丁**，将 PC 原版侧栏账户卡与 6 维真实经验成长系统原生融为统一身份成长卡 `scholar-progress.js` / `window.DoNoteScholar`，向 `DoNoteThemeSDK` 开放 `setProfileCardSkin` 声明式插槽并在设置「通用」支持成长等级与徽章模式切换；随包首发并全量接入新插槽的 4 套昼夜双态旗舰外置皮肤包：`pixel-guild-v2` 像素书院 2.0、`precision-lab` 瑞士精密仪器室、`ink-vermilion` 松烟雅集书斋、`solarpunk-conservatory` 晨露玻璃花房，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
+- 上一版本 **r182 / 26.1215.002**（`outputs/r182/`；**仅发布 `r181 → r182` 增量补丁**，新增 `OnlineUpdateFeed.cs` 与 `LocalUpdate.cs` 免限流更新链，优先通过 `HEAD /releases/latest`、`raw.githubusercontent.com`、`releases.atom` 与 Releases CDN RSA-2048 签名清单及 `HEAD Content-Length` 规划单跳/多跳更新路径，彻底消除共享 IP 下 `api.github.com` 触发 `403 rate limit exceeded` 失败）。
+- 历史版本 **r181 / 26.1215.001**（`outputs/r181/`；为 PC 端「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌」双模式零知识登录与单飞 401 自动续签/熔断保护，扩展 C# 宿主 DPAPI 凭据结构与 `/api/auth/*` 原生代理，修复 `ThemePackSync.cs` 皮肤云同步路由，并升级服务端 `server.mjs` 将会话 SHA-256 摘要持久化至 `state.json`）。
 - 恢复基线 `source-baseline-recovered` 指向 `7913398`。
 - 在线更新清单由仓库外离线私钥（默认 `..\.donote-signing\release-signing-private.xml` 或环境变量 `DONOTE_RELEASE_SIGNING_KEY`）执行 `RSA-2048 + SHA-256` 签名，宿主内嵌公钥强制验签。
 - 签名私钥已于 2026-12-03 恢复并置于 `H:\WorkSpace\.donote-signing\`（仓库外，默认路径直接可用）；已核验 Modulus/Exponent 与宿主内嵌公钥一致。**严禁**复制进仓库或提交。

@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r182%20(v26.1215.002)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r182)
+[![Latest Release](https://img.shields.io/badge/Release-r183%20(v26.1215.003)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r183)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,9 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r182`（`v26.1215.002` · 彻底消除 GitHub 更新检查 403 限流报错）
+## 最新版本亮点：`r183`（`v26.1215.003` · 统一身份成长卡与四套旗舰外置皮肤包首发）
 
-> **[r182 · v26.1215.002](https://github.com/yamccle/DoNote/releases/tag/r182)** 为 `r181 → r182` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r181` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r183 · v26.1215.003](https://github.com/yamccle/DoNote/releases/tag/r183)** 为 `r182 → r183` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r182` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+
+- **统一身份成长卡与 Theme SDK v1.1 插槽融合（`r183`）**：将左下角原版账户卡与 6 维真实经验成长等级原生合二为一（新增公共成长服务 `scholar-progress.js`，支持展开态分区交互、56px 折叠态 3px 迷你进度条、设置中开关成长等级与「皮肤徽章 / 保留头像」切换）；向外置皮肤开放声明式插槽 `ctx.setProfileCardSkin`，彻底消除双卡重复；随包首发并全量接入新插槽的 4 套昼夜双态外置皮肤：**像素书院 2.0 (`pixel-guild-v2`)**、**瑞士精密仪器室 (`precision-lab`)**、**松烟雅集书斋 (`ink-vermilion`)**、**晨露玻璃花房 (`solarpunk-conservatory`)**（每套均含 20 枚零重复定制图标、专属成长徽章/进度条与研究工坊三态助手）。
 
 - **彻底根治 GitHub 更新检查 `403 (rate limit exceeded)`（`r182`）**：新增免 API 限流发现模块 `OnlineUpdateFeed.cs` 与 `LocalUpdate.cs` 双轨升级策略——检查最新正式版与单跳增量升级优先走 `HEAD /releases/latest`、`raw.githubusercontent.com`、`releases.atom` 与 Releases CDN 签名清单 `DoNote-*-release.json`（**0 次**消耗 `api.github.com` 60 次/小时配额），多跳升级链自动通过 CDN 签名清单 + `HEAD Content-Length` 并行回溯规划且强制通过 `UpdateSignature.cs` RSA-2048 验签；对 403/429 限流立即熔断不空耗重试。
 - **PC 端多端协同零知识账号登录与单飞自动续签（`r181`）**：在「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌（Bearer Token）」双模式切换器（明文密码永不上传，零知识派生同时驱动本地 E2EE 端到端加密，并兼容存量 Bearer Token 配置）；新增独立认证层 `sync-auth.js` 与 Windows C# 宿主 `auth-login / auth-logout / probe-health` 代理，支持 12 小时提前续签、多路并发 401 单飞自动恢复与改密/限流即时熔断；修复 `ThemePackSync.cs` 云端皮肤同步接口路径并接入自动续签；服务端 `server.mjs` 将会话按 SHA-256 摘要随 `state.json` 持久化，重启容器三端均不掉线。

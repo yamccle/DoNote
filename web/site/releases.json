@@ -1,9 +1,9 @@
 {
-  "latestTag": "r182",
-  "latestVersion": "26.1215.002",
+  "latestTag": "r183",
+  "latestVersion": "26.1215.003",
   "latestDate": "2026-12-15",
-  "latestSummary": "新增免 GitHub API 限流更新发现链，彻底根治 403 rate limit exceeded 检查更新失败",
-  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r182",
+  "latestSummary": "统一身份成长卡与 Theme SDK v1.1 插槽原生融合，随包首发像素书院 2.0 / 精密仪器室 / 松烟雅集 / 晨露花房四套旗舰外置皮肤",
+  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r183",
   "fullBaselineTag": "r172",
   "fullBaselineVersion": "26.1172.0118",
   "fullBaselineUrl": "https://github.com/yamccle/DoNote/releases/tag/r172",
@@ -15,7 +15,7 @@
       "sizeLabel": "1.01 GB",
       "url": "https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe",
       "sha256": "96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000",
-      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1215.002。"
+      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1215.003。"
     },
     "portable": {
       "name": "DoNote-Windows-x64-r172.zip",
@@ -27,10 +27,10 @@
       "notes": "零系统写入，Data/ 与 models/ 全量随目录携带；适合移动硬盘与多机跨环境科研工作流。"
     },
     "patch": {
-      "name": "r181 → r182 (v26.1215.002) 增量补丁",
-      "sizeLabel": "~433 KB",
-      "url": "https://github.com/yamccle/DoNote/releases/tag/r182",
-      "notes": "已安装 r172–r181 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
+      "name": "r182 → r183 (v26.1215.003) 增量补丁",
+      "sizeLabel": "~745 KB",
+      "url": "https://github.com/yamccle/DoNote/releases/tag/r183",
+      "notes": "已安装 r172–r182 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
     }
   }
 }
