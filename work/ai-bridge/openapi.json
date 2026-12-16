@@ -592,7 +592,7 @@
     "/v1/files": {
       "post": {
         "operationId": "uploadAttachment",
-        "description": "Requires files:write. Send raw file bytes (up to 100 MiB), then reference the returned ID in a task.",
+        "description": "Requires files:write. Send raw file bytes (up to 2048 MiB), then reference the returned ID in a task.",
         "parameters": [
           {
             "name": "X-File-Name",

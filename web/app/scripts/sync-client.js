@@ -21,12 +21,13 @@ export function getWebDeviceId() {
 }
 
 export class SyncClient {
-  constructor({ baseUrl, token, passphrase, profileId = '', isWebSession = false }) {
+  constructor({ baseUrl, token, passphrase, profileId = '', isWebSession = false, sessionExpiresAt = 0 }) {
     this.baseUrl = normalizeBaseUrl(baseUrl);
     this.token = String(token || '').trim();
     this.passphrase = String(passphrase || '').trim();
     this.profileId = String(profileId || '').trim();
     this.isWebSession = !!isWebSession;
+    this.sessionExpiresAt = Number(sessionExpiresAt || 0);
     this.deviceId = getWebDeviceId();
     this.deviceName = 'DoNote Private Web (' + (navigator.platform || 'Browser') + ')';
     this.cursor = 0;
@@ -43,10 +44,12 @@ export class SyncClient {
     if (!cleanUser || !cleanPass) throw new Error('请输入账号和密码。');
 
     const authHash = await deriveWebAuthHash(cleanUser, cleanPass);
+    const deviceId = getWebDeviceId();
+    const deviceName = 'DoNote Private Web (' + (navigator.platform || 'Browser') + ')';
     const res = await fetch(cleanBase + '/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: cleanUser, authHash })
+      body: JSON.stringify({ username: cleanUser, authHash, clientType: 'web', deviceId, deviceName })
     });
     const text = await res.text();
     let data = null;
@@ -54,12 +57,14 @@ export class SyncClient {
     if (!res.ok || !data?.token) {
       throw new Error(data?.error || `登录失败（HTTP ${res.status}）`);
     }
+    const parsedExp = data.expiresAt ? Date.parse(data.expiresAt) : 0;
     return new SyncClient({
       baseUrl: cleanBase,
       token: data.token,
       passphrase: cleanPass,
       profileId,
-      isWebSession: true
+      isWebSession: true,
+      sessionExpiresAt: Number.isFinite(parsedExp) ? parsedExp : 0
     });
   }
 
@@ -86,7 +91,12 @@ export class SyncClient {
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch {}
-    if (!res.ok) throw new Error(data?.error || `同步请求失败（HTTP ${res.status}）`);
+    if (!res.ok) {
+      const err = new Error(data?.error || `同步请求失败（HTTP ${res.status}）`);
+      err.status = res.status;
+      if (data?.code) err.code = data.code;
+      throw err;
+    }
     return data;
   }
 
@@ -271,7 +281,7 @@ export class SyncClient {
             signal: ctrl.signal
           });
           if (res.status === 401 || res.status === 403) {
-            onStateChange?.('idle');
+            onStateChange?.('auth_expired');
             return;
           }
           if (!res.ok || !res.body) {

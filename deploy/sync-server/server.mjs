@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、DONOTE_WEB_USER、DONOTE_WEB_AUTH_VERIFIER、DONOTE_WEB_SESSION_TTL_DAYS、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
- * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health、零知识账号会话（SHA-256 摘要持久化落盘）/api/auth/* 与鉴权保护的 /api/sync/v1/* 接口，原子落盘状态与去重附件。
+ * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、DONOTE_WEB_USER、DONOTE_WEB_AUTH_VERIFIER、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
+ * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health、分端零知识账号会话（Web 3h / App 90d、DATA_DIR/sessions.json 持久化）/api/auth/* 与鉴权保护的 /api/sync/v1/* 接口。
  * [POS]: 自建 Linux / 阿里云 ECS 极轻量容器服务端入口，零第三方 npm 依赖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,39 +21,17 @@ const downloadTickets = new Map(); // ticket -> { fileName, expiresAt }
 const SYNC_TOKEN = String(process.env.DONOTE_SYNC_TOKEN || '').trim();
 const WEB_USER = String(process.env.DONOTE_WEB_USER || '').trim();
 const WEB_AUTH_VERIFIER = String(process.env.DONOTE_WEB_AUTH_VERIFIER || '').trim();
-const WEB_SESSION_TTL_DAYS = Math.min(90, Math.max(1, Number(process.env.DONOTE_WEB_SESSION_TTL_DAYS || 7) || 7));
-const WEB_SESSION_TTL_MS = WEB_SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
-const webSessions = new Map(); // sha256(sessionToken) -> { username, expiresAt }
+const WEB_SESSION_TTL_MS = 3 * 60 * 60 * 1000;
+const APP_SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const APP_RENEW_THRESHOLD_MS = 45 * 24 * 60 * 60 * 1000;
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const authSessions = new Map(); // tokenHash -> { tokenHash, username, clientType, deviceId, deviceName, createdAt, lastSeenAt, expiresAt }
 const CORS_ORIGINS = new Set(
   String(process.env.DONOTE_SYNC_CORS_ORIGINS || '')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean)
 );
-
-function hashSessionToken(token) {
-  return crypto.createHash('sha256').update(String(token || ''), 'utf8').digest('hex');
-}
-
-function pruneWebSessions(now = Date.now()) {
-  let pruned = false;
-  for (const [k, v] of webSessions) {
-    if (!v || typeof v.expiresAt !== 'number' || now > v.expiresAt) {
-      webSessions.delete(k);
-      pruned = true;
-    }
-  }
-  return pruned;
-}
-
-function serializeWebSessions() {
-  pruneWebSessions();
-  const out = {};
-  for (const [hash, sess] of webSessions) {
-    out[hash] = { username: sess.username, expiresAt: sess.expiresAt };
-  }
-  return out;
-}
 
 function verifyWebAuthHash(authHash) {
   if (!WEB_USER || !WEB_AUTH_VERIFIER) return false;
@@ -70,44 +48,122 @@ function verifyWebAuthHash(authHash) {
   }
 }
 
-function isValidWebSession(token) {
-  if (!token || !token.startsWith('ws_')) return false;
-  const hash = hashSessionToken(token);
-  const sess = webSessions.get(hash);
-  if (!sess) return false;
-  if (Date.now() > sess.expiresAt) {
-    webSessions.delete(hash);
-    void transact(s => { s.webSessions = serializeWebSessions(); }).catch(() => {});
-    return false;
-  }
-  return true;
+function sha256Hex(raw) {
+  return crypto.createHash('sha256').update(String(raw || ''), 'utf8').digest('hex');
 }
 
-async function issueWebSession(username) {
+function normalizeClientType(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'apple' || v === 'desktop') return v;
+  return 'web';
+}
+
+function pruneExpiredSessions(now = Date.now()) {
+  let changed = false;
+  for (const [k, v] of authSessions) {
+    if (!v || now > Number(v.expiresAt || 0)) {
+      authSessions.delete(k);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+let sessionPersistTimer = null;
+let sessionPersistQueue = Promise.resolve();
+
+function persistSessionsNow() {
+  if (sessionPersistTimer) {
+    clearTimeout(sessionPersistTimer);
+    sessionPersistTimer = null;
+  }
+  const snapshot = {
+    version: 2,
+    sessions: [...authSessions.values()].filter(s => Date.now() <= Number(s.expiresAt || 0))
+  };
+  const run = sessionPersistQueue.then(async () => {
+    const tmp = SESSIONS_FILE + '.' + crypto.randomUUID() + '.tmp';
+    await fs.writeFile(tmp, JSON.stringify(snapshot), { encoding: 'utf8', mode: 0o600 });
+    await fs.rename(tmp, SESSIONS_FILE);
+  });
+  sessionPersistQueue = run.catch(() => {});
+  return run;
+}
+
+function schedulePersistSessions() {
+  if (sessionPersistTimer) return;
+  sessionPersistTimer = setTimeout(() => {
+    sessionPersistTimer = null;
+    persistSessionsNow().catch(() => {});
+  }, 1500);
+}
+
+function verifySession(token) {
+  if (!token) return { valid: false, reason: 'invalid' };
+  const hash = sha256Hex(token);
+  const sess = authSessions.get(hash);
   const now = Date.now();
-  pruneWebSessions(now);
-  while (webSessions.size >= 50) {
-    const oldest = webSessions.keys().next().value;
-    if (!oldest) break;
-    webSessions.delete(oldest);
+  if (!sess) {
+    const isTypedPrefix = token.startsWith('ws_') || token.startsWith('as_');
+    return { valid: false, reason: isTypedPrefix ? 'expired' : 'invalid' };
   }
-  const sessionToken = 'ws_' + crypto.randomBytes(32).toString('hex');
-  const expiresAt = now + WEB_SESSION_TTL_MS;
-  webSessions.set(hashSessionToken(sessionToken), { username, expiresAt });
-  await transact(s => {
-    s.webSessions = serializeWebSessions();
-  });
-  return { sessionToken, expiresAt };
+  if (now > Number(sess.expiresAt || 0)) {
+    authSessions.delete(hash);
+    schedulePersistSessions();
+    return { valid: false, reason: 'expired' };
+  }
+  sess.lastSeenAt = now;
+  if (sess.clientType !== 'web' && (sess.expiresAt - now) < APP_RENEW_THRESHOLD_MS) {
+    sess.expiresAt = now + APP_SESSION_TTL_MS;
+    schedulePersistSessions();
+  }
+  return { valid: true, session: sess };
 }
 
-async function revokeWebSession(token) {
-  if (!token || !token.startsWith('ws_')) return false;
-  const hash = hashSessionToken(token);
-  if (!webSessions.delete(hash)) return false;
-  await transact(s => {
-    s.webSessions = serializeWebSessions();
+async function issueSession({ username, clientType, deviceId = '', deviceName = '' }) {
+  const now = Date.now();
+  pruneExpiredSessions(now);
+  const cleanType = normalizeClientType(clientType);
+  const cleanDevId = String(deviceId || '').trim().slice(0, 100);
+  const cleanDevName = String(deviceName || '').trim().slice(0, 120);
+
+  if (cleanType === 'web') {
+    const webEntries = [...authSessions.entries()].filter(([, v]) => v.clientType === 'web');
+    while (webEntries.length >= 50) {
+      const [oldestKey] = webEntries.shift();
+      authSessions.delete(oldestKey);
+    }
+  } else {
+    if (cleanDevId) {
+      for (const [k, v] of authSessions) {
+        if (v.clientType === cleanType && v.deviceId === cleanDevId) {
+          authSessions.delete(k);
+        }
+      }
+    }
+    const appEntries = [...authSessions.entries()].filter(([, v]) => v.clientType !== 'web');
+    while (appEntries.length >= 120) {
+      const [oldestKey] = appEntries.shift();
+      authSessions.delete(oldestKey);
+    }
+  }
+
+  const ttlMs = cleanType === 'web' ? WEB_SESSION_TTL_MS : APP_SESSION_TTL_MS;
+  const sessionToken = (cleanType === 'web' ? 'ws_' : 'as_') + crypto.randomBytes(32).toString('hex');
+  const tokenHash = sha256Hex(sessionToken);
+  const expiresAt = now + ttlMs;
+  authSessions.set(tokenHash, {
+    tokenHash,
+    username,
+    clientType: cleanType,
+    deviceId: cleanDevId,
+    deviceName: cleanDevName,
+    createdAt: now,
+    lastSeenAt: now,
+    expiresAt
   });
-  return true;
+  await persistSessionsNow();
+  return { sessionToken, expiresAt, clientType: cleanType, ttlSeconds: Math.round(ttlMs / 1000) };
 }
 
 if (SYNC_TOKEN.length < 24) {
@@ -119,7 +175,7 @@ const STATE_FILE = path.join(DATA_DIR, 'state.json');
 await fs.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
 const syncStore = await createSyncStore(DATA_DIR);
 
-let state = { syncSpaces: {}, syncBlobs: {}, webSessions: {}, audit: [] };
+let state = { syncSpaces: {}, syncBlobs: {}, audit: [] };
 try {
   const raw = await fs.readFile(STATE_FILE, 'utf8');
   const parsed = JSON.parse(raw);
@@ -127,17 +183,31 @@ try {
     state = {
       syncSpaces: parsed.syncSpaces || {},
       syncBlobs: parsed.syncBlobs || {},
-      webSessions: parsed.webSessions && typeof parsed.webSessions === 'object' ? parsed.webSessions : {},
       audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-200) : []
     };
-    const now = Date.now();
-    for (const [hash, sess] of Object.entries(state.webSessions)) {
-      if (/^[a-f0-9]{64}$/.test(hash) && sess && typeof sess.username === 'string' && typeof sess.expiresAt === 'number' && sess.expiresAt > now) {
-        webSessions.set(hash, { username: sess.username, expiresAt: sess.expiresAt });
-      }
+  }
+} catch {}
+try {
+  const rawSess = await fs.readFile(SESSIONS_FILE, 'utf8');
+  const parsedSess = JSON.parse(rawSess);
+  const list = Array.isArray(parsedSess?.sessions) ? parsedSess.sessions : [];
+  const now = Date.now();
+  for (const s of list) {
+    if (s && typeof s.tokenHash === 'string' && s.tokenHash.length === 64 && now <= Number(s.expiresAt || 0)) {
+      authSessions.set(s.tokenHash, {
+        tokenHash: s.tokenHash,
+        username: String(s.username || WEB_USER || ''),
+        clientType: normalizeClientType(s.clientType),
+        deviceId: String(s.deviceId || ''),
+        deviceName: String(s.deviceName || ''),
+        createdAt: Number(s.createdAt || now),
+        lastSeenAt: Number(s.lastSeenAt || now),
+        expiresAt: Number(s.expiresAt)
+      });
     }
   }
 } catch {}
+
 
 let txQueue = Promise.resolve();
 function transact(fn) {
@@ -271,7 +341,7 @@ function applyCorsHeaders(req, res) {
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Range');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Range, X-DoNote-Device-Id');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Type, Content-Range, Accept-Ranges');
   res.setHeader('Access-Control-Max-Age', '600');
   return true;
@@ -477,18 +547,21 @@ const server = http.createServer(async (req, res) => {
       const body = await jsonBody(req, 16 * 1024);
       const user = String(body.username || '').trim();
       const authHash = String(body.authHash || '').trim().toLowerCase();
+      const clientType = normalizeClientType(body.clientType);
+      const deviceId = String(body.deviceId || '').trim();
+      const deviceName = String(body.deviceName || '').trim();
       const userOk = safeTokenEquals(user.toLowerCase(), WEB_USER.toLowerCase());
       const hashOk = /^[a-f0-9]{64}$/.test(authHash) && verifyWebAuthHash(authHash);
       if (!userOk || !hashOk) {
         noteLoginFail(ip);
         res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: '账号或密码不正确。' }));
+        res.end(JSON.stringify({ error: '账号或密码不正确。', code: 'BAD_CREDENTIALS' }));
         return;
       }
       loginFailures.delete(ip);
-      const { sessionToken, expiresAt } = await issueWebSession(WEB_USER);
+      const { sessionToken, expiresAt, ttlSeconds } = await issueSession({ username: WEB_USER, clientType, deviceId, deviceName });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: true, token: sessionToken, username: WEB_USER, expiresAt: new Date(expiresAt).toISOString() }));
+      res.end(JSON.stringify({ ok: true, token: sessionToken, username: WEB_USER, clientType, expiresAt: new Date(expiresAt).toISOString(), ttlSeconds }));
     } catch (err) {
       res.writeHead(err.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: err.message || '登录请求无效。' }));
@@ -496,10 +569,47 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (route === '/api/auth/refresh' && req.method === 'POST') {
+    const auth = String(req.headers.authorization || '');
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    if (safeTokenEquals(token, SYNC_TOKEN)) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, clientType: 'token', expiresAt: null, ttlSeconds: 0 }));
+      return;
+    }
+    const check = verifySession(token);
+    if (!check.valid) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        error: check.reason === 'expired' ? '会话凭证已过期，请重新登录。' : '访问令牌无效或已失效。',
+        code: check.reason === 'expired' ? 'SESSION_EXPIRED' : 'TOKEN_INVALID'
+      }));
+      return;
+    }
+    if (check.session.clientType === 'web') {
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '网页端会话固定为 3 小时有效，过期后需重新登录。', code: 'WEB_REFRESH_DISABLED' }));
+      return;
+    }
+    check.session.expiresAt = Date.now() + APP_SESSION_TTL_MS;
+    check.session.lastSeenAt = Date.now();
+    await persistSessionsNow();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      ok: true,
+      clientType: check.session.clientType,
+      expiresAt: new Date(check.session.expiresAt).toISOString(),
+      ttlSeconds: Math.round(APP_SESSION_TTL_MS / 1000)
+    }));
+    return;
+  }
+
   if (route === '/api/auth/logout' && req.method === 'POST') {
     const auth = String(req.headers.authorization || '');
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (token) await revokeWebSession(token).catch(() => {});
+    if (token && authSessions.delete(sha256Hex(token))) {
+      await persistSessionsNow().catch(() => {});
+    }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ ok: true }));
     return;
@@ -518,11 +628,17 @@ const server = http.createServer(async (req, res) => {
     }
     const auth = String(req.headers.authorization || '');
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (!safeTokenEquals(token, SYNC_TOKEN) && !isValidWebSession(token)) {
-      noteAuthFail(ip);
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: '访问令牌无效或未提供。' }));
-      return;
+    if (!safeTokenEquals(token, SYNC_TOKEN)) {
+      const check = verifySession(token);
+      if (!check.valid) {
+        noteAuthFail(ip);
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          error: check.reason === 'expired' ? '会话凭证已过期，请重新登录。' : '访问令牌无效或未提供。',
+          code: check.reason === 'expired' ? 'SESSION_EXPIRED' : 'TOKEN_INVALID'
+        }));
+        return;
+      }
     }
     authFailures.delete(ip);
 
@@ -579,6 +695,8 @@ server.listen(PORT, HOST, () => {
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
-    server.close(() => process.exit(0));
+    persistSessionsNow().finally(() => {
+      server.close(() => process.exit(0));
+    });
   });
 }

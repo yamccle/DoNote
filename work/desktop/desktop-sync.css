@@ -216,6 +216,17 @@
   font-size: 12px; color: var(--ink);
 }
 .sync-device-chip small { color: var(--muted); font-size: 12px; }
+.sync-device-revoke, .sync-devices-prune {
+  border: 1px solid color-mix(in srgb, #ef4444 30%, var(--st-border)); background: transparent;
+  color: #dc2626; font-size: 12px; line-height: 1.25; padding: 2px 7px; border-radius: 6px; cursor: pointer;
+}
+.sync-device-revoke:hover, .sync-devices-prune:hover {
+  background: color-mix(in srgb, #ef4444 10%, transparent);
+}
+.sync-devices-prune {
+  border-color: var(--st-border); color: var(--muted); align-self: center; padding: 5px 10px;
+}
+:root[data-theme="dark"] .sync-device-revoke { color: #f87171; }
 .sync-readiness-foot {
   padding-top: 8px; border-top: 1px solid var(--st-row-divider); font-size: 12px; color: var(--muted);
 }

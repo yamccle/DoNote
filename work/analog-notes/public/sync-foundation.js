@@ -199,10 +199,40 @@
   async function probeNode(rawUrl, rawToken) {
     const { base, token } = await ensureActiveConnection(rawUrl, rawToken);
     const profileId = appState?.activeId || 'default';
-    const status = await syncFetchJson(base, token, '/api/sync/v1/status?profileId=' + encodeURIComponent(profileId));
-    lastServerStatus = status;
-    window.DoNoteSync?.refreshSettingsCard?.();
-    return status;
+    try {
+      const status = await syncFetchJson(base, token, '/api/sync/v1/status?profileId=' + encodeURIComponent(profileId));
+      lastServerStatus = status;
+      window.DoNoteSync?.refreshSettingsCard?.();
+      return status;
+    } catch (err) {
+      if (err?.code === 'DEVICE_REVOKED') auth()?.handleRemoteDeviceRevoked?.(err.message);
+      throw err;
+    }
+  }
+
+  async function revokeDevices({ deviceIds = [], pruneOlderThanDays = 0 } = {}) {
+    const { base, token } = await ensureActiveConnection();
+    const profileId = (() => { try { return localStorage.getItem(ACCOUNT_ID_KEY) || ''; } catch { return ''; } })() || appState?.activeId || 'default';
+    try {
+      const res = await transport().revokeDevices(base, token, {
+        profileId,
+        actorDeviceId: getDeviceId(),
+        deviceIds,
+        pruneOlderThanDays
+      });
+      if (lastServerStatus && Array.isArray(res?.devices)) lastServerStatus = { ...lastServerStatus, devices: res.devices };
+      else await probeNode(base, token).catch(() => {});
+      transport()?.appendActivity?.({
+        tone: 'warn',
+        title: pruneOlderThanDays > 0 ? `已清理 ${pruneOlderThanDays} 天前离线设备` : '已移除远端设备',
+        detail: `已下线 ${(res?.revokedDeviceIds || []).length} 台设备`
+      });
+      window.DoNoteSync?.refreshSettingsCard?.();
+      return res;
+    } catch (err) {
+      if (err?.code === 'DEVICE_REVOKED') auth()?.handleRemoteDeviceRevoked?.(err.message);
+      throw err;
+    }
   }
 
   function isRemoteNewer(remoteRec, localRec) {
@@ -631,6 +661,7 @@
       transport()?.appendActivity?.({ tone: 'error', title: '同步失败', detail: error.message || '网络或令牌异常' });
       emitSyncStatus('error', error.message || '同步失败', null);
       updateTask(error.message || '同步失败', null, 'error');
+      if (error?.code === 'DEVICE_REVOKED') auth()?.handleRemoteDeviceRevoked?.(error.message);
       throw error;
     } finally {
       syncing = false;
@@ -654,6 +685,6 @@
     getLastServerStatus: () => lastServerStatus, isAutoSyncEnabled, setAutoSyncEnabled, scheduleAutoSync,
     getLastStatus: () => lastSyncState, resolveEffectiveConnection, stampRecordMutation, recordTombstone,
     getReadinessSummary, readTombstones, collectAnnotationBundles: collectLocalAnnotationBundles,
-    collectMdAnnotationBundles: collectLocalMdAnnotationBundles, ensureAttachmentHashes, probeNode, syncNow, cancelSync, runOrphanGc
+    collectMdAnnotationBundles: collectLocalMdAnnotationBundles, ensureAttachmentHashes, probeNode, revokeDevices, syncNow, cancelSync, runOrphanGc
   };
 })();

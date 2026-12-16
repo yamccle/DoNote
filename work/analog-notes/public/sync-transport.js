@@ -35,12 +35,12 @@
     authRefreshHandler = typeof fn === 'function' ? fn : null;
   }
 
+  const resolveDeviceId = () => window.DoNoteSyncAuth?.getDeviceId?.() || '';
+
   async function runWithAuthRetry(base, token, execFn) {
-    try {
-      return await execFn(token);
-    } catch (err) {
+    try { return await execFn(token); } catch (err) {
       if (Number(err?.status) === 401 && typeof authRefreshHandler === 'function') {
-        const nextToken = await authRefreshHandler({ base, failedToken: token });
+        const nextToken = await authRefreshHandler({ base, failedToken: token, code: err?.code || '' });
         if (nextToken && nextToken !== token) return execFn(nextToken);
       }
       throw err;
@@ -309,6 +309,8 @@
     if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
     const proxy = await ensureStreamProxy();
     const combinedSignal = makeCombinedSignal(timeoutMs, signal);
+    const devId = resolveDeviceId();
+    const devHdr = devId ? { 'X-DoNote-Device-Id': devId } : {};
     if (proxy) {
       return fetch(proxy.proxyUrl + route, {
         method,
@@ -316,6 +318,7 @@
           'X-DoNote-Proxy-Key': proxy.proxyKey,
           'X-DoNote-Target-Base': base,
           'X-DoNote-Sync-Token': token,
+          ...devHdr,
           ...headers
         },
         ...(body !== undefined ? { body } : {}),
@@ -324,7 +327,7 @@
     }
     return fetch(base + route, {
       method,
-      headers: { Authorization: 'Bearer ' + token, ...headers },
+      headers: { Authorization: 'Bearer ' + token, ...devHdr, ...headers },
       ...(body !== undefined ? { body } : {}),
       redirect: 'error',
       signal: combinedSignal
@@ -361,20 +364,20 @@
           timeoutMs
         });
         if (!res.ok) {
-          let msg = '同步服务返回 HTTP ' + res.status;
-          try { msg = (await res.json()).error || msg; } catch {}
-          throw Object.assign(new Error(msg), { status: res.status });
+          let msg = '同步服务返回 HTTP ' + res.status, code = '';
+          try { const d = await res.json(); msg = d.error || msg; code = d.code || ''; } catch {}
+          throw Object.assign(new Error(msg), { status: res.status, code });
         }
         return res.json();
       }
       const reply = await callDesktopHost({
-        action: 'request', base, token: activeToken, route, method,
+        action: 'request', base, token: activeToken, route, method, deviceId: resolveDeviceId(),
         bodyText: body !== undefined ? JSON.stringify(body) : null, binaryResponse: false
       }, timeoutMs);
       if (!reply.ok) {
-        let msg = '同步服务返回 HTTP ' + reply.status;
-        try { msg = JSON.parse(reply.bodyText || '{}').error || msg; } catch {}
-        throw Object.assign(new Error(msg), { status: reply.status });
+        let msg = '同步服务返回 HTTP ' + reply.status, code = '';
+        try { const d = JSON.parse(reply.bodyText || '{}'); msg = d.error || msg; code = d.code || ''; } catch {}
+        throw Object.assign(new Error(msg), { status: reply.status, code });
       }
       return JSON.parse(reply.bodyText || '{}');
     });
@@ -678,22 +681,49 @@
     return data;
   }
 
-  async function loginAccount(base, { username, authHash }) {
+  async function loginAccount(base, { username, authHash, clientType = 'desktop', deviceId = '', deviceName = '' }) {
     if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    const devId = deviceId || resolveDeviceId();
     if (hasDesktopHost()) {
-      const reply = await callDesktopHost({ action: 'auth-login', base, username, authHash }, 22000);
+      const reply = await callDesktopHost({ action: 'auth-login', base, username, authHash, clientType, deviceId: devId, deviceName }, 22000);
       let data = {};
       try { data = JSON.parse(reply.bodyText || '{}'); } catch {}
-      if (!reply.ok || !data?.token) throw Object.assign(new Error(data?.error || ('登录失败 HTTP ' + reply.status)), { status: reply.status });
+      if (!reply.ok || !data?.token) throw Object.assign(new Error(data?.error || ('登录失败 HTTP ' + reply.status)), { status: reply.status, code: data?.code || '' });
       return data;
     }
     const res = await fetch(base + '/api/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, authHash }), redirect: 'error', signal: makeCombinedSignal(20000)
+      body: JSON.stringify({ username, authHash, clientType, deviceId: devId, deviceName }), redirect: 'error', signal: makeCombinedSignal(20000)
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.token) throw Object.assign(new Error(data?.error || ('登录失败 HTTP ' + res.status)), { status: res.status });
+    if (!res.ok || !data?.token) throw Object.assign(new Error(data?.error || ('登录失败 HTTP ' + res.status)), { status: res.status, code: data?.code || '' });
     return data;
+  }
+
+  async function refreshSession(base, token) {
+    if (!base || !token) return null;
+    if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
+    if (hasDesktopHost()) {
+      const reply = await callDesktopHost({ action: 'auth-refresh', base, token }, 15000);
+      let data = {};
+      try { data = JSON.parse(reply.bodyText || '{}'); } catch {}
+      if (!reply.ok) throw Object.assign(new Error(data?.error || ('会话续签失败 HTTP ' + reply.status)), { status: reply.status, code: data?.code || '' });
+      return data;
+    }
+    const res = await fetch(base + '/api/auth/refresh', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: makeCombinedSignal(15000)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data?.error || ('会话续签失败 HTTP ' + res.status)), { status: res.status, code: data?.code || '' });
+    return data;
+  }
+
+  async function revokeDevices(base, token, { profileId = 'default', actorDeviceId = '', deviceIds = [], pruneOlderThanDays = 0 } = {}) {
+    return requestJson(base, token, '/api/sync/v1/devices/revoke', {
+      method: 'POST',
+      body: { profileId, actorDeviceId: actorDeviceId || resolveDeviceId(), ...(deviceIds.length ? { deviceIds } : {}), ...(pruneOlderThanDays > 0 ? { pruneOlderThanDays } : {}) },
+      timeoutMs: 20000
+    });
   }
 
   async function logoutAccount(base, token, { clearPassphrase = false } = {}) {
@@ -702,7 +732,7 @@
       try { await callDesktopHost({ action: 'auth-logout', base, token, clearPassphrase }, 8000); } catch {}
       return;
     }
-    if (base && token && String(token).startsWith('ws_')) {
+    if (base && token && /^(ws_|as_)/.test(String(token))) {
       try { await fetch(base + '/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, signal: makeCombinedSignal(5000) }); } catch {}
     }
   }
@@ -755,6 +785,8 @@
     setAuthRefreshHandler,
     probeHealth,
     loginAccount,
+    refreshSession,
+    revokeDevices,
     logoutAccount,
     requestJson,
     putBlob,

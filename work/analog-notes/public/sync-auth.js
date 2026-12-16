@@ -17,6 +17,7 @@
   const AUTO_SYNC_KEY = 'donote-sync-auto-enabled';
   const LAST_SYNC_KEY = 'donote-sync-last-summary';
   const SESSION_REFRESH_WINDOW_MS = 12 * 3600 * 1000;
+  const APP_SESSION_REFRESH_WINDOW_MS = 30 * 86400 * 1000;
 
   let inMemoryHostToken = '';
   let dpapiProtected = false;
@@ -54,9 +55,16 @@
     return '';
   }
 
-  function isSessionExpiringSoon(iso) {
+  function isSessionExpiringSoon(iso, token = '') {
     const ts = Date.parse(String(iso || ''));
-    return Number.isFinite(ts) && ts - Date.now() <= SESSION_REFRESH_WINDOW_MS;
+    const windowMs = String(token || '').startsWith('as_') ? APP_SESSION_REFRESH_WINDOW_MS : SESSION_REFRESH_WINDOW_MS;
+    return Number.isFinite(ts) && ts - Date.now() <= windowMs;
+  }
+
+  function rotateDeviceId() {
+    const nextId = 'dev-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    setLs(DEVICE_ID_KEY, nextId);
+    return nextId;
   }
 
   function isAutoSyncEnabled() {
@@ -157,6 +165,7 @@
         clearToken: Boolean(clearToken || !normalized),
         sessionExpiresAt: cleanExp,
         passphrase: typeof passphrase === 'string' ? passphrase : (window.DoNoteSyncCrypto?.getPassphrase?.() || ''),
+        deviceId: getDeviceId(),
         deviceName: getDeviceName(),
         autoSync: isAutoSyncEnabled(),
         policyJson: JSON.stringify(effectivePolicy || {})
@@ -196,7 +205,9 @@
     if (!cleanUser) throw new Error('请输入登录账号。');
     if (!cleanPass) throw new Error('请输入登录密码（同时作为 E2EE 端到端加密口令）。');
     const authHash = await window.DoNoteSyncCrypto.deriveWebAuthHash(cleanUser, cleanPass);
-    const res = await transport().loginAccount(base, { username: cleanUser, authHash });
+    const devId = getDeviceId();
+    const devName = typeof deviceName === 'string' && deviceName.trim() ? deviceName.trim().slice(0, 40) : getDeviceName();
+    const res = await transport().loginAccount(base, { username: cleanUser, authHash, clientType: 'desktop', deviceId: devId, deviceName: devName });
     authRefreshBlocked = false;
     const saved = saveConfig({
       endpoint: base,
@@ -232,17 +243,67 @@
     return saved;
   }
 
-  async function refreshAccountSession({ base, failedToken, force = false } = {}) {
+  function handleRemoteDeviceRevoked(reason = '') {
     const cfg = getSavedConfig();
-    if (authRefreshBlocked || cfg.authMode !== 'account' || !cfg.endpoint || !cfg.username || !cfg.passphrase) return '';
+    if (!cfg.token && authRefreshBlocked) return '';
+    const msg = reason || '当前设备已被其他终端移除登录，请前往「设置 → 多端协同」重新登录。';
+    authRefreshBlocked = true;
+    inMemoryHostToken = '';
+    rotateDeviceId();
+    saveConfig({
+      endpoint: cfg.endpoint,
+      authMode: cfg.authMode || 'account',
+      username: cfg.username,
+      token: '',
+      clearToken: true,
+      sessionExpiresAt: ''
+    });
+    transport()?.appendActivity?.({ tone: 'error', title: '设备已被远程移除', detail: msg });
+    emitAuthStatus('error', msg);
+    if (typeof window.toast === 'function') window.toast(msg);
+    return msg;
+  }
+
+  async function refreshAccountSession({ base, failedToken, code = '', force = false } = {}) {
+    const cfg = getSavedConfig();
+    if (code === 'DEVICE_REVOKED') {
+      const msg = handleRemoteDeviceRevoked();
+      throw Object.assign(new Error(msg), { status: 401, code: 'DEVICE_REVOKED' });
+    }
+    if (authRefreshBlocked || cfg.authMode !== 'account' || !cfg.endpoint) return '';
     if (base && normalizeSyncUrl(base) !== cfg.endpoint) return '';
     if (!force && failedToken && cfg.token && cfg.token !== failedToken) return cfg.token;
     if (refreshInFlight) return refreshInFlight;
 
     refreshInFlight = (async () => {
       try {
+        if (cfg.token && transport()?.refreshSession) {
+          try {
+            const refreshed = await transport().refreshSession(cfg.endpoint, cfg.token);
+            if (refreshed?.expiresAt) {
+              saveConfig({
+                endpoint: cfg.endpoint,
+                authMode: 'account',
+                username: cfg.username,
+                token: cfg.token,
+                sessionExpiresAt: refreshed.expiresAt
+              });
+              transport()?.appendActivity?.({ tone: 'ok', title: '90 天会话已自动续期', detail: `${cfg.username || '当前设备'} 有效期顺延至 ${refreshed.expiresAt.slice(0, 10)}` });
+              return cfg.token;
+            }
+          } catch (refErr) {
+            if (refErr?.code === 'DEVICE_REVOKED') {
+              const msg = handleRemoteDeviceRevoked(refErr.message);
+              throw Object.assign(new Error(msg), { status: 401, code: 'DEVICE_REVOKED' });
+            }
+            if (Number(refErr?.status) === 429) throw refErr;
+          }
+        }
+        if (!cfg.username || !cfg.passphrase) return '';
         const authHash = await window.DoNoteSyncCrypto.deriveWebAuthHash(cfg.username, cfg.passphrase);
-        const res = await transport().loginAccount(cfg.endpoint, { username: cfg.username, authHash });
+        const res = await transport().loginAccount(cfg.endpoint, {
+          username: cfg.username, authHash, clientType: 'desktop', deviceId: getDeviceId(), deviceName: getDeviceName()
+        });
         saveConfig({
           endpoint: cfg.endpoint,
           authMode: 'account',
@@ -254,6 +315,7 @@
         transport()?.appendActivity?.({ tone: 'ok', title: '会话自动续签成功', detail: `${cfg.username} 已静默刷新云端登录态` });
         return res.token;
       } catch (err) {
+        if (err?.code === 'DEVICE_REVOKED') throw err;
         if ([401, 429, 501].includes(Number(err?.status))) {
           authRefreshBlocked = true;
           const msg = Number(err.status) === 429
@@ -283,7 +345,7 @@
   async function ensureActiveConnection(rawUrl, rawToken) {
     const cfg = getSavedConfig();
     if (!rawToken && cfg.authMode === 'account' && (!rawUrl || normalizeSyncUrl(rawUrl) === cfg.endpoint)) {
-      if (!cfg.token || isSessionExpiringSoon(cfg.sessionExpiresAt)) {
+      if (!cfg.token || isSessionExpiringSoon(cfg.sessionExpiresAt, cfg.token)) {
         const refreshed = await refreshAccountSession({ base: cfg.endpoint, force: true });
         if (refreshed) return { base: cfg.endpoint, token: refreshed };
       }
@@ -315,6 +377,8 @@
     loginWithAccount,
     logoutAccount,
     refreshAccountSession,
+    handleRemoteDeviceRevoked,
+    rotateDeviceId,
     resolveEffectiveConnection,
     ensureActiveConnection,
     probeServerHealth

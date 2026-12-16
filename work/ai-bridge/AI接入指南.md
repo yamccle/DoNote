@@ -77,7 +77,7 @@ print(client.task_status(task["id"])["state"])
 | 新增记录 | `POST /v1/tasks`，`operation=create`，需要 `records:create` |
 | 更新记录 | `POST /v1/tasks`，`operation=update`，需要 `records:update` |
 | 查询提交结果 | `GET /v1/tasks/{id}`，提交该任务的助手可查询 |
-| 上传附件 | `POST /v1/files`，需要 `files:write`。请求体为原始文件字节，`X-File-Name` 为 URL 编码文件名，单件上限 100 MiB。在任务的 `record.fileIds` 中引用返回的 ID |
+| 上传附件 | `POST /v1/files`，需要 `files:write`。请求体为原始文件字节，`X-File-Name` 为 URL 编码文件名，单件上限 2048 MiB。在任务的 `record.fileIds` 中引用返回的 ID |
 | 下载服务附件 | `GET /v1/files/{id}`，需要 `files:read` |
 
 ## 更新、重试与同步

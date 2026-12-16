@@ -26,7 +26,7 @@ function bridgeBase(value){const url=new URL(value);if(!['https:','http:'].inclu
 async function bridgeApi(route,{method='GET',body,raw=false}={}){
  const connection=bridgeConnection;
  if(!connection||connection.profileId!==appState.activeId)throw new Error('请为当前用户连接 AI 接入服务。');
- const res=await fetch(connection.base+route,{method,headers:{Authorization:'Bearer '+connection.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(raw?180000:30000)});
+ const res=await fetch(connection.base+route,{method,headers:{Authorization:'Bearer '+connection.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(raw?1800000:30000)});
  if(connection!==bridgeConnection||connection.profileId!==appState.activeId)throw new Error('连接或用户已切换，请稍后重试。');
  if(!res.ok){let error;try{error=(await res.json()).error}catch{}throw Object.assign(new Error(error||'接入服务返回 HTTP '+res.status),{status:res.status,retryable:res.status>=500||[401,429].includes(res.status)})}return raw?res.blob():res.json();
 }

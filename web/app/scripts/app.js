@@ -73,7 +73,7 @@ const state = {
 };
 
 const SESSION_STORAGE_KEY = 'donote-web-session-v1';
-const SESSION_TTL_MS = 60 * 60 * 1000; // 60 分钟内刷新免重复验证
+const SESSION_TTL_MS = 3 * 60 * 60 * 1000; // 网页端 3 小时有效期，过期后需重新登录
 
 let autoSaveTimer = null;
 let activePdfReader = null;
@@ -874,7 +874,8 @@ async function bootSession(client, opts = {}) {
     }
   }
 
-  saveActiveSession(client, opts.expiresAt || (Date.now() + SESSION_TTL_MS));
+  const resolvedExpiresAt = opts.expiresAt || client.sessionExpiresAt || (Date.now() + SESSION_TTL_MS);
+  saveActiveSession(client, resolvedExpiresAt);
 
   $('unlockScreen').hidden = true;
   $('appShell').hidden = false;
@@ -886,13 +887,18 @@ async function bootSession(client, opts = {}) {
     () => applyIncrementalSync(),
     (mode) => {
       $('sseDot').classList.toggle('live', mode === 'live');
-      $('sseLabel').textContent = mode === 'live' ? '实时同步已连接' : '已同步';
+      if (mode === 'auth_expired') {
+        $('sseLabel').textContent = '会话已过期（请重新登录）';
+        showToast('网页端 3 小时会话已过期，请点击右上角锁屏重新登录');
+      } else {
+        $('sseLabel').textContent = mode === 'live' ? '实时同步已连接' : '已同步';
+      }
     }
   );
-  const minsLeft = opts.expiresAt ? Math.max(1, Math.round((opts.expiresAt - Date.now()) / 60000)) : 60;
+  const minsLeft = Math.max(1, Math.round((resolvedExpiresAt - Date.now()) / 60000));
   showToast(opts.restored
     ? `已自动恢复会话（剩余 ${minsLeft} 分钟免密）· 共 ${getNormalRecords(state.records).length} 条记录`
-    : `已解锁私人工作台 · 共 ${getNormalRecords(state.records).length} 条记录`);
+    : `已解锁私人工作台（网页端 3 小时有效）· 共 ${getNormalRecords(state.records).length} 条记录`);
 }
 
 async function lockAndWipe() {
@@ -1221,18 +1227,19 @@ function wireEvents() {
     return;
   }
 
-  // 60 分钟内刷新页面自动免密恢复会话
+  // 3 小时内刷新页面自动免密恢复会话
   const cached = loadValidSession();
   if (cached) {
     const btn = $('accountSubmitBtn');
     const oldText = btn?.textContent || '登录并解锁工作台';
-    if (btn) { btn.disabled = true; btn.textContent = '正在恢复 60 分钟免密会话…'; }
+    if (btn) { btn.disabled = true; btn.textContent = '正在恢复 3 小时免密会话…'; }
     const client = new SyncClient({
       baseUrl: cached.baseUrl,
       token: cached.token,
       passphrase: cached.passphrase,
       profileId: cached.profileId || '',
-      isWebSession: !!cached.isWebSession
+      isWebSession: !!cached.isWebSession,
+      sessionExpiresAt: Number(cached.expiresAt || 0)
     });
     bootSession(client, { restored: true, expiresAt: cached.expiresAt, restoreTabId: cached.activeTabId })
       .catch(() => {

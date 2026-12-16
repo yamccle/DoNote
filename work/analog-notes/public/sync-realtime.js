@@ -74,11 +74,19 @@
     const devices = Array.isArray(serverStatus?.devices) && serverStatus.devices.length
       ? serverStatus.devices
       : [{ deviceId: summary.deviceId || 'local', deviceName: summary.deviceName || '本机工作台', lastSeenAt: '' }];
-    box.innerHTML = devices.map(dev => {
+    const hasRemote = devices.some(d => d.deviceId && d.deviceId !== summary.deviceId);
+    const chips = devices.map(dev => {
       const isSelf = dev.deviceId === summary.deviceId;
       const seen = dev.lastSeenAt ? new Date(dev.lastSeenAt).toLocaleString('zh-CN', { hour12: false }) : '当前设备';
-      return `<span class="sync-device-chip"><strong>${escapeHtml(dev.deviceName || dev.deviceId)}${isSelf ? '（本机）' : ''}</strong><small>${escapeHtml(seen)}</small></span>`;
+      const revokeBtn = !isSelf && serverStatus?.devices?.length && dev.deviceId
+        ? `<button type="button" class="sync-device-revoke" data-revoke-device="${escapeHtml(dev.deviceId)}" data-device-name="${escapeHtml(dev.deviceName || dev.deviceId)}" title="强制该设备下线">移除</button>`
+        : '';
+      return `<span class="sync-device-chip"><strong>${escapeHtml(dev.deviceName || dev.deviceId)}${isSelf ? '（本机）' : ''}</strong><small>${escapeHtml(seen)}</small>${revokeBtn}</span>`;
     }).join('');
+    const pruneBtn = hasRemote
+      ? `<button type="button" class="sync-devices-prune" data-prune-devices="30">清理 30 天前离线设备</button>`
+      : '';
+    box.innerHTML = chips + pruneBtn;
   }
 
   function renderActivityLog() {
@@ -183,7 +191,8 @@
     const sumSub = document.getElementById('syncConnSummarySub');
     if (sumTitle && sumSub) {
       sumTitle.textContent = configured ? cfg.endpoint : '私有云节点未设置';
-      const accountTag = cfg.authMode === 'account' && cfg.username ? `账号 ${cfg.username}（自动续签） · ` : '';
+      const expTag = cfg.sessionExpiresAt && cfg.token?.startsWith('as_') ? ` · 会话至 ${cfg.sessionExpiresAt.slice(0, 10)}` : '';
+      const accountTag = cfg.authMode === 'account' && cfg.username ? `账号 ${cfg.username}（自动续签${expTag}） · ` : '';
       sumSub.textContent = configured
         ? `${accountTag}${e2ee ? '本机 AES-256-GCM 加密（服务器仅存密文）' : '未设 E2EE 口令'}${cfg.dpapiProtected ? ' · DPAPI 加密存盘' : ''}`
         : '支持阿里云 ECS 公网 IP 或 HTTPS 域名 · 凭据通过 Windows DPAPI 加密保护';
@@ -324,6 +333,33 @@
       const form = document.getElementById('privateSyncConnForm');
       connExpanded = !!form?.hidden;
       applyConnFold(syncApi()?.isConfigured?.());
+    });
+
+    document.getElementById('privateSyncDevicesList')?.addEventListener('click', async event => {
+      const revokeBtn = event.target.closest('[data-revoke-device]');
+      const pruneBtn = event.target.closest('[data-prune-devices]');
+      const api = syncApi();
+      if (!api?.revokeDevices || (!revokeBtn && !pruneBtn)) return;
+      const devId = revokeBtn?.dataset?.revokeDevice || '';
+      const devName = revokeBtn?.dataset?.deviceName || devId;
+      const pruneDays = Number(pruneBtn?.dataset?.pruneDevices || 0);
+      const ask = pruneDays > 0
+        ? `清理超过 ${pruneDays} 天未活跃的历史设备并撤销其同步权限？`
+        : `移除设备「${devName}」并强制其下线？（不会删除该设备本机已存资料）`;
+      const confirmed = typeof window.donoteConfirm === 'function'
+        ? await window.donoteConfirm(ask, { title: '多端设备管理', confirmText: pruneDays > 0 ? '清理历史设备' : '移除并下线', danger: true })
+        : window.confirm(ask);
+      if (!confirmed) return;
+      try {
+        const res = await api.revokeDevices(pruneDays > 0 ? { pruneOlderThanDays: pruneDays } : { deviceIds: [devId] });
+        const count = (res?.revokedDeviceIds || []).length;
+        const msg = pruneDays > 0 ? `已清理 ${count} 台离线设备` : `已移除设备「${devName}」`;
+        setStatusMessage(msg, 'ok');
+        if (typeof toast === 'function') toast(msg);
+      } catch (err) {
+        setStatusMessage(err?.message || '设备管理操作失败', 'error');
+        if (typeof toast === 'function') toast(err?.message || '设备管理操作失败');
+      }
     });
 
     document.getElementById('privateSyncAutoToggle')?.addEventListener('click', event => {

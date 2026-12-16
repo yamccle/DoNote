@@ -115,15 +115,35 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     ? Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES)
     : DEFAULT_ACCOUNT_BLOB_QUOTA;
 
+  function callerDeviceId(fallback = '') {
+    const hdr = String(req.headers?.['x-donote-device-id'] || url.searchParams.get('deviceId') || fallback || '').trim();
+    return (hdr && bounded(hdr, 80, true)) ? hdr : '';
+  }
+
+  function rejectIfRevoked(state, profileId, devId) {
+    if (!devId) return false;
+    const revokedAt = state.syncSpaces?.[profileId]?.revokedDevices?.[devId];
+    if (!revokedAt) return false;
+    res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      ok: false,
+      code: 'DEVICE_REVOKED',
+      revokedAt,
+      error: '当前设备已被其他终端移除登录，请重新登录。'
+    }));
+    return true;
+  }
+
   if (route === '/api/sync/v1/status' && req.method === 'GET') {
     const profileId = accountProfile(url.searchParams.get('profileId'));
     const state = getState();
+    if (rejectIfRevoked(state, profileId, callerDeviceId())) return true;
     const space = state.syncSpaces?.[profileId];
     const storage = computeStorageBreakdown(state.syncBlobs, ownerKey, maxAccountQuota);
     reply({
       ok: true,
       protocol: PROTOCOL_VERSION,
-      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'sharded-cas-v1'],
+      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'sharded-cas-v1', 'device-revoke-v1'],
       profileId,
       cursor: space?.cursor || 0,
       recordCount: Object.keys(space?.records || {}).length,
@@ -151,6 +171,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
   if (route === '/api/sync/v1/events' && req.method === 'GET') {
     const profileId = accountProfile(url.searchParams.get('profileId'));
     if (!identifier(profileId)) throw fail('无效的工作台 profileId。');
+    if (rejectIfRevoked(getState(), profileId, callerDeviceId())) return true;
     const cursor = getState().syncSpaces?.[profileId]?.cursor || 0;
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -217,6 +238,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       || !!(input.reading && typeof input.reading === 'object' && Object.keys(input.reading).length > 0);
 
     const existingSpace = getState().syncSpaces?.[input.profileId];
+    if (rejectIfRevoked(getState(), input.profileId, callerDeviceId(deviceId))) return true;
     const prevDev = existingSpace?.devices?.[deviceId];
     const devSeenMs = Date.parse(prevDev?.lastSeenAt || '') || 0;
     const deviceStale = !prevDev || prevDev.deviceName !== deviceName || (Date.now() - devSeenMs > 10 * 60 * 1000);
@@ -471,6 +493,74 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     }
 
     reply(result);
+    return true;
+  }
+
+  // Device management: DELETE /api/sync/v1/devices/:deviceId or POST /api/sync/v1/devices/revoke
+  if ((route.startsWith('/api/sync/v1/devices/') && req.method === 'DELETE') || (route === '/api/sync/v1/devices/revoke' && req.method === 'POST')) {
+    const body = req.method === 'POST' ? await jsonBody(req, 64 * 1024) : {};
+    const profileId = accountProfile(body.profileId || url.searchParams.get('profileId'));
+    if (!identifier(profileId)) throw fail('无效的工作台 profileId。');
+    const actorDevId = callerDeviceId(body.actorDeviceId || '');
+    if (rejectIfRevoked(getState(), profileId, actorDevId)) return true;
+
+    const pathDevId = req.method === 'DELETE'
+      ? decodeURIComponent(route.slice('/api/sync/v1/devices/'.length)).trim()
+      : '';
+    const requestedIds = Array.isArray(body.deviceIds)
+      ? body.deviceIds.map(v => String(v || '').trim()).filter(Boolean)
+      : (pathDevId || String(body.deviceId || '').trim() ? [pathDevId || String(body.deviceId || '').trim()] : []);
+    const pruneOlderThanDays = Number(body.pruneOlderThanDays || 0);
+    const nowIso = new Date().toISOString();
+
+    const outcome = await transact(s => {
+      const space = s.syncSpaces?.[profileId];
+      if (!space) return { revokedDeviceIds: [], devices: [] };
+      space.devices ??= {};
+      space.revokedDevices ??= {};
+
+      const targets = new Set(requestedIds);
+      if (pruneOlderThanDays > 0) {
+        const cutoffMs = Date.now() - pruneOlderThanDays * 86400 * 1000;
+        for (const dev of Object.values(space.devices)) {
+          if (!dev?.deviceId || dev.deviceId === actorDevId) continue;
+          const seenMs = Date.parse(dev.lastSeenAt || '') || 0;
+          if (seenMs < cutoffMs) targets.add(dev.deviceId);
+        }
+      }
+
+      const revokedDeviceIds = [];
+      for (const id of targets) {
+        if (!id || id === actorDevId) continue;
+        if (space.devices[id]) delete space.devices[id];
+        space.revokedDevices[id] = nowIso;
+        revokedDeviceIds.push(id);
+      }
+
+      const revokedEntries = Object.entries(space.revokedDevices);
+      if (revokedEntries.length > 200) {
+        revokedEntries.sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+        space.revokedDevices = Object.fromEntries(revokedEntries.slice(-200));
+      }
+
+      if (revokedDeviceIds.length > 0) {
+        log(s, 'owner', 'sync-device-revoked', { profileId, actorDeviceId: actorDevId, revokedDeviceIds });
+      }
+      return { revokedDeviceIds, devices: Object.values(space.devices) };
+    });
+
+    if (outcome.revokedDeviceIds.length > 0) {
+      broadcastSyncEvent(syncStore, profileId, {
+        type: 'device-revoked',
+        profileId,
+        revokedDeviceId: outcome.revokedDeviceIds[0],
+        revokedDeviceIds: outcome.revokedDeviceIds,
+        sourceDeviceId: actorDevId,
+        updatedAt: nowIso
+      });
+    }
+
+    reply({ ok: true, ...outcome });
     return true;
   }
 

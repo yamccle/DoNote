@@ -26,6 +26,7 @@ internal sealed class PrivateSyncConfigData
     public string token { get; set; }
     public string passphrase { get; set; }
     public string sessionExpiresAt { get; set; }
+    public string deviceId { get; set; }
     public string deviceName { get; set; }
     public bool autoSync { get; set; }
     public string policyJson { get; set; }
@@ -105,8 +106,8 @@ internal sealed partial class WorkspaceWindow
             resp.Headers["Access-Control-Allow-Origin"] = origin;
             resp.Headers["Vary"] = "Origin";
         }
-        resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, OPTIONS";
-        resp.Headers["Access-Control-Allow-Headers"] = "Content-Type, X-DoNote-Proxy-Key, X-DoNote-Target-Base, X-DoNote-Sync-Token, X-Profile-Id, X-Blob-Category";
+        resp.Headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS";
+        resp.Headers["Access-Control-Allow-Headers"] = "Content-Type, X-DoNote-Proxy-Key, X-DoNote-Target-Base, X-DoNote-Sync-Token, X-Profile-Id, X-Blob-Category, X-DoNote-Device-Id";
         resp.Headers["Access-Control-Max-Age"] = "600";
     }
 
@@ -160,6 +161,8 @@ internal sealed partial class WorkspaceWindow
                 if (!string.IsNullOrEmpty(profileHeader)) msg.Headers.TryAddWithoutValidation("X-Profile-Id", profileHeader);
                 var catHeader = req.Headers["X-Blob-Category"];
                 if (!string.IsNullOrEmpty(catHeader)) msg.Headers.TryAddWithoutValidation("X-Blob-Category", catHeader);
+                var devHeader = (req.Headers["X-DoNote-Device-Id"] ?? cfg.deviceId ?? "").Trim();
+                if (!string.IsNullOrEmpty(devHeader)) msg.Headers.TryAddWithoutValidation("X-DoNote-Device-Id", devHeader);
 
                 if (req.HasEntityBody)
                 {
@@ -354,13 +357,44 @@ internal sealed partial class WorkspaceWindow
     {
         if (cfg == null) return "";
         if (ResolveEffectiveAuthMode(cfg) != "account") return "";
-        if (string.IsNullOrWhiteSpace(cfg.endpoint) || string.IsNullOrWhiteSpace(cfg.username) || string.IsNullOrWhiteSpace(cfg.passphrase))
-            return "";
+        if (string.IsNullOrWhiteSpace(cfg.endpoint)) return "";
         Uri baseUri = ValidatePrivateSyncEndpoint(cfg.endpoint);
         if (baseUri == null) return "";
+        if (!string.IsNullOrWhiteSpace(cfg.token))
+        {
+            using (var rMsg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/refresh")))
+            {
+                rMsg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.token.Trim());
+                using (var rCts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+                using (var rResp = await PrivateSyncHttp.SendAsync(rMsg, HttpCompletionOption.ResponseContentRead, rCts.Token))
+                {
+                    string rText = await rResp.Content.ReadAsStringAsync();
+                    if (rResp.IsSuccessStatusCode)
+                    {
+                        var rParsed = privateSyncJson.Deserialize<Dictionary<string, object>>(rText);
+                        string nextExp = (PsString(rParsed, "expiresAt") ?? "").Trim();
+                        if (!string.IsNullOrEmpty(nextExp))
+                        {
+                            cfg.sessionExpiresAt = nextExp;
+                            SavePrivateSyncConfig(cfg);
+                        }
+                        return cfg.token.Trim();
+                    }
+                    if (rText.IndexOf("DEVICE_REVOKED", StringComparison.Ordinal) >= 0) return "";
+                }
+            }
+        }
+        if (string.IsNullOrWhiteSpace(cfg.username) || string.IsNullOrWhiteSpace(cfg.passphrase)) return "";
         string authHash = ComputeWebAuthHashHex(cfg.username, cfg.passphrase);
         if (!IsHex64(authHash)) return "";
-        string payload = privateSyncJson.Serialize(new { username = cfg.username.Trim(), authHash = authHash });
+        string payload = privateSyncJson.Serialize(new
+        {
+            username = cfg.username.Trim(),
+            authHash = authHash,
+            clientType = "desktop",
+            deviceId = (cfg.deviceId ?? "").Trim(),
+            deviceName = string.IsNullOrWhiteSpace(cfg.deviceName) ? "本机桌面工作台" : cfg.deviceName.Trim()
+        });
         using (var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/login")))
         {
             msg.Content = new StringContent(payload, Encoding.UTF8, "application/json");
@@ -438,6 +472,7 @@ internal sealed partial class WorkspaceWindow
                     token = cfg.token ?? "",
                     passphrase = cfg.passphrase ?? "",
                     sessionExpiresAt = cfg.sessionExpiresAt ?? "",
+                    deviceId = cfg.deviceId ?? "",
                     deviceName = cfg.deviceName ?? "",
                     autoSync = cfg.autoSync,
                     policyJson = cfg.policyJson ?? "",
@@ -471,6 +506,7 @@ internal sealed partial class WorkspaceWindow
                     token = effectiveToken,
                     passphrase = req.ContainsKey("passphrase") ? (PsString(req, "passphrase") ?? "").Trim() : (current.passphrase ?? ""),
                     sessionExpiresAt = string.IsNullOrEmpty(effectiveToken) ? "" : incomingExpires,
+                    deviceId = (PsString(req, "deviceId") ?? current.deviceId ?? "").Trim(),
                     deviceName = (PsString(req, "deviceName") ?? current.deviceName ?? "").Trim(),
                     autoSync = PsBool(req, "autoSync", current.autoSync),
                     policyJson = PsString(req, "policyJson") ?? current.policyJson ?? ""
@@ -520,11 +556,39 @@ internal sealed partial class WorkspaceWindow
                 var authHash = (PsString(req, "authHash") ?? "").Trim().ToLowerInvariant();
                 if (string.IsNullOrEmpty(username)) throw new InvalidDataException("请输入登录账号。");
                 if (!IsHex64(authHash)) throw new InvalidDataException("零知识认证哈希格式无效。");
-                var payload = privateSyncJson.Serialize(new { username = username, authHash = authHash });
+                var devId = (PsString(req, "deviceId") ?? cfg.deviceId ?? "").Trim();
+                var devName = (PsString(req, "deviceName") ?? cfg.deviceName ?? "本机桌面工作台").Trim();
+                var payload = privateSyncJson.Serialize(new { username = username, authHash = authHash, clientType = "desktop", deviceId = devId, deviceName = devName });
                 using (var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/login")))
                 {
                     msg.Content = new StringContent(payload, Encoding.UTF8, "application/json");
                     using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+                    using (var response = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseContentRead, cts.Token))
+                    {
+                        var text = await response.Content.ReadAsStringAsync();
+                        PostPrivateSyncReply(web, id, true, new
+                        {
+                            status = (int)response.StatusCode,
+                            ok = response.IsSuccessStatusCode,
+                            bodyText = text
+                        }, null);
+                    }
+                }
+                return true;
+            }
+
+            if (action == "auth-refresh")
+            {
+                var cfg = ReadPrivateSyncConfig();
+                var rawBase = PsString(req, "base");
+                var baseUri = ValidatePrivateSyncEndpoint(string.IsNullOrWhiteSpace(rawBase) ? cfg.endpoint : rawBase);
+                if (baseUri == null) throw new InvalidDataException("尚未配置私有云服务器地址。");
+                var token = (PsString(req, "token") ?? cfg.token ?? "").Trim();
+                if (string.IsNullOrEmpty(token)) throw new InvalidDataException("尚未配置访问令牌。");
+                using (var msg = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "/api/auth/refresh")))
+                {
+                    msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                    using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
                     using (var response = await PrivateSyncHttp.SendAsync(msg, HttpCompletionOption.ResponseContentRead, cts.Token))
                     {
                         var text = await response.Content.ReadAsStringAsync();
@@ -547,7 +611,7 @@ internal sealed partial class WorkspaceWindow
                 Uri baseUri = null;
                 try { baseUri = ValidatePrivateSyncEndpoint(string.IsNullOrWhiteSpace(rawBase) ? cfg.endpoint : rawBase); }
                 catch { }
-                if (baseUri != null && !string.IsNullOrEmpty(token) && token.StartsWith("ws_", StringComparison.Ordinal))
+                if (baseUri != null && !string.IsNullOrEmpty(token) && (token.StartsWith("ws_", StringComparison.Ordinal) || token.StartsWith("as_", StringComparison.Ordinal)))
                 {
                     try
                     {
@@ -582,7 +646,7 @@ internal sealed partial class WorkspaceWindow
                     throw new InvalidDataException("不支持的同步接口路径。");
 
                 var methodName = (PsString(req, "method") ?? "GET").ToUpperInvariant();
-                if (methodName != "GET" && methodName != "POST" && methodName != "PUT")
+                if (methodName != "GET" && methodName != "POST" && methodName != "PUT" && methodName != "DELETE")
                     throw new InvalidDataException("不支持的请求方法。");
 
                 var targetUri = new Uri(baseUri, route);
@@ -595,6 +659,9 @@ internal sealed partial class WorkspaceWindow
                     var catHeader = PsString(req, "blobCategory");
                     if (!string.IsNullOrEmpty(catHeader))
                         message.Headers.TryAddWithoutValidation("X-Blob-Category", catHeader);
+                    var devHeader = (PsString(req, "deviceId") ?? cfg.deviceId ?? "").Trim();
+                    if (!string.IsNullOrEmpty(devHeader))
+                        message.Headers.TryAddWithoutValidation("X-DoNote-Device-Id", devHeader);
 
                     var contentType = PsString(req, "contentType") ?? "application/json";
                     var bodyBase64 = PsString(req, "bodyBase64");

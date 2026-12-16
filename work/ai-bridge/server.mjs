@@ -17,7 +17,7 @@ import {createAgUiRuntime} from './ag-ui.mjs';
 import {createSyncStore,handleSyncV1} from './sync-v1.mjs';
 import {createAccountApi} from './account-v1.mjs';
 
-const VERSION='1.3.0',MAX_FILE=100*1024*1024,SCOPES=['records:read','records:create','records:update','records:delete','files:read','files:write','subtitles:read','subtitles:write'];
+const VERSION='1.3.0',MAX_FILE=2048*1024*1024,SCOPES=['records:read','records:create','records:update','records:delete','files:read','files:write','subtitles:read','subtitles:write'];
 const subtitleScopes=['subtitles:read','subtitles:write'];
 const subtitleOperations={ 'subtitle-read':'subtitles:read', 'subtitle-translate':'subtitles:write', 'subtitle-append':'subtitles:write' };
 const evidenceOperations=new Set(['evidence-search','document-read','annotations-list','index-library']);
@@ -460,18 +460,19 @@ export async function createBridge({dataDir,adminToken,host='127.0.0.1',port=431
    const taskMatch=route.match(/^\/v1\/tasks\/([a-zA-Z0-9-]+)$/);
    if(taskMatch&&req.method==='GET')return reply(taskFor(who,taskMatch[1]));
    if(route==='/v1/files'&&req.method==='POST'){
-    if(Number(req.headers['content-length'])>MAX_FILE)throw fail('单文件最多 100 MiB。',413);
+    if(Number(req.headers['content-length'])>MAX_FILE)throw fail('单文件最多 2048 MiB。',413);
+    req.setTimeout?.(0);res.setTimeout?.(0);
     scope(who,'files:write');const profileId=who.owner?req.headers['x-profile-id']:who.profileId;if(!identifier(profileId)||!state.profiles[profileId])throw fail('工作台不存在。');let name;try{name=decodeURIComponent(req.headers['x-file-name']||'')}catch{throw fail('文件名编码无效。')}if(!bounded(name,500,true))throw fail('需要 X-File-Name（URL 编码的文件名）。');
     const id=crypto.randomUUID(),target=path.join(filesDir,id+'.bin'),hash=crypto.createHash('sha256');let size=0;
-    try{await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>MAX_FILE)return cb(fail('单文件最多 100 MB。',413));hash.update(chunk);cb(null,chunk)}}),createWriteStream(target,{flags:'wx',mode:0o600}));const file={id,profileId,name,size,mime:bounded(req.headers['content-type'],150)?req.headers['content-type']:'application/octet-stream',sha256:hash.digest('hex'),createdAt:new Date().toISOString()};await transact(s=>{s.files[id]=file;log(s,who.id,'file-uploaded',{fileId:id,profileId,size})});return reply(file,201)}catch(error){await fs.unlink(target).catch(()=>{});throw error}
+    try{await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>MAX_FILE)return cb(fail('单文件最多 2048 MiB。',413));hash.update(chunk);cb(null,chunk)}}),createWriteStream(target,{flags:'wx',mode:0o600}));const file={id,profileId,name,size,mime:bounded(req.headers['content-type'],150)?req.headers['content-type']:'application/octet-stream',sha256:hash.digest('hex'),createdAt:new Date().toISOString()};await transact(s=>{s.files[id]=file;log(s,who.id,'file-uploaded',{fileId:id,profileId,size})});return reply(file,201)}catch(error){await fs.unlink(target).catch(()=>{});throw error}
    }
    const fileMatch=route.match(/^\/v1\/files\/([a-zA-Z0-9-]+)$/);
-   if(fileMatch&&req.method==='GET'){scope(who,'files:read');const file=state.files[fileMatch[1]];if(!file||!who.owner&&file.profileId!==who.profileId)throw fail('文件不存在或无权读取。',404);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':file.size,'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)});await pipeline(createReadStream(path.join(filesDir,file.id+'.bin')),res);return}
+   if(fileMatch&&req.method==='GET'){req.setTimeout?.(0);res.setTimeout?.(0);scope(who,'files:read');const file=state.files[fileMatch[1]];if(!file||!who.owner&&file.profileId!==who.profileId)throw fail('文件不存在或无权读取。',404);res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':file.size,'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)});await pipeline(createReadStream(path.join(filesDir,file.id+'.bin')),res);return}
    throw fail('接口不存在。',404);
   }catch(error){if(!res.headersSent&&!res.destroyed)reply({error:error.status?error.message:'服务内部错误，请检查接入服务日志。'},error.status||500);else if(!res.destroyed)res.destroy()}
  });
  server.on('close',()=>clearInterval(subtitleResultTimer));
- server.requestTimeout=180000;server.headersTimeout=30000;
+ server.requestTimeout=1800000;server.headersTimeout=30000;
  return {server,listen:()=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,()=>resolve(server.address()))}),close:()=>new Promise(resolve=>server.close(resolve))};
 }
 
