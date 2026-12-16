@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r183%20(v26.1215.003)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r183)
+[![Latest Release](https://img.shields.io/badge/Release-r184%20(v26.1216.001)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r184)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,10 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r183`（`v26.1215.003` · 统一身份成长卡与四套旗舰外置皮肤包首发）
+## 最新版本亮点：`r184`（`v26.1216.001` · 文件夹拖拽入库修复 · AI 附件 2048 MiB 上限 · 90 天桌面会话与多端设备管理）
 
-> **[r183 · v26.1215.003](https://github.com/yamccle/DoNote/releases/tag/r183)** 为 `r182 → r183` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r182` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r184 · v26.1216.001](https://github.com/yamccle/DoNote/releases/tag/r184)** 为 `r183 → r184` 增量补丁发布（完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r183` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
 
+- **文件夹拖拽入库修复 · AI 接口 2048 MiB 上限 · 多端 90 天会话与设备下线同步（`r184`）**：修复拖拽普通文件夹在连接 AI 助手或异步主题包校验后 `DataTransfer` 进入保护模式被清空导致静默无响应的问题（在 `file-drop-triage.js` 与 `theme-packs.js` 的 `drop` 事件首帧同步捕获文件与目录句柄，并对深度 0/1 `theme.json` 快速剪枝）；将 AI 接入接口（`work/ai-bridge/server.mjs`、`openapi.json`、`AI接入指南.md`、`ai-management.js`）单文件上传与流式拉取上限从 `100 MiB` 提升至 `2048 MiB`（`1800s` 超时）；同步 Apple 端与私有云服务端最新体验，升级桌面端发送 `clientType: "desktop"` 接入 **90 天持久化 `as_` 会话**、`/api/auth/refresh` 滑动续签、代理放行 `DELETE` 与 `X-DoNote-Device-Id`，并在「设置 → 多端协同」新增单设备强制下线移除与清理 30 天前离线设备，同时修正 `sync-v1.mjs` 中 `callerDeviceId()` 返回布尔值的潜在校验缺陷。
 - **统一身份成长卡与 Theme SDK v1.1 插槽融合（`r183`）**：将左下角原版账户卡与 6 维真实经验成长等级原生合二为一（新增公共成长服务 `scholar-progress.js`，支持展开态分区交互、56px 折叠态 3px 迷你进度条、设置中开关成长等级与「皮肤徽章 / 保留头像」切换）；向外置皮肤开放声明式插槽 `ctx.setProfileCardSkin`，彻底消除双卡重复；随包首发并全量接入新插槽的 4 套昼夜双态外置皮肤：**像素书院 2.0 (`pixel-guild-v2`)**、**瑞士精密仪器室 (`precision-lab`)**、**松烟雅集书斋 (`ink-vermilion`)**、**晨露玻璃花房 (`solarpunk-conservatory`)**（每套均含 20 枚零重复定制图标、专属成长徽章/进度条与研究工坊三态助手）。
 
 - **彻底根治 GitHub 更新检查 `403 (rate limit exceeded)`（`r182`）**：新增免 API 限流发现模块 `OnlineUpdateFeed.cs` 与 `LocalUpdate.cs` 双轨升级策略——检查最新正式版与单跳增量升级优先走 `HEAD /releases/latest`、`raw.githubusercontent.com`、`releases.atom` 与 Releases CDN 签名清单 `DoNote-*-release.json`（**0 次**消耗 `api.github.com` 60 次/小时配额），多跳升级链自动通过 CDN 签名清单 + `HEAD Content-Length` 并行回溯规划且强制通过 `UpdateSignature.cs` RSA-2048 验签；对 403/429 限流立即熔断不空耗重试。
