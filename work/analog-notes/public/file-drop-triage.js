@@ -724,10 +724,8 @@
       if (event.key === 'Escape' && overlay && !overlay.hidden) hideOverlay();
     });
 
-    async function readDroppedEntries(dataTransfer) {
-      const items = Array.from(dataTransfer?.items || []);
-      const entries = items.map(it => typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null).filter(Boolean);
-      if (!entries.some(e => e.isDirectory)) return Array.from(dataTransfer?.files || []);
+    async function readDroppedEntries(entries, rawFiles) {
+      if (!entries.some(e => e.isDirectory)) return rawFiles;
       const collected = [];
       async function walk(entry, prefix) {
         if (collected.length >= 2000) return;
@@ -738,8 +736,7 @@
             try { Object.defineProperty(file, '_dropRelativePath', { value: prefix + file.name, configurable: true }); } catch {}
             collected.push(file);
           }
-        } else if (entry.isDirectory) {
-          if (IGNORED_DROP_DIRS.test(entry.name || '')) return;
+        } else if (entry.isDirectory && !IGNORED_DROP_DIRS.test(entry.name || '')) {
           const reader = entry.createReader();
           let batch = [];
           do {
@@ -753,34 +750,29 @@
     }
 
     window.addEventListener('drop', async event => {
-      if (document.getElementById('researchStudioDialog')?.open) return;
-      if (!hasExternalFiles(event)) return;
+      if (document.getElementById('researchStudioDialog')?.open || !hasExternalFiles(event)) return;
       event.preventDefault();
-      if (await window.DoNoteThemePacks?.tryHandleDrop?.(event.dataTransfer, false)) { hideOverlay(); return; }
-      const files = await readDroppedEntries(event.dataTransfer);
-      if (!files.length) {
-        hideOverlay();
-        return;
-      }
-      if (dialog?.open && !importing) {
-        hideOverlay();
-        appendFilesToStage(files);
-        return;
-      }
-      const pop = document.getElementById('dropScorePop');
-      if (pop && overlay && !overlay.hidden) {
-        pop.textContent = '+' + files.length;
-        pop.hidden = false;
-        pop.classList.add('is-popping');
-        setTimeout(() => {
-          pop.hidden = true;
-          pop.classList.remove('is-popping');
+      // 同步抽取 entries 与 files，防止 await 之后 WebView2 清空 DataTransfer
+      const rawFiles = Array.from(event.dataTransfer?.files || []);
+      const rawEntries = Array.from(event.dataTransfer?.items || []).map(it => typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null).filter(Boolean);
+      const hasDir = rawEntries.some(e => e.isDirectory);
+      try {
+        if (await window.DoNoteThemePacks?.tryHandleDrop?.({ files: rawFiles, entries: rawEntries }, false)) { hideOverlay(); return; }
+        const files = await readDroppedEntries(rawEntries, rawFiles);
+        if (!files.length) {
           hideOverlay();
-          openDropTriageWithFiles(files);
-        }, 220);
-      } else {
+          if (hasDir && typeof toast === 'function') toast('该文件夹中未找到可导入的文件（支持 PDF、PPTX、DOCX、Markdown、音视频与图片）。');
+          return;
+        }
+        if (dialog?.open && !importing) { hideOverlay(); appendFilesToStage(files); return; }
+        const pop = document.getElementById('dropScorePop');
+        if (pop && overlay && !overlay.hidden) {
+          pop.textContent = '+' + files.length; pop.hidden = false; pop.classList.add('is-popping');
+          setTimeout(() => { pop.hidden = true; pop.classList.remove('is-popping'); hideOverlay(); openDropTriageWithFiles(files); }, 220);
+        } else { hideOverlay(); openDropTriageWithFiles(files); }
+      } catch (err) {
         hideOverlay();
-        openDropTriageWithFiles(files);
+        if (typeof toast === 'function') toast(err?.message || '读取拖入文件夹失败，请重试。');
       }
     });
   }

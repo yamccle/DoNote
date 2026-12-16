@@ -135,4 +135,12 @@ assert.ok(
   'ThemePackHost.cs must map ThemesHost with CoreWebView2HostResourceAccessKind.Allow so https://yams-one.example can load cross-origin theme CSS/JS/fonts'
 );
 
+// 5. 回归守卫：防止 drop 事件中在 await 之后读取已失效的 event.dataTransfer，导致拖入普通文件夹吞掉无反应
+const dropTriageJs = readFileSync(path.join(repoRoot, 'work', 'analog-notes', 'public', 'file-drop-triage.js'), 'utf8');
+assert.ok(
+  dropTriageJs.includes('tryHandleDrop?.({ files: rawFiles, entries: rawEntries }'),
+  'file-drop-triage.js must capture dataTransfer files & entries synchronously BEFORE await tryHandleDrop'
+);
+assert.ok(themePacksJs.includes('hasThemeManifestCandidate'), 'theme-packs.js must short-circuit non-theme directories via top-level theme.json check');
+
 console.log(`PASS theme-packs gate: ${packs.length} pack(s) verified [${packs.join(', ')}], schema & security guards OK`);

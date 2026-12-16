@@ -376,8 +376,7 @@
     });
   }
 
-  async function collectDroppedFolderFiles(dataTransfer) {
-    const entries = Array.from(dataTransfer?.items || []).map(it => typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null).filter(Boolean);
+  async function collectDroppedFolderFiles(entries) {
     const collected = [];
     async function walk(entry, prefix) {
       if (collected.length >= 240) return;
@@ -393,13 +392,30 @@
         } while (batch.length > 0 && collected.length < 240);
       }
     }
-    for (const entry of entries) await walk(entry, '');
+    for (const entry of entries || []) await walk(entry, '');
     return collected;
   }
 
-  async function tryHandleDrop(dataTransfer, allowGenericZip = false) {
-    if (!host || !dataTransfer) return false;
-    const rawFiles = Array.from(dataTransfer.files || []);
+  async function hasThemeManifestCandidate(entries) {
+    if ((entries || []).some(e => e?.isFile && /^theme\.json$/i.test(e.name || ''))) return true;
+    const dirs = (entries || []).filter(e => e?.isDirectory && !/^(\.git|node_modules|__pycache__)$/i.test(e.name || ''));
+    if (dirs.length !== 1) return false;
+    const reader = dirs[0].createReader();
+    let batch = [];
+    do {
+      batch = await new Promise(res => reader.readEntries(res, () => res([])));
+      if (batch.some(child => child?.isFile && /^theme\.json$/i.test(child.name || ''))) return true;
+    } while (batch.length > 0);
+    return false;
+  }
+
+  async function tryHandleDrop(source, allowGenericZip = false) {
+    if (!host || !source) return false;
+    // Synchronously capture files & FileSystemEntry handles before any await (WebView2 clears DataTransfer after sync turn)
+    const rawFiles = Array.isArray(source.files) ? source.files : Array.from(source.files || []);
+    const entries = Array.isArray(source.entries)
+      ? source.entries
+      : Array.from(source.items || []).map(it => typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null).filter(Boolean);
     if (rawFiles.length === 1 && (/\.dntheme$/i.test(rawFiles[0].name) || (allowGenericZip && /\.zip$/i.test(rawFiles[0].name)))) {
       try {
         const zipBase64 = await fileToBase64(rawFiles[0]);
@@ -408,9 +424,10 @@
         return true;
       } catch { return false; }
     }
-    const hasDir = Array.from(dataTransfer.items || []).some(it => typeof it.webkitGetAsEntry === 'function' && it.webkitGetAsEntry()?.isDirectory);
+    const hasDir = entries.some(e => e.isDirectory);
     if (!hasDir && !allowGenericZip) return false;
-    const files = await collectDroppedFolderFiles(dataTransfer);
+    if (!allowGenericZip && !(await hasThemeManifestCandidate(entries))) return false;
+    const files = await collectDroppedFolderFiles(entries);
     if (!files.some(f => /(^|\/)theme\.json$/i.test(f.path) && f.path.split('/').length <= 2)) {
       if (allowGenericZip) showToast('未在拖入内容中检测到 theme.json 清单文件。');
       return false;
