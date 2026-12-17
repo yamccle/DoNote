@@ -16,7 +16,7 @@
 
 ## 最新版本亮点：`r185`（`v26.1217.001` · 跨端成长同步 · 彻底移除空间工作台 · 双端回归门禁）
 
-> **[r185 · v26.1217.001](https://github.com/yamccle/DoNote/releases/tag/r185)** 已发布 `r184 → r185` 增量补丁（777 KB）与完整便携包 / 安装向导（934 MB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r184` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r185 · v26.1217.001](https://github.com/yamccle/DoNote/releases/tag/r185)** 已发布 `r184 → r185` 增量补丁（777 KB；完整便携包 / 安装向导 934 MB 已在 `outputs/r185` 本地生成、GitHub 资产待补传；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r184` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
 
 - **跨端成长同步 · 彻底移除空间工作台 · 双端回归门禁（`r185`）**：`/api/sync/v1` 元数据新增 `profile` / `usage` / `achievements`，通过每设备 G-Counter 与只增集合合并，让桌面端与 Apple 端同步用户名、在线时长、登录天数、经验值与解锁成就闪卡且重入幂等不重复累加；彻底删除「新一代空间工作台」（`spatial-shell/home/dock` 及其样式、设置切换项、双语文案与官网宣传），旧 `spatial` / `atelier-glass` 偏好自动回退 `classic`；同步补齐 Apple 仓 Web 侧 `scholar-sync.js` 适配层与文档；新增 `test-dual-platform-upgrades.mjs` 回归门禁覆盖同步协议、PDF 多笔画透传、伴生配图折叠、成长合并与空间工作台移除。
 - **文件夹拖拽入库修复 · AI 接口 2048 MiB 上限 · 多端 90 天会话与设备下线同步（`r184`）**：修复拖拽普通文件夹在连接 AI 助手或异步主题包校验后 `DataTransfer` 进入保护模式被清空导致静默无响应的问题（在 `file-drop-triage.js` 与 `theme-packs.js` 的 `drop` 事件首帧同步捕获文件与目录句柄，并对深度 0/1 `theme.json` 快速剪枝）；将 AI 接入接口（`work/ai-bridge/server.mjs`、`openapi.json`、`AI接入指南.md`、`ai-management.js`）单文件上传与流式拉取上限从 `100 MiB` 提升至 `2048 MiB`（`1800s` 超时）；同步 Apple 端与私有云服务端最新体验，升级桌面端发送 `clientType: "desktop"` 接入 **90 天持久化 `as_` 会话**、`/api/auth/refresh` 滑动续签、代理放行 `DELETE` 与 `X-DoNote-Device-Id`，并在「设置 → 多端协同」新增单设备强制下线移除与清理 30 天前离线设备，同时修正 `sync-v1.mjs` 中 `callerDeviceId()` 返回布尔值的潜在校验缺陷。
