@@ -21,9 +21,12 @@ async function exportAnnotatedPdf(session, status) {
   let annots=page.node.lookupMaybe(PDFName.of('Annots'),PDFArray);
   if(!annots){annots=document.context.obj([]);page.node.set(PDFName.of('Annots'),annots);}
   for(const mark of marks.filter(item=>item.page===pageNumber)){
-   const ink=mark.points.map(([x,y])=>point(x,y));
+   const strokeLists=Array.isArray(mark.strokes)&&mark.strokes.length
+    ?mark.strokes.filter(s=>s?.points?.length).map(s=>s.points.map(([x,y])=>point(x,y)))
+    :(mark.points.length?[mark.points.map(([x,y])=>point(x,y))]:[]);
+   const inkFlat=strokeLists.flat();
    const quads=mark.rects.map(corners);
-   const points=ink.length?ink:quads.length?quads.flat():corners([.02,.02,.035,.035]);
+   const points=inkFlat.length?inkFlat:quads.length?quads.flat():corners([.02,.02,.035,.035]);
    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
    const rect=[Math.min(...xs)-1,Math.min(...ys)-1,Math.max(...xs)+1,Math.max(...ys)+1];
    const color=mark.color.match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)/255);
@@ -34,7 +37,7 @@ async function exportAnnotatedPdf(session, status) {
     T:PDFHexString.fromText('DoNote')
    };
    if(quads.length&&['Highlight','Underline','StrikeOut'].includes(subtype))values.QuadPoints=quads.flat(2);
-   if(ink.length)values.InkList=[ink.flat()];
+   if(strokeLists.length)values.InkList=strokeLists.map(path=>path.flat());
    if(subtype==='FreeText')values.DA=PDFString.of('/Helv 12 Tf 0 g');
    annots.push(document.context.register(document.context.obj(values)));
   }

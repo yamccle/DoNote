@@ -26,7 +26,7 @@
 ├── styles/
 │   ├── tokens.css        # [必需] 日/夜 CSS 语义变量
 │   ├── shell.css         # [可选] 侧栏、顶栏、卡片、设置中心样式
-│   └── modules.css       # [可选] 阅读器、研究工坊、写作台、空间工作台样式
+│   └── modules.css       # [可选] 阅读器、研究工坊、写作台样式
 ├── runtime.js            # [可选] 自定义交互脚本（使用 DoNoteThemeSDK 注册）
 └── assets/               # [可选] 图片、SVG 图标或本地字体（.woff2 / .woff / .ttf / .otf）
 ```
@@ -103,7 +103,7 @@
 - `data-theme-pack="<id>"`
 - `data-palette="ext:<id>"`
 - `data-theme="light" | "dark"`
-- `data-ui-style="classic" | "spatial"`
+- `data-ui-style="classic"`
 - `data-density="comfortable" | "compact"`
 
 **强制约定**：所有样式规则必须以 `:root[data-theme-pack="<id>"]` 开头（夜间覆盖使用 `:root[data-theme="dark"][data-theme-pack="<id>"]`），确保与其他皮肤、内置主题及日夜切换完全隔离、零残留卸载。

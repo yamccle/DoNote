@@ -285,17 +285,16 @@ try {
   const backBodyText = await page.locator('.md-preview-body .md-body').textContent();
   assert.ok(backBodyText.includes('阅读器双向同步节点'), 'goBackMarkdown must restore updated blob after MindBraid edit');
 
-  // 9. 切换 spatial 模式 + 暗黑模式截一张视觉验收图
+  // 9. 切换暗黑模式截一张视觉验收图
   await page.evaluate(() => {
     document.getElementById('reader')?.close();
-    document.documentElement.setAttribute('data-ui-style', 'spatial');
     document.documentElement.setAttribute('data-theme', 'dark');
     window.DoNoteKnowledgeTree.open({ mode: 'mindbraid' });
   });
   await page.locator('#ktMindBraidMount .obmind-node').first().waitFor({ state: 'visible', timeout: 10000 });
   await page.waitForTimeout(450);
   if (screenshotDir) {
-    await page.screenshot({ path: join(screenshotDir, 'verify-mindbraid-spatial-dark.png'), fullPage: false });
+    await page.screenshot({ path: join(screenshotDir, 'verify-mindbraid-dark.png'), fullPage: false });
   }
 
   assert.deepEqual(pageErrors, [], 'Expected zero page/console errors, got: ' + pageErrors.join('; '));

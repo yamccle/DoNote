@@ -137,8 +137,6 @@ function hideWorkspaceRailTip(){
  tip.anchor=null;tip.hidden=true;
 }
 function isRailIconOnly(){
- const root=document.documentElement;
- if(root.dataset.uiStyle==='spatial')return root.classList.contains('spatial-rail-collapsed')||window.innerWidth<960;
  return window.innerWidth<1120;
 }
 function bindWorkspaceRailTip(button,id,count){

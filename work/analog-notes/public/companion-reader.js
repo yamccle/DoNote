@@ -42,7 +42,7 @@
   if (isCompanionWindow) {
     document.documentElement.classList.add('donote-companion-mode');
     const style = document.createElement('style');
-    style.textContent = 'html.donote-companion-mode #workspaceRail,html.donote-companion-mode .topbar,html.donote-companion-mode #spatialTabStrip{display:none!important}html.donote-companion-mode .shell{margin-left:0!important}';
+    style.textContent = 'html.donote-companion-mode #workspaceRail,html.donote-companion-mode .topbar{display:none!important}html.donote-companion-mode .shell{margin-left:0!important}';
     document.head.append(style);
 
     channel?.addEventListener('message', ev => {

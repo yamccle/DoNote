@@ -40,13 +40,7 @@
   activateSettingsTab('general');
 
   function syncVisualChoices() {
-    const curStyle = document.documentElement.dataset.uiStyle || document.getElementById('desktopUiStyle')?.value || 'classic';
     const curPalette = document.documentElement.dataset.palette || 'default';
-    panel.querySelectorAll('[data-ui-style-choice]').forEach(card => {
-      const active = card.dataset.uiStyleChoice === curStyle;
-      card.setAttribute('aria-pressed', String(active));
-      card.classList.toggle('is-active', active);
-    });
     panel.querySelectorAll('[data-seg-for]').forEach(group => {
       const sel = document.getElementById(group.dataset.segFor);
       if (!sel) return;
@@ -65,17 +59,6 @@
       }
     });
   }
-
-  panel.querySelectorAll('[data-ui-style-choice]').forEach(card => {
-    card.addEventListener('click', event => {
-      event.stopPropagation();
-      const sel = document.getElementById('desktopUiStyle');
-      if (!sel || sel.value === card.dataset.uiStyleChoice) return;
-      sel.value = card.dataset.uiStyleChoice;
-      sel.dispatchEvent(new Event('change'));
-      syncVisualChoices();
-    });
-  });
 
   panel.querySelectorAll('[data-seg-for]').forEach(group => {
     group.querySelectorAll('[data-seg-value]').forEach(btn => {
@@ -104,22 +87,6 @@
     syncVisualChoices();
   });
 
-  const uiStyle = document.getElementById('desktopUiStyle');
-  if (uiStyle && window.DoNoteAppearance?.applyUiStyle) {
-    uiStyle.value = document.documentElement.dataset.uiStyle || 'classic';
-    uiStyle.onchange = () => {
-      window.DoNoteAppearance.applyUiStyle(uiStyle.value, true);
-      syncVisualChoices();
-      if (typeof toast === 'function') {
-        const label = uiStyle.selectedOptions?.[0]?.textContent || uiStyle.value;
-        toast(`界面风格已切换为：${label}`);
-      }
-    };
-    window.addEventListener('donote-ui-style-change', () => {
-      uiStyle.value = document.documentElement.dataset.uiStyle || 'classic';
-      syncVisualChoices();
-    });
-  }
   const palette = document.getElementById('desktopPalette');
   if (palette && window.DoNoteAppearance) {
     palette.value = document.documentElement.dataset.palette || 'default';

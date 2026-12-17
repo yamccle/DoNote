@@ -74,10 +74,6 @@
   .md-annot-sidebar:not([hidden]) {
     animation: donote-sidebar-in var(--motion-slow) var(--ease-standard) both;
   }
-  /* 导轨折叠改宽度会连带窗口缩放时也跟拍，所以只在折叠类上给过渡 */
-  :root[data-ui-style="spatial"] #workspaceRail {
-    transition: width var(--motion-slow) var(--ease-standard);
-  }
 }
 
 /* ── 6 · 折叠面板：details 展开是瞬时的，长内容展开时缺乏方向感 ── */

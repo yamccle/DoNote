@@ -21,7 +21,7 @@
 - `test-browser-audit.mjs` 在无 `bypassCSP` 的真实无头 Edge 中端到端核验严格 CSP 拦截内联脚本/属性事件、双会话批注乐观锁合并、`beforeunload` 同步草稿快照恢复与万级记录 DOM `< 50ms` 检索渲染。
 - `test-research-studio.mjs` 在真实无头 Edge 与回环 `ai-bridge` 服务下端到端验证统一证据检索引擎、15 题金标三态引文校验基准、三栏课题研究工坊（先提问自动推荐来源、多源勾选、三分区回答卡、问答反哺新来源、对比矩阵进草稿确认入库、张力图谱、审查官无出处断言补搜挂接、点击引用开全文预览、笔记不进证据池）以及 MCP `get_research_context` / `search_evidence` 权限隔离与实证回传。
 - `test-ag-ui-runtime.mjs` 在真实无头 Edge 与回环 `ai-bridge` 下端到端验证 AG-UI 1.0 SSE 事件流协议、权限与私网 SSRF 拦截、多步工具调用轨迹、Human-in-the-Loop 中断审批（修订批准 / 拒绝 / 跨助手防劫持）、RFC 6902 `STATE_DELTA` 状态补丁防原型污染及工作台一键撤销回滚。
-- `test-spatial-shell.mjs` 在真实无头 Edge 中端到端验证新一代空间工作台（`data-ui-style="spatial"`）：两档风格架构切换与旧 `atelier-glass` 回退、顶部动态多标签工作条、三栏 Neo-Bento 首页与三合一 OmniBar 直发 AG-UI 停靠分屏审批、划词直通工坊桥接及一键无损切回经典模式。
+- `test-dual-platform-upgrades.mjs` 在隔离回环同步服务与真实无头 Edge 中端到端验证双端升级：`/api/sync/v1` 密文指纹回填、设备撤销 `DEVICE_REVOKED` 与 `profile/usage/achievements` 元数据同步；PDF 多笔画无损透传与历史碎片按页折叠；MD/PPT 伴生配图隐藏；用户名/在线时长/登录天数/经验值/成就卡片幂等合并；空间工作台彻底移除与旧 `spatial` 偏好平滑回退。
 - `repro-highlight.mjs` 用真实可检索 PDF 端到端验证点击引用后的原文句子高亮：首次高亮、返回清除、再次同页高亮、跨页高亮，以及悬浮条 `✕` 关闭并清除高亮。补足 `test-research-studio.mjs` 使用假 PDF 无法覆盖高亮的缺口。
 - `test-md-preview.mjs` 在真实无头 Edge 中验证 `.md` 附件预览：前置元信息、标题锚点与目录、GFM 表格、highlight.js 代码高亮、任务列表、脚注、KaTeX 行内/块公式、外链 `rel=noopener` 与原始 HTML 脚本清除。
 - `test-milkdown-engine-build.mjs` 与 `test-notes-studio.mjs` 分别验证 Milkdown Crepe 离线懒加载包（MIT 版权头与零外链 CDN）以及沉浸式所见即所得笔记写作台全链路（首屏懒加载零污染、模板新建、KaTeX/表格渲染、新手排版工具栏、多模态 PDF 页码双链自动同步 `pdfBacklinksFor` 与知识脉络图谱、MindBraid 同屏分屏导图及 `.md` 预览器所见即所得编辑）。

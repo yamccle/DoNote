@@ -57,20 +57,9 @@
     '关于与支持': 'About',
     '退出软件': 'Quit App',
 
-    // 通用：布局、外观与语言
-    '设置工作台界面布局、显示语言、明暗模式与视觉信息密度，修改即时生效。': 'Configure layout, language, color mode, and visual density. Changes apply immediately.',
-    '界面布局': 'Workspace Layout',
-    '经典学术': 'Classic Academic',
-    '沉稳舒展的书房界面，适合专注阅读、批注与长期文献积累。': 'Calm, focused study interface built for deep reading, annotating, and long-term library building.',
-    '新一代空间工作台': 'Spatial Workspace',
-    '多标签工作条、同屏分栏与 Bento 首页，适合高频多文档并行研究。': 'Multi-tab strip, split AI dock, and Bento home built for parallel multi-document research.',
-    '经典学术或新一代空间工作台': 'Classic Academic or Spatial Workspace',
-    '界面风格': 'Interface Style',
-    '界面风格与架构': 'Interface Style & Workspace Shell',
-    '保留经典工作台，可随时无损切换为「新一代空间工作台（多标签 + 同屏分屏 + Bento 首页）」，即时生效': 'Keep Classic Workbench or switch losslessly to Spatial Workspace (Tabs + Split Dock + Bento Home)',
-    '经典学术（默认）': 'Classic Academic (Default)',
+    // 通用：外观与语言
+    '设置显示语言、启动开场动画与里程碑典藏，修改即时生效。': 'Configure language, startup splash animation, and collectible milestones. Changes apply immediately.',
     '默认（经典）': 'Default (Classic)',
-    '新一代空间工作台（多标签 · 分屏 · Bento）': 'Spatial Workspace (Tabs · Split · Bento)',
     '外观与语言': 'Appearance & Language',
     '界面主题': 'Theme & Language',
     '界面语言': 'Interface Language',

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收构建后的桌面端 workspace 目录（或传 AUTO 自动用 build-desktop-workspace.mjs 现构建）与可选截图路径。
- * [OUTPUT]: 验证桌面工作区 index.html 必须包含完整桌面壳层注入（CSP、desktop-settings.css/html/js、AI/同步脚本），并在模拟 WebView2 宿主下于 classic 与 spatial 双模式断言 .topbar 严格隐藏（display:none 且高度为 0），彻底杜绝双层顶栏回归。
+ * [OUTPUT]: 验证桌面工作区 index.html 必须包含完整桌面壳层注入（CSP、desktop-settings.css/html/js、AI/同步脚本），并在模拟 WebView2 宿主下于 classic 模式（含旧 spatial 偏好回退）断言 .topbar 严格隐藏（display:none 且高度为 0），彻底杜绝双层顶栏回归。
  * [POS]: 桌面端壳层完整性与单顶栏永久防回归门禁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -81,7 +81,7 @@ try {
     assert.ok(existsSync(join(workspaceDir, requiredFile)), `Desktop workspace missing file: ${requiredFile}`);
   }
 
-  // 2. 动态校验：模拟 WebView2 宿主环境，验证 classic 与 spatial 下 Web .topbar 严格消失
+  // 2. 动态校验：模拟 WebView2 宿主环境，验证 classic（及旧 spatial 偏好自动回退）下 Web .topbar 严格消失
   const browser = await chromium.launch({
     headless: true,
     channel: 'msedge',
@@ -128,13 +128,17 @@ try {
         const topbar = document.querySelector('.topbar');
         const cs = topbar ? getComputedStyle(topbar) : null;
         return {
+          resolvedStyle: document.documentElement.dataset.uiStyle,
           hasDesktopHost: document.documentElement.classList.contains('desktop-host'),
           topbarDisplay: cs ? cs.display : 'missing',
           topbarHeight: topbar ? Math.round(topbar.getBoundingClientRect().height) : 0,
           hasSettingsPanel: Boolean(document.getElementById('desktopSettings')),
+          hasRemovedSpatialSelect: Boolean(document.getElementById('desktopUiStyle')),
           workspaceTopVar: getComputedStyle(document.documentElement).getPropertyValue('--workspace-top').trim()
         };
       });
+      assert.equal(check.resolvedStyle, 'classic', `[${styleMode}] spatial mode must cleanly fall back to classic`);
+      assert.equal(check.hasRemovedSpatialSelect, false, `[${styleMode}] #desktopUiStyle spatial switcher must be removed`);
       assert.equal(check.hasDesktopHost, true, `[${styleMode}] html must have .desktop-host in WebView2`);
       assert.equal(check.topbarDisplay, 'none', `[${styleMode}] web .topbar must be display:none in desktop host`);
       assert.equal(check.topbarHeight, 0, `[${styleMode}] web .topbar height must be 0 in desktop host`);
@@ -149,7 +153,7 @@ try {
     }
 
     assert.deepEqual(pageErrors, [], 'Expected 0 page errors in desktop host mode, got: ' + pageErrors.join('; '));
-    console.log('PASS test-desktop-shell-integrity: desktop shell assets + classic/spatial single-topbar verified with 0 errors');
+    console.log('PASS test-desktop-shell-integrity: desktop shell assets + classic single-topbar & spatial removal verified with 0 errors');
   } finally {
     await browser.close();
   }

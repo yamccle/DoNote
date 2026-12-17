@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 window.DoNoteNotesStudioHost、window.DoNoteNotesStudioPopovers、window.DoNoteMindBraidHost、window.DoNoteMindBraidUI、window.DoNoteStudio、records、recordFolders、folderScope、statusOptions 与 toast。
  * [OUTPUT]: 挂载 window.DoNoteNotesStudioUI（open、openRecord、createAndOpen、close、isOpen、attachToMdPreview），提供沉浸式三栏所见即所得笔记写作台、新手零门槛排版工具栏及大纲/反链/MindBraid 同屏联动。
- * [POS]: DoNote 主动写作与知识沉淀主力界面，兼容经典学术（浅/护眼/暗）与空间工作台双模式。
+ * [POS]: DoNote 主动写作与知识沉淀主力界面，适配经典学术（浅/护眼/暗）主题。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';

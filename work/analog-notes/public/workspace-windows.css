@@ -1,5 +1,5 @@
 /*
- * [INPUT]: 依赖 design-system.css 颜色/圆角/阴影语义变量，适配经典学术（默认）与空间工作台双架构。
+ * [INPUT]: 依赖 design-system.css 颜色/圆角/阴影语义变量，适配经典学术工作台。
  * [OUTPUT]: 定义 W2 右侧记录检视与快编抽屉、W3 悬浮随手研读笔记板、W4 宽画布研究产出与 HITL 审批台、W5 挂起窗口/任务托盘及设置搜索框样式。
  * [POS]: 全站新一代交互窗口视觉层，遵循字号 >= 12px 与经典学术优先的设计基线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,31 +17,6 @@
   font-size: 12px;
   cursor: pointer;
 }
-
-.spatial-omni-suggest {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: var(--shadow-card-hover);
-}
-.spatial-omni-suggest-item {
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  padding: 7px 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.spatial-omni-suggest-item:hover { background: var(--surface-soft); color: var(--accent); }
 
 /* ── W2: 非模态右侧记录检视与快编抽屉 ── */
 .donote-inspector-drawer {

@@ -1,23 +1,22 @@
 /**
  * [INPUT]: 读取 localStorage 主题模式、界面风格、纸面色板、界面密度偏好与系统 prefers-color-scheme 媒体查询。
  * [OUTPUT]: 挂载 window.DoNoteAppearance（styles / palettes / applyUiStyle / applyPalette / applyDensity / applyTheme）并派发外观变更事件。
- * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、经典学术/空间工作台界面风格、五套内置色板、外置皮肤包 (ext:*)、舒适/紧凑密度与宿主标题栏同步。
+ * [POS]: 首屏最先执行的零闪烁外观引导脚本，统一驱动日夜模式、五套内置色板、外置皮肤包 (ext:*)、舒适/紧凑密度与宿主标题栏同步。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 (function(){
  'use strict';
  if(location.origin==='https://yams-one.example'&&window.chrome?.webview)document.documentElement.classList.add('desktop-host');
  const key='analog-ui-theme',styleKey='donote-ui-style',paletteKey='donote-ui-palette',densityKey='donote-ui-density',system=matchMedia('(prefers-color-scheme: dark)');
- const styles={classic:'经典学术（默认）',spatial:'新一代空间工作台（多标签 · 分屏 · Bento · 液态玻璃）'};
+ const styles={classic:'经典学术（默认）'};
  const palettes={default:'默认（经典）',warm:'暖灰',mist:'雾蓝',sage:'鼠尾草绿',sand:'柔沙棕'};
  const EXT_RE=/^ext:[a-z0-9][a-z0-9-]{1,39}$/;
  let preference='system';
  try{const stored=localStorage.getItem(key);if(['light','dark','system'].includes(stored))preference=stored}catch{}
  function applyUiStyle(value,remember=false){
-  const name=Object.hasOwn(styles,value)?value:'classic';
+  const name='classic';
   document.documentElement.dataset.uiStyle=name;
-  if(remember||(value&&!Object.hasOwn(styles,value)))try{localStorage.setItem(styleKey,name)}catch{}
-  const select=document.getElementById('desktopUiStyle');if(select)select.value=name;
+  if(remember||(value&&value!=='classic'))try{localStorage.setItem(styleKey,name)}catch{}
   window.dispatchEvent(new Event('donote-ui-style-change'));
  }
  function applyPalette(value,remember=false){

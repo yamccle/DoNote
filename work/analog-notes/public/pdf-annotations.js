@@ -30,25 +30,48 @@ function validPdfCoordinates(items, dimensions, limit) {
  );
 }
 
+function validPdfStrokes(strokes) {
+ return Array.isArray(strokes) && strokes.length <= 600 && strokes.every(stroke =>
+  stroke && typeof stroke === 'object' &&
+  MARK_COLORS.includes(stroke.color) &&
+  (stroke.width === undefined || (Number.isFinite(stroke.width) && stroke.width > 0 && stroke.width <= 32)) &&
+  validPdfCoordinates(stroke.points, 2, 1500)
+ );
+}
+
 function checkedAnnotations(value) {
  if (!Array.isArray(value) || value.length > 5000) throw new Error('批注数据无效或过多。');
  return value.map(annotation => {
   if (!annotation) throw new Error('批注格式无效。');
-  const {id, kind, page, quote, note, color, rects, points, createdAt, updatedAt} = annotation;
+  const {id, kind, page, quote, note, color, rects, points, strokes, strokeCount, pkDrawingBase64, pkCanvasWidth, pkCanvasHeight, createdAt, updatedAt} = annotation;
   if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(id) ||
       typeof kind !== 'string' || !Object.hasOwn(PDF_ANNOTATION_LABELS, kind) ||
       !Number.isInteger(page) || page < 1 || page > 100000 ||
       typeof quote !== 'string' || quote.length > 20000 ||
       typeof note !== 'string' || note.length > 30000 ||
       !MARK_COLORS.includes(color) ||
-      !validPdfCoordinates(rects, 4, 500) || !validPdfCoordinates(points, 2, 3000)) {
+      !validPdfCoordinates(rects, 4, 500) || !validPdfCoordinates(points, 2, 3000) ||
+      (strokes !== undefined && !validPdfStrokes(strokes))) {
    throw new Error('批注格式无效。');
   }
   const cleanCreated = typeof createdAt === 'string' ? createdAt : '';
+  const extra = {};
+  if (Array.isArray(strokes) && strokes.length) {
+   extra.strokes = strokes.map(s => ({
+    color: s.color,
+    ...(Number.isFinite(s.width) ? { width: s.width } : {}),
+    points: s.points
+   }));
+  }
+  if (Number.isInteger(strokeCount) && strokeCount >= 0 && strokeCount <= 5000) extra.strokeCount = strokeCount;
+  if (typeof pkDrawingBase64 === 'string' && pkDrawingBase64.length > 0 && pkDrawingBase64.length <= 4 * 1024 * 1024) extra.pkDrawingBase64 = pkDrawingBase64;
+  if (Number.isFinite(pkCanvasWidth) && pkCanvasWidth > 0 && pkCanvasWidth <= 20000) extra.pkCanvasWidth = pkCanvasWidth;
+  if (Number.isFinite(pkCanvasHeight) && pkCanvasHeight > 0 && pkCanvasHeight <= 20000) extra.pkCanvasHeight = pkCanvasHeight;
   return {
    id, kind, page, quote, note, color, rects, points,
    createdAt: cleanCreated,
    updatedAt: typeof updatedAt === 'string' && updatedAt ? updatedAt : cleanCreated,
+   ...extra,
    ...(kind === 'text' ? pdfTextStyle(annotation) : {})
   };
  });
@@ -205,7 +228,14 @@ function renderPdfMarks(session,box=session.pageBox,pageNumber=session.page){
  for(const a of session.annotations.filter(a=>a.page===pageNumber)){
   for(const r of a.rects){const el=document.createElement('span');el.className='pdf-mark mark-'+a.kind;el.style.cssText='left:'+r[0]*100+'%;top:'+r[1]*100+'%;width:'+r[2]*100+'%;height:'+r[3]*100+'%;--mark-color:'+a.color;
    if(a.kind==='text')installPdfTextBox(session,box,a,el);(a.kind==='highlight'?highlights:a.kind==='text'?textBoxes:overlay).append(el)}
-  if(a.points.length){const ink=createPdfInk(a.color);ink.svg.dataset.inkId=a.id;ink.update(a.points);overlay.append(ink.svg)}
+  if(Array.isArray(a.strokes)&&a.strokes.length){
+   a.strokes.forEach((stroke,idx)=>{
+    if(!stroke?.points?.length)return;
+    const ink=createPdfInk(stroke.color||a.color,stroke.width);
+    ink.svg.dataset.inkId=a.id;ink.svg.dataset.strokeIdx=String(idx);
+    ink.update(stroke.points);overlay.append(ink.svg);
+   });
+  }else if(a.points.length){const ink=createPdfInk(a.color);ink.svg.dataset.inkId=a.id;ink.update(a.points);overlay.append(ink.svg)}
  }box.querySelector('canvas').after(highlights);box.append(overlay,textBoxes);
  syncPdfTextMarkButtons(session);
  const pad=document.createElement('div');pad.className='pdf-draw-pad';box.append(pad);
@@ -248,11 +278,11 @@ function installPdfTextBox(session,box,mark,element){
   },{signal});
  };
 }
-function createPdfInk(color){
+function createPdfInk(color,width=3){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  svg.setAttribute('viewBox','0 0 1000 1000');svg.setAttribute('preserveAspectRatio','none');svg.classList.add('pdf-ink');
  const line=document.createElementNS(svg.namespaceURI,'polyline');
- line.setAttribute('stroke',color);line.setAttribute('fill','none');line.setAttribute('stroke-width','3');
+ line.setAttribute('stroke',color);line.setAttribute('fill','none');line.setAttribute('stroke-width',String(Number.isFinite(width)?Math.max(1.5,Math.min(12,width)):3));
  line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');line.setAttribute('vector-effect','non-scaling-stroke');
  svg.append(line);
  return {svg,update(points){line.setAttribute('points',points.map(([x,y])=>x*1000+','+y*1000).join(' '))}};
@@ -355,9 +385,19 @@ function startPdfDrawing(event,session,pad,pageNumber){
  if(preview)pad.append(preview);
  const erase=at=>{
   for(const mark of session.annotations){
-   if(mark.kind!=='pen'||mark.page!==pageNumber||erased.has(mark.id)||!hitsPdfInk(at,mark.points,bounds))continue;
+   if(mark.kind!=='pen'||mark.page!==pageNumber)continue;
+   if(Array.isArray(mark.strokes)&&mark.strokes.length){
+    mark.strokes.forEach((stroke,idx)=>{
+     const key=mark.id+'#'+idx;
+     if(erased.has(key)||!stroke?.points?.length||!hitsPdfInk(at,stroke.points,bounds))return;
+     const el=box.querySelector('[data-ink-id="'+mark.id+'"][data-stroke-idx="'+idx+'"]');
+     if(el){el.style.visibility='hidden';erased.set(key,{el,markId:mark.id,strokeIdx:idx})}
+    });
+    continue;
+   }
+   if(erased.has(mark.id)||!hitsPdfInk(at,mark.points,bounds))continue;
    const stroke=box.querySelector('[data-ink-id="'+mark.id+'"]');
-   if(stroke){stroke.style.visibility='hidden';erased.set(mark.id,stroke)}
+   if(stroke){stroke.style.visibility='hidden';erased.set(mark.id,{el:stroke,markId:mark.id,strokeIdx:-1})}
   }
  };
  const rectangle=end=>[Math.min(start[0],end[0]),Math.min(start[1],end[1]),Math.abs(end[0]-start[0]),Math.abs(end[1]-start[1])];
@@ -371,7 +411,7 @@ function startPdfDrawing(event,session,pad,pageNumber){
   if(preview&&!ink){const [x,y,w,h]=rectangle(point(e));preview.style.cssText='left:'+x*100+'%;top:'+y*100+'%;width:'+w*100+'%;height:'+h*100+'%;border-color:'+color}
  };
  event.preventDefault();session.activatePage?.(pageNumber);pad.setPointerCapture(event.pointerId);update(event);
- const cleanup=()=>{controller.abort();preview?.remove();for(const stroke of erased.values())stroke.style.visibility=''};
+ const cleanup=()=>{controller.abort();preview?.remove();for(const hit of erased.values())if(hit?.el)hit.el.style.visibility=''};
  pad.addEventListener('pointermove',update,{signal});
  pad.addEventListener('pointercancel',cleanup,{signal});
  pad.addEventListener('lostpointercapture',cleanup,{signal});
@@ -381,8 +421,27 @@ function startPdfDrawing(event,session,pad,pageNumber){
   session.activatePage?.(pageNumber);
   if(mode==='pen'&&points.length>1)addPdfMark(session,'pen',{points,page:pageNumber,color,note:''});
   if(mode==='erase'&&erased.size){
-   window.DoNoteSyncCrypto?.recordMarkTombstones?.(session.profileId,session.file.id,[...erased.keys()]);
-   session.annotations=session.annotations.filter(mark=>!erased.has(mark.id));
+   const fullRemoved=new Set(),strokeRemovals=new Map();
+   for(const hit of erased.values()){
+    if(hit.strokeIdx<0)fullRemoved.add(hit.markId);
+    else{
+     if(!strokeRemovals.has(hit.markId))strokeRemovals.set(hit.markId,new Set());
+     strokeRemovals.get(hit.markId).add(hit.strokeIdx);
+    }
+   }
+   const nowIso=new Date().toISOString();
+   session.annotations=session.annotations.filter(mark=>{
+    if(fullRemoved.has(mark.id))return false;
+    const dropIdxs=strokeRemovals.get(mark.id);
+    if(!dropIdxs||!Array.isArray(mark.strokes))return true;
+    mark.strokes=mark.strokes.filter((_,idx)=>!dropIdxs.has(idx));
+    delete mark.pkDrawingBase64;
+    if(!mark.strokes.length){fullRemoved.add(mark.id);return false}
+    mark.strokeCount=mark.strokes.length;
+    mark.updatedAt=nowIso;
+    return true;
+   });
+   if(fullRemoved.size)window.DoNoteSyncCrypto?.recordMarkTombstones?.(session.profileId,session.file.id,[...fullRemoved]);
    savePdfMarks(session);renderPdfSidebar(session);renderPdfMarks(session,box,pageNumber);
   }
   if(mode==='excerpt'){
@@ -410,12 +469,45 @@ function startPdfDrawing(event,session,pad,pageNumber){
   }
  },{signal});
 }
+function isPurePenMark(mark){
+ return mark?.kind==='pen'&&!String(mark.note||'').trim();
+}
+function penStrokeTotal(mark){
+ if(!mark||mark.kind!=='pen')return 0;
+ if(Array.isArray(mark.strokes)&&mark.strokes.length)return mark.strokes.length;
+ if(Number.isInteger(mark.strokeCount)&&mark.strokeCount>0)return mark.strokeCount;
+ return mark.points?.length?1:0;
+}
+function aggregatePdfSidebarMarks(annotations,selectedKind){
+ const nonPen=[],penByPage=new Map();
+ for(const m of annotations){
+  if(m.kind!=='pen'){nonPen.push({mark:m,groupIds:[m.id],strokeTotal:0,isPenGroup:false});continue}
+  let g=penByPage.get(m.page);
+  if(!g){g={page:m.page,items:[],strokeTotal:0,note:''};penByPage.set(m.page,g)}
+  g.items.push(m);
+  g.strokeTotal+=penStrokeTotal(m);
+  if(String(m.note||'').trim())g.note=g.note?g.note+'\n'+m.note.trim():m.note.trim();
+ }
+ let hiddenPenPages=0,hiddenPenStrokes=0;
+ const entries=[...nonPen];
+ for(const g of penByPage.values()){
+  const primary=g.items[g.items.length-1];
+  const hasNote=Boolean(g.note);
+  if(selectedKind!=='pen'&&!hasNote){
+   hiddenPenPages++;hiddenPenStrokes+=Math.max(1,g.strokeTotal);
+   continue;
+  }
+  entries.push({mark:primary,groupIds:g.items.map(x=>x.id),strokeTotal:Math.max(1,g.strokeTotal),isPenGroup:true,groupNote:g.note});
+ }
+ return {entries,hiddenPenPages,hiddenPenStrokes,penPageCount:penByPage.size};
+}
 function renderPdfSidebar(session){
  const list=$('pdfAnnotationList');
  if(!list||readingSession!==session)return;
  const expanded=(session.expandedAnnotationIds??=new Set());
  const tab=$('showPdfAnnotations');
- if(tab)tab.textContent=session.annotations.length?'批注 '+session.annotations.length:'批注';
+ const semanticTotal=session.annotations.filter(m=>!isPurePenMark(m)).length;
+ if(tab)tab.textContent=semanticTotal?'批注 '+semanticTotal:'批注';
  const search=$('pdfAnnotationSearch'),type=$('pdfAnnotationType'),order=$('pdfAnnotationOrder'),currentPageBtn=$('pdfAnnotationCurrentPage');
  if(!search.dataset.bound){
   for(const [kind,label] of Object.entries(PDF_ANNOTATION_LABELS))type.add(new Option(label,kind));
@@ -437,18 +529,24 @@ function renderPdfSidebar(session){
  }
  const onlyCurrentPage=currentPageBtn?.getAttribute('aria-pressed')==='true';
  const query=search.value.trim().toLocaleLowerCase();
- const filtered=[...session.annotations].reverse().filter(mark=>{
-  if(onlyCurrentPage&&mark.page!==session.page)return false;
+ const scopedAnnotations=onlyCurrentPage?session.annotations.filter(m=>m.page===session.page):session.annotations;
+ const {entries,hiddenPenPages,hiddenPenStrokes}=aggregatePdfSidebarMarks(scopedAnnotations,type.value);
+ const filtered=[...entries].reverse().filter(entry=>{
+  const mark=entry.mark;
   if(type.value&&mark.kind!==type.value)return false;
   if(!query)return true;
-  return [mark.quote,mark.note,PDF_ANNOTATION_LABELS[mark.kind],String(mark.page)]
-   .some(value=>value.toLocaleLowerCase().includes(query));
+  return [mark.kind==='pen'?'':mark.quote,entry.groupNote??mark.note,PDF_ANNOTATION_LABELS[mark.kind],String(mark.page)]
+   .some(value=>String(value||'').toLocaleLowerCase().includes(query));
  });
- if(order.value==='page')filtered.sort((a,b)=>a.page-b.page);
+ if(order.value==='page')filtered.sort((a,b)=>a.mark.page-b.mark.page);
  const count=$('pdfAnnotationCount');
- if(count)count.textContent=filtered.length===session.annotations.length?session.annotations.length+' 条':filtered.length+' / '+session.annotations.length+' 条';
+ if(count){
+  const shown=filtered.length;
+  count.textContent=(type.value==='pen')?(shown+' 页手绘'):(shown===semanticTotal?semanticTotal+' 条':shown+' / '+semanticTotal+' 条');
+ }
  list.replaceChildren();
- for(const a of filtered){
+ for(const entry of filtered){
+  const a=entry.mark,isPen=a.kind==='pen';
   const card=document.createElement('div');
   card.className='pdf-note';card.dataset.annotationId=a.id;
   card.style.setProperty('--pdf-note-color',a.color||MARK_COLORS[0]);
@@ -458,12 +556,18 @@ function renderPdfSidebar(session){
   swatch.title='切换批注颜色（当前：'+colorName+'）';swatch.setAttribute('aria-label',swatch.title);
   swatch.onclick=()=>{
    const idx=MARK_COLORS.indexOf(a.color);
-   a.color=MARK_COLORS[(idx+1)%MARK_COLORS.length];
-   a.updatedAt=new Date().toISOString();
+   const nextColor=MARK_COLORS[(idx+1)%MARK_COLORS.length];
+   const nowIso=new Date().toISOString();
+   if(isPen){
+    const idSet=new Set(entry.groupIds);
+    for(const m of session.annotations)if(idSet.has(m.id)){m.color=nextColor;m.updatedAt=nowIso;if(Array.isArray(m.strokes))m.strokes.forEach(s=>s.color=nextColor);}
+   }else{a.color=nextColor;a.updatedAt=nowIso;}
    savePdfMarks(session);redrawPdfAnnotationPage(session,a.page);renderPdfSidebar(session);
   };
   const head=document.createElement('button');head.type='button';head.className='pdf-note-link';
-  head.textContent=PDF_ANNOTATION_LABELS[a.kind]+' · 第 '+a.page+' 页';
+  head.textContent=isPen
+   ?('手绘 · 第 '+a.page+' 页（'+entry.strokeTotal+' 笔）')
+   :(PDF_ANNOTATION_LABELS[a.kind]+' · 第 '+a.page+' 页');
   head.onclick=async()=>{
    await session.showPage(a.page);
    if(a.rects?.length&&typeof flashPdfRects==='function')flashPdfRects(a.page,a.rects);
@@ -477,7 +581,7 @@ function renderPdfSidebar(session){
    const btn=document.createElement('button');btn.type='button';
    btn.className='pdf-note-tool'+(danger?' is-danger':'');btn.textContent=label;btn.title=title;btn.onclick=run;return btn;
   };
-  if(a.quote){
+  if(a.quote&&!isPen){
    tools.append(
     makeTool('译','在翻译面板打开这段摘录',()=>session.translateMark?.(a)),
     makeTool('存笔记','将这条批注与出处保存为研究笔记',async()=>{
@@ -486,14 +590,15 @@ function renderPdfSidebar(session){
     })
    );
   }
-  tools.append(makeTool('删除','删除这条批注',()=>{
-   expanded.delete(a.id);
-   window.DoNoteSyncCrypto?.recordMarkTombstones?.(session.profileId,session.file.id,[a.id]);
-   session.annotations=session.annotations.filter(n=>n.id!==a.id);
+  tools.append(makeTool(isPen?'清空本页':'删除',isPen?'清空第 '+a.page+' 页全部手绘笔迹':'删除这条批注',()=>{
+   const dropIds=new Set(entry.groupIds);
+   for(const id of dropIds)expanded.delete(id);
+   window.DoNoteSyncCrypto?.recordMarkTombstones?.(session.profileId,session.file.id,[...dropIds]);
+   session.annotations=session.annotations.filter(n=>!dropIds.has(n.id));
    savePdfMarks(session);redrawPdfAnnotationPage(session,a.page);renderPdfSidebar(session);
   },true));
   top.append(swatch,head,tools);card.append(top);
-  if(a.quote){const q=document.createElement('blockquote');q.textContent=a.quote;card.append(q);}
+  if(a.quote&&!isPen){const q=document.createElement('blockquote');q.textContent=a.quote;card.append(q);}
   const showEditor=Boolean(a.note)||expanded.has(a.id)||['comment','bookmark','text'].includes(a.kind);
   if(showEditor){
    const body=document.createElement('textarea');
@@ -531,11 +636,18 @@ function renderPdfSidebar(session){
   }
   list.append(card);
  }
+ if(hiddenPenPages>0&&!type.value){
+  const summaryBar=document.createElement('div');
+  summaryBar.className='pdf-note pdf-pen-folded-bar';
+  summaryBar.innerHTML='<div class="pdf-note-top"><span class="pdf-note-link" style="cursor:default">已折叠 '+hiddenPenPages+' 页手绘笔迹（共 '+hiddenPenStrokes+' 笔）</span><div class="pdf-note-tools"><button type="button" class="pdf-note-tool" data-show-pen>管理手绘</button></div></div>';
+  summaryBar.querySelector('[data-show-pen]').onclick=()=>{type.value='pen';renderPdfSidebar(session);};
+  list.append(summaryBar);
+ }
  if(!list.children.length){
   const empty=document.createElement('p');empty.className='pdf-empty-state';
-  empty.textContent=onlyCurrentPage&&session.annotations.length
-   ?'当前第 '+session.page+' 页暂无批注，取消右上角「仅当前页」可查看全文 '+session.annotations.length+' 条批注。'
-   :session.annotations.length?'没有匹配的批注。':'在 PDF 正文中选中文字，可添加六色高亮、划线或记录推导思考。';
+  empty.textContent=onlyCurrentPage&&semanticTotal
+   ?'当前第 '+session.page+' 页暂无批注，取消右上角「仅当前页」可查看全文 '+semanticTotal+' 条批注。'
+   :semanticTotal?'没有匹配的批注。':'在 PDF 正文中选中文字，可添加六色高亮、划线或记录推导思考。';
   list.append(empty);
  }
  const bookmarks=$('pdfBookmarkList');if(bookmarks){bookmarks.replaceChildren();for(const a of session.annotations.filter(a=>a.kind==='bookmark')){const button=document.createElement('button');button.textContent=a.note||'第 '+a.page+' 页';button.onclick=()=>session.showPage(a.page);bookmarks.append(button)}if(!bookmarks.children.length)bookmarks.textContent='暂无书签。'}

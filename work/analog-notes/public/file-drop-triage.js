@@ -460,6 +460,15 @@
             mergedHtml = await readDocxHtml(file).catch(() => '');
           }
         }
+        const mergedDocHost = attachments.find(a => /\.(md|markdown|pptx?)$/i.test(a.name || ''));
+        if (mergedDocHost) {
+          for (const a of attachments) {
+            if (a.id !== mergedDocHost.id && (/^image\//i.test(a.mime || '') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(a.name || ''))) {
+              a.inlineImage = true;
+              if (!a.companionOf) a.companionOf = mergedDocHost.id;
+            }
+          }
+        }
         const firstTitle = (stagedItems[0].title || '').trim() || baseTitleFromFileName(stagedItems[0].file.name);
         const note = normalizeRichNote({
           id: crypto.randomUUID(),

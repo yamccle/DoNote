@@ -413,9 +413,13 @@
         const clone = structuredClone(r);
         if (!clone.syncMeta) clone.syncMeta = { rev: 1, deviceId: getDeviceId(), updatedAt: clone.updatedAt || clone.date || new Date().toISOString() };
         if (useE2ee) {
+          let hydratedCipher = false;
           for (const att of clone.attachments || []) {
             const knownMeta = !att.e2eeBlob?.cipherSha256 ? transport()?.getE2eeBlobMeta?.(scopeKey, att.sha256) : null;
-            if (knownMeta) att.e2eeBlob = knownMeta;
+            if (knownMeta) { att.e2eeBlob = knownMeta; hydratedCipher = true; }
+          }
+          if (hydratedCipher) {
+            clone.syncMeta = { ...(clone.syncMeta || {}), rev: Number(clone.syncMeta?.rev || 1) + 1, deviceId: getDeviceId(), updatedAt: clone.updatedAt || clone.date || new Date().toISOString() };
           }
         }
         return clone;
@@ -433,8 +437,22 @@
       const dirtyAnnBundles = sinceSeq === 0 ? localAnnBundles : localAnnBundles.filter(b => pushedDigests['__ann:' + b.fileId] !== bundleDigest(b));
       const dirtyMdBundles = sinceSeq === 0 ? localMdBundles : localMdBundles.filter(b => pushedDigests['__mdann:' + b.fileId] !== bundleDigest(b));
       const readingOut = policy.reading !== false ? (p.reading || {}) : {};
-      const metaPayload = { topics: p.topics || [], folders: p.folders || [], categories: p.categories, reading: readingOut };
-      const metaSig = JSON.stringify(metaPayload);
+      const profileOut = { name: String(p.name || ''), role: String(p.role || ''), updatedAt: String(p.profileUpdatedAt || '') };
+      const usageOut = window.DoNoteUsage?.exportForSync ? window.DoNoteUsage.exportForSync(p, getDeviceId()) : null;
+      const achUnlocked = window.DoNoteAchievements?.exportUnlockedMap ? window.DoNoteAchievements.exportUnlockedMap(p) : {};
+      const achOut = { unlocked: achUnlocked, updatedAt: new Date().toISOString() };
+      const metaPayload = {
+        topics: p.topics || [], folders: p.folders || [], categories: p.categories, reading: readingOut,
+        profile: profileOut,
+        ...(usageOut ? { usage: usageOut } : {}),
+        achievements: achOut
+      };
+      const metaSig = JSON.stringify({
+        topics: metaPayload.topics, folders: metaPayload.folders, categories: metaPayload.categories, reading: metaPayload.reading,
+        profile: profileOut,
+        usage: usageOut ? { days: usageOut.days, focusMinutes: usageOut.focusMinutes, byDevice: usageOut.byDevice } : null,
+        achievements: achUnlocked
+      });
       const metaDirty = sinceSeq === 0 || pushedDigests.__meta !== metaSig;
       const outboundRecords = useE2ee ? await Promise.all(dirtyRecords.map(r => cryptoApi.sealRecord(r, passphrase))) : dirtyRecords;
       const outboundAnnotations = useE2ee
@@ -452,7 +470,7 @@
         signal,
         body: {
           profileId: remoteProfileId, profileName: useE2ee ? '[E2EE]' : p.name, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq,
-          ...(useE2ee ? (metaEnvelope ? { metaEnvelope } : {}) : (metaDirty ? { categories: p.categories, topics: p.topics, folders: p.folders || [], reading: readingOut } : {})),
+          ...(useE2ee ? (metaEnvelope ? { metaEnvelope } : {}) : (metaDirty ? { categories: p.categories, topics: p.topics, folders: p.folders || [], reading: readingOut, profile: profileOut, ...(usageOut ? { usage: usageOut } : {}), achievements: achOut } : {})),
           records: outboundRecords, annotations: outboundAnnotations, mdAnnotations: outboundMdAnnotations, tombstones: readTombstones(profileId)
         }
       }), { retries: 2, signal });
@@ -478,12 +496,39 @@
       let incomingTopics = Array.isArray(delta.topics) ? delta.topics : [];
       let incomingFolders = Array.isArray(delta.folders) ? delta.folders : [];
       let incomingReading = delta.reading && typeof delta.reading === 'object' ? delta.reading : {};
+      let incomingProfile = delta.profile && typeof delta.profile === 'object' ? delta.profile : null;
+      let incomingUsage = delta.usage && typeof delta.usage === 'object' ? delta.usage : null;
+      let incomingAchievements = delta.achievements && typeof delta.achievements === 'object' ? delta.achievements : null;
       if (delta.metaEnvelope?.e2ee) {
         const openedMeta = await cryptoApi.openJson(delta.metaEnvelope.e2ee, passphrase, 'meta:' + profileId);
         if (Array.isArray(openedMeta?.topics)) incomingTopics = openedMeta.topics;
         if (Array.isArray(openedMeta?.folders)) incomingFolders = openedMeta.folders;
         if (openedMeta?.reading && typeof openedMeta.reading === 'object') incomingReading = openedMeta.reading;
+        if (openedMeta?.profile && typeof openedMeta.profile === 'object') incomingProfile = openedMeta.profile;
+        if (openedMeta?.usage && typeof openedMeta.usage === 'object') incomingUsage = openedMeta.usage;
+        if (openedMeta?.achievements && typeof openedMeta.achievements === 'object') incomingAchievements = openedMeta.achievements;
       }
+      let profileMetaChanged = false;
+      const defaultPlaceholders = new Set(['', '默认账户', '默认用户', '我的研究工作台', '研究工作台']);
+      if (incomingProfile) {
+        const inName = String(incomingProfile.name || '').trim();
+        const inRole = String(incomingProfile.role || '').trim();
+        const inTime = String(incomingProfile.updatedAt || '');
+        const localTime = String(target.profileUpdatedAt || '');
+        const localIsPlaceholder = defaultPlaceholders.has(String(target.name || '').trim());
+        const remoteIsPlaceholder = defaultPlaceholders.has(inName);
+        if (!remoteIsPlaceholder && (localIsPlaceholder || (inTime && inTime > localTime))) {
+          if (target.name !== inName) { target.name = inName; profileMetaChanged = true; }
+          if (inRole && target.role !== inRole) { target.role = inRole; profileMetaChanged = true; }
+          if (inTime) target.profileUpdatedAt = inTime;
+        } else if (inRole && !target.role) {
+          target.role = inRole;
+          profileMetaChanged = true;
+        }
+      }
+      const usageChanged = incomingUsage && window.DoNoteUsage?.mergeFromSync ? window.DoNoteUsage.mergeFromSync(target, incomingUsage) : false;
+      const achChanged = incomingAchievements?.unlocked && window.DoNoteAchievements?.mergeUnlockedFromSync
+        ? window.DoNoteAchievements.mergeUnlockedFromSync(target, incomingAchievements.unlocked) : false;
       const { reading: mergedReading, changed: readingChanged } = mergeReadingMaps(target.reading, incomingReading);
       if (readingChanged) target.reading = mergedReading;
       for (const tag of incomingTopics) {
@@ -557,10 +602,12 @@
         if (cur && String(tomb.deletedAt || '') > String(cur.updatedAt || '')) { localById.delete(tomb.id); deletedCount++; }
       }
 
-      if (pulledCount > 0 || deletedCount > 0 || writes.length > 0 || readingChanged || target.topics.length !== p.topics.length || (target.folders || []).length !== (p.folders || []).length) {
+      if (pulledCount > 0 || deletedCount > 0 || writes.length > 0 || readingChanged || profileMetaChanged || usageChanged || achChanged || target.topics.length !== p.topics.length || (target.folders || []).length !== (p.folders || []).length) {
         target.records = [...localById.values()];
         await commitState(next, writes);
+        if (profileMetaChanged && typeof updateIdentity === 'function') updateIdentity();
         render();
+        window.DoNoteScholar?.syncProfileDock?.();
       }
 
       const repushBundles = [];
@@ -624,6 +671,9 @@
         onBatchCheckpoint: async ids => {
           const batchRecs = ids.map(id => preparedById.get(id)).filter(Boolean);
           if (!batchRecs.length) return;
+          for (const r of batchRecs) {
+            r.syncMeta = { ...(r.syncMeta || {}), rev: Number(r.syncMeta?.rev || 1) + 1, deviceId: getDeviceId(), updatedAt: r.updatedAt || new Date().toISOString() };
+          }
           const sealed = useE2ee ? await Promise.all(batchRecs.map(r => cryptoApi.sealRecord(r, passphrase))) : batchRecs;
           const cp = await syncFetchJson(base, token, '/api/sync/v1/delta', {
             method: 'POST', body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: sealed, annotations: [], tombstones: [] }

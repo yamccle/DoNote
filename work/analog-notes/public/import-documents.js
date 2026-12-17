@@ -277,13 +277,14 @@ async function parseMarkdown(file,companions,attachments,writes,profileId,stats=
  const resolver=linkContext?.resolver||null;
  const text=preprocessMarkdownImages(rawText);
  const root=document.createElement('template');root.innerHTML=marked.parse(text,{gfm:true,breaks:true});
+ const ownerDocId=attachments.find(item=>/\.(md|markdown)$/i.test(item?.name||''))?.id||'';
  const saved=new Map();let embeddedIdx=0;
  for(const img of root.content.querySelectorAll('img')){
   const src=img.getAttribute('src')||'';
   if(/^data:image\//i.test(src)){
    const decoded=decodeDataImageUrl(src,embeddedIdx++);
    if(decoded&&decoded.size<=MAX_FILE){
-    const a={id:crypto.randomUUID(),name:decoded.name,size:decoded.size,mime:decoded.mime,addedAt:new Date().toISOString(),inlineImage:true};
+    const a={id:crypto.randomUUID(),name:decoded.name,size:decoded.size,mime:decoded.mime,addedAt:new Date().toISOString(),inlineImage:true,...(ownerDocId?{companionOf:ownerDocId}:{})};
     attachments.push(a);writes.push({key:fileKey(profileId,a.id),blob:decoded.blob});
     const slot=document.createElement('span');slot.dataset.imageId=a.id;slot.dataset.width='70';slot.dataset.align='center';img.replaceWith(slot);
     continue;
@@ -297,7 +298,7 @@ async function parseMarkdown(file,companions,attachments,writes,profileId,stats=
   }
   const cacheKey=getFileRelPath(match)+':'+match.size;
   let a=saved.get(cacheKey);
-  if(!a){if(match.size>MAX_FILE)throw new Error('图片过大：'+match.name);a=attachmentFromFile(match);a.inlineImage=true;attachments.push(a);writes.push({key:fileKey(profileId,a.id),blob:match});saved.set(cacheKey,a)}
+  if(!a){if(match.size>MAX_FILE)throw new Error('图片过大：'+match.name);a=attachmentFromFile(match);a.inlineImage=true;if(ownerDocId)a.companionOf=ownerDocId;attachments.push(a);writes.push({key:fileKey(profileId,a.id),blob:match});saved.set(cacheKey,a)}
   const slot=document.createElement('span');slot.dataset.imageId=a.id;slot.dataset.width='70';slot.dataset.align='center';img.replaceWith(slot);
  }
  // 解析跨 .md 相对路径链接与小节锚点

@@ -16,7 +16,7 @@
 :is(.ai-checkbox, .pdf-auto-toggle, .editor-pin) { min-height: 24px; }
 
 /* ── 2 · 图标按钮：22px 圆钮直接放到 24px，圆形外观不变 ── */
-:is(#pdfSide .pdf-lang-swap, .kt-collapse-btn, .spatial-group-chev, .reader-tab-close) {
+:is(#pdfSide .pdf-lang-swap, .kt-collapse-btn, .reader-tab-close) {
   min-width: 24px;
   min-height: 24px;
 }

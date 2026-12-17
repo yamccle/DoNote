@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 读取 records、appState、statusOptions、recordFolders 与 put/render/openAttachment/openEditor 工作台上下文。
  * [OUTPUT]: 挂载 window.DoNoteInspectorDrawer（W2 非模态右侧记录检视与快编抽屉），支持行内改状态/文件夹/标签/置顶、原地快编正文与一键展开整页。
- * [POS]: 面向经典学术与空间工作台共用的非模态检视抽屉，消除列表 ↔ 详情 ↔ 编辑弹窗乒乓与缩略图闪烁。
+ * [POS]: 面向经典学术工作台的非模态检视抽屉，消除列表 ↔ 详情 ↔ 编辑弹窗乒乓与缩略图闪烁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';

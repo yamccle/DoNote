@@ -583,27 +583,52 @@ export function renderInspectorHtml(rec, state) {
       </div>`
     : '';
 
+  const isDocHost = (a) => /\.(md|markdown|pptx?)$/i.test(a?.name || '') || /markdown|presentation|powerpoint/i.test(a?.mime || '');
+  const isImgAtt = (a) => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(a?.name || '');
+  const docHosts = atts.filter(isDocHost);
+  const docIds = new Set(docHosts.map((a) => a.id));
+  const bodyHaystack = String(rec.bodyHtml || '') + '\n' + String(rec.body || '');
+  const indexed = atts.map((att, idx) => ({ att, idx }));
+  const primaryEntries = [];
+  const companionEntries = [];
+  for (const entry of indexed) {
+    const { att } = entry;
+    if (!isImgAtt(att)) { primaryEntries.push(entry); continue; }
+    if (att.inlineImage === true || (att.companionOf && docIds.has(att.companionOf))) { companionEntries.push(entry); continue; }
+    if (docHosts.length > 0) {
+      const nameLower = String(att.name || '').toLowerCase();
+      if ((att.id && bodyHaystack.includes(att.id)) || (nameLower && bodyHaystack.toLowerCase().includes(nameLower)) || att.sourcePath) {
+        companionEntries.push(entry);
+        continue;
+      }
+    }
+    primaryEntries.push(entry);
+  }
+  const renderAttMini = ({ att, idx }) => {
+    const key = String(att.id || att.sha256 || att.e2eeBlob?.cipherSha256 || att.name || '');
+    const isActive = state.activeAttKey === key;
+    const isUnlocked = state.unlockedAttKeys?.has(key);
+    const encTag = att.e2eeBlob?.cipherSha256
+      ? (att.e2eeBlob?.format === 'DNE2' || att.e2eeBlob?.v === 2 ? ' · DNE2' : ' · E2EE')
+      : '';
+    const btnLabel = isActive
+      ? '正在预览 · 点击定位'
+      : (isUnlocked ? '已解锁 · 立即查看' : '按需解密预览');
+    return `
+      <div class="att-mini ${isActive ? 'is-active' : ''} ${isUnlocked ? 'is-unlocked' : ''}">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
+          <div class="att-mini-name">${escapeHtml(att.name || '未命名附件')}</div>
+          ${isActive ? '<span class="pill accent">预览中</span>' : (isUnlocked ? '<span class="pill ok">已解锁</span>' : '')}
+        </div>
+        <div class="att-mini-meta">${escapeHtml(formatFriendlyMime(att))} · ${formatBytes(att.size)}${encTag}</div>
+        <button type="button" class="btn ${isActive ? 'btn-primary' : 'btn-secondary'}" style="width:100%;padding:5px 10px;font-size:0.8rem" data-open-att="${idx}">${btnLabel}</button>
+      </div>`;
+  };
+  const companionBlock = companionEntries.length
+    ? `<details style="margin-top:8px"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;margin-bottom:6px">已隐藏 ${companionEntries.length} 张文档内嵌配图（点此展开）</summary>${companionEntries.map(renderAttMini).join('')}</details>`
+    : '';
   const attHtml = atts.length
-    ? unlockAllBar + atts.map((att, idx) => {
-        const key = String(att.id || att.sha256 || att.e2eeBlob?.cipherSha256 || att.name || '');
-        const isActive = state.activeAttKey === key;
-        const isUnlocked = state.unlockedAttKeys?.has(key);
-        const encTag = att.e2eeBlob?.cipherSha256
-          ? (att.e2eeBlob?.format === 'DNE2' || att.e2eeBlob?.v === 2 ? ' · DNE2' : ' · E2EE')
-          : '';
-        const btnLabel = isActive
-          ? '正在预览 · 点击定位'
-          : (isUnlocked ? '已解锁 · 立即查看' : '按需解密预览');
-        return `
-          <div class="att-mini ${isActive ? 'is-active' : ''} ${isUnlocked ? 'is-unlocked' : ''}">
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
-              <div class="att-mini-name">${escapeHtml(att.name || '未命名附件')}</div>
-              ${isActive ? '<span class="pill accent">预览中</span>' : (isUnlocked ? '<span class="pill ok">已解锁</span>' : '')}
-            </div>
-            <div class="att-mini-meta">${escapeHtml(formatFriendlyMime(att))} · ${formatBytes(att.size)}${encTag}</div>
-            <button type="button" class="btn ${isActive ? 'btn-primary' : 'btn-secondary'}" style="width:100%;padding:5px 10px;font-size:0.8rem" data-open-att="${idx}">${btnLabel}</button>
-          </div>`;
-      }).join('')
+    ? unlockAllBar + primaryEntries.map(renderAttMini).join('') + companionBlock
     : '<div style="font-size:0.82rem;color:var(--muted)">本记录暂无关联附件</div>';
 
   const marks = [];
@@ -614,7 +639,10 @@ export function renderInspectorHtml(rec, state) {
     }
     const pdfBundle = state.annotations.get(att.id);
     if (Array.isArray(pdfBundle?.marks)) {
-      for (const m of pdfBundle.marks) marks.push({ ...m, source: att.name });
+      for (const m of pdfBundle.marks) {
+        if (m?.kind === 'pen' && !String(m.note || '').trim()) continue;
+        marks.push({ ...m, source: att.name });
+      }
     }
   }
 

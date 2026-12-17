@@ -32,7 +32,7 @@
 - `trash.js` 为文件夹和单条记录暂存回收站变化。
 - `workspace-dialogs.js` 按浮窗实例恢复当前草稿并保留滚动位置，并对深度工作/脏编辑 `<dialog>` 执行精细化 `Esc` 保护（瞬时/只读弹窗支持 `Esc` 关闭）。
 - `workspace-windows.css`、`record-inspector-drawer.js`、`scratchpad-window.js`、`synthesis-stage.js`、`companion-reader.js`、`window-tray.js` 提供全站新一代非模态交互窗口体系（W2 右侧记录检视与快编抽屉、W3 跨阅读器悬浮随手研读笔记板、W4 宽画布研究产出与 HITL 统一审批台、W5 多窗口挂起与后台任务托盘、W6 原生/同源可分离伴随阅读器跨窗联动）。
-- `design-system.css`、`spatial-shell.css`、`spatial-shell.js`、`spatial-home.js`、`spatial-dock.js` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/五套内置色板/外置皮肤包 (`ext:*`)/密度切换，以及「经典学术（默认）/ 新一代空间工作台（线性 SVG 多标签条 + 首页 Ctrl+K 入口 + 56px 可折叠极简侧栏 + 可拖拽分屏协同与按标签隐藏输入区 + 浮层式 `@` 联想 OmniBar + Container-Query 响应式 3 卡 Bento 首页与按需 HITL 横条 + 划词直通工坊）」两档架构无损切换（旧 `atelier-glass` 配置自动平滑回退 `classic`）。
+- `design-system.css` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/五套内置色板/外置皮肤包 (`ext:*`)/密度切换；原「新一代空间工作台」已彻底移除，旧 `spatial` / `atelier-glass` 偏好自动平滑回退 `classic`。
 - `i18n.js`、`i18n-dict.js`、`i18n-dict-settings.js` 和 `i18n-dict-workspace.js` 组成中/英双语国际化引擎与分域词典（核心工作台 / 六栏设置与外置皮肤及私有云同步 / 编辑器与写作台等业务弹窗），支持零闪烁即时切换、空白归一化匹配、动态属性变更追踪、页面标题与宿主顶栏语言同步及可逆复原，同时严格跳过用户正文、代码与公式区。
 - `scholar-progress.js` 提供主程序公共成长引擎 `window.DoNoteScholar`，将 6 维真实经验等级与进度条原生融入侧栏左下角统一身份成长卡 `.rail-profile-dock`，并向 `DoNoteThemeSDK` 暴露声明式插槽 `setProfileCardSkin` / `clearProfileCardSkin`。
 - `theme-packs.js` 与 `theme-packs.css` 声明 `@layer donote.base, donote.theme-pack, donote.sanctuary` 级联保护，提供外置热更新皮肤包引擎 `window.DoNoteThemePacks` 与创作者生命周期接口 `window.DoNoteThemeSDK`：支持拖拽文件夹 / `.zip` / `.dntheme` 安装、双缓冲无闪烁 CSS 热重载、Style Settings 四类富参数（`toggle`/`select`/`range`/`color` 自动映射 `--tp-opt-*`）与一键恢复默认、脚本 `scriptsSha256` 哈希级信任、私有云同步、静态索引安装及 `Ctrl+Shift+Alt+0` 应急回退（示范包位于 `themes/pixel-guild/`，脚手架 `tools/create-theme-pack.mjs`，规范 `docs/THEME-SDK.md`）。
@@ -45,7 +45,7 @@
 - `pdf-compare-prefetch.js`、`pdf-page-comparison.js` 和 `pdf-page-comparison.css` 分离整页对照的退出页 `±5` 页后台预译调度器与双栏虚拟画布视图控制器（默认启用智能保版面护航公式图表，提供双栏可选词 `TextLayer`、跨模式目录联动、多引擎与翻译源热切换、暗色加载底板与纸面反色同步），并把正在翻译的文件编号交给任务中心。
 - `circuit-glossary.js` 匹配跨学科与专业双语术语，在翻译双栏中段展示命中胶囊并支持一键插入译文或自定义词库。
 - `translate-lang.js` 管理翻译源语言与目标语言偏好，支持副栏一键互换语向。
-- `pdf-annotations.js`、`pdf-annotation-export.js`、`pdf-reflow-layout.js` 和 `pdf-reflow.js` 提供紧凑批注卡片、页签计数、仅当前页过滤、渐进式批注展开、圆点换色、闪烁回跳，以及保留左右目录/翻译/AI 侧栏的无乱码矢量公式图表混排与双语流式排版控制器。
+- `pdf-annotations.js`、`pdf-annotation-export.js`、`pdf-reflow-layout.js` 和 `pdf-reflow.js` 提供紧凑批注卡片、页签计数、仅当前页过滤、渐进式批注展开、圆点换色、闪烁回跳，支持多笔画页级手绘 `strokes[]` 与 Apple Pencil `pkDrawingBase64` 无损透传、纯手绘默认按页折叠与单笔/整页清理，以及无乱码矢量公式图表混排与双语流式排版控制器。
 - `reader-ai.js` 提供工程精读快捷提问、SSE 流式回答、Markdown + KaTeX 公式防转义排版、可点击页码胶囊回跳与沉淀笔记；支持自动衔接桌面端统一 AI 服务商中心，并在勾选「附带本页截图」时自动切换多模态视觉场景模型。
 - `video-frame-notes.js`、`video-ai.js` 和 `video-frame-notes.css` 提供视频右侧「定格批注 / AI 助教问答」双页签面板，按是否勾选当前画面自动匹配多模态/文本场景模型，支持公式渲染、`[MM:SS]` 时间码跳播与一键沉淀定格批注或研究笔记。
 - `reader-toolbar.css` 和 `reader-panels.css` 统一布局工具菜单、右侧四页签面板、双栏翻译卡、紧凑批注卡与公式级 AI 问答界面。

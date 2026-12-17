@@ -50,7 +50,7 @@ function isNewerRevision(incoming, existing) {
   const inRev = Number(incoming.syncMeta?.rev || 0);
   const exRev = Number(existing.syncMeta?.rev || 0);
   if (inRev !== exRev) return inRev > exRev;
-  return String(incoming.syncMeta?.deviceId || '') > String(existing.syncMeta?.deviceId || '');
+  return String(incoming.syncMeta?.deviceId || '') >= String(existing.syncMeta?.deviceId || '');
 }
 
 function validE2eeEnvelope(env) {
@@ -225,7 +225,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       if (incomingRecords.some(rec => !validE2eeEnvelope(rec?.e2ee))) throw fail('账号中转只接受密文记录。');
       if (incomingAnnotations.some(ann => !validE2eeEnvelope(ann?.e2ee))) throw fail('账号中转只接受密文批注。');
       if (incomingMdAnnotations.some(ann => !validE2eeEnvelope(ann?.e2ee))) throw fail('账号中转只接受密文 Markdown 批注。');
-      if (input.topics || input.folders || input.categories || input.reading) throw fail('账号中转不接受明文目录。');
+      if (input.topics || input.folders || input.categories || input.reading || input.profile || input.usage || input.achievements) throw fail('账号中转不接受明文目录。');
     }
 
     const hasInboundMutations = incomingRecords.length > 0
@@ -235,7 +235,10 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       || !!(input.metaEnvelope && validE2eeEnvelope(input.metaEnvelope.e2ee))
       || Array.isArray(input.topics)
       || Array.isArray(input.folders)
-      || !!(input.reading && typeof input.reading === 'object' && Object.keys(input.reading).length > 0);
+      || !!(input.reading && typeof input.reading === 'object' && Object.keys(input.reading).length > 0)
+      || !!(input.profile && typeof input.profile === 'object')
+      || !!(input.usage && typeof input.usage === 'object')
+      || !!(input.achievements && typeof input.achievements === 'object');
 
     const existingSpace = getState().syncSpaces?.[input.profileId];
     if (rejectIfRevoked(getState(), input.profileId, callerDeviceId(deviceId))) return true;
@@ -259,6 +262,9 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         topics: existingSpace.topics || [],
         folders: existingSpace.folders || [],
         reading: existingSpace.reading || {},
+        profile: existingSpace.profile || null,
+        usage: existingSpace.usage || null,
+        achievements: existingSpace.achievements || null,
         metaEnvelope: (existingSpace.metaSeq || 0) > sinceSeq ? existingSpace.metaEnvelope : null,
         records: deltaRecords,
         annotations: deltaAnnotations,
@@ -342,6 +348,61 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
               space.reading[fileId] = entry;
               metaChanged = true;
             }
+          }
+        }
+        if (input.profile && typeof input.profile === 'object' && !Array.isArray(input.profile)) {
+          const prevTime = String(space.profile?.updatedAt || '');
+          const inTime = String(input.profile.updatedAt || '');
+          if (!space.profile || (inTime >= prevTime && JSON.stringify(input.profile) !== JSON.stringify(space.profile))) {
+            space.profile = {
+              name: bounded(input.profile.name, 80) ? input.profile.name : (space.profile?.name || ''),
+              role: bounded(input.profile.role, 80) ? input.profile.role : (space.profile?.role || ''),
+              updatedAt: inTime || new Date().toISOString()
+            };
+            metaChanged = true;
+          }
+        }
+        if (input.usage && typeof input.usage === 'object' && !Array.isArray(input.usage)) {
+          const curDays = { ...(space.usage?.days || {}) };
+          for (const [d, mins] of Object.entries(input.usage.days || {})) {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(d)) curDays[d] = Math.max(Number(curDays[d]) || 0, Math.max(0, Math.floor(Number(mins) || 0)));
+          }
+          const curByDev = { ...(space.usage?.byDevice || {}) };
+          for (const [devKey, devVal] of Object.entries(input.usage.byDevice || {})) {
+            if (!bounded(devKey, 80, true) || !devVal || typeof devVal !== 'object') continue;
+            const prevDev = curByDev[devKey] || { focusMinutes: 0, days: {} };
+            const devDays = { ...(prevDev.days || {}) };
+            for (const [d, mins] of Object.entries(devVal.days || {})) {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(d)) devDays[d] = Math.max(Number(devDays[d]) || 0, Math.max(0, Math.floor(Number(mins) || 0)));
+            }
+            curByDev[devKey] = {
+              focusMinutes: Math.max(Number(prevDev.focusMinutes) || 0, Math.max(0, Math.floor(Number(devVal.focusMinutes) || 0))),
+              days: devDays
+            };
+          }
+          const devSum = Object.values(curByDev).reduce((acc, v) => acc + (Number(v?.focusMinutes) || 0), 0);
+          const nextUsage = {
+            days: curDays,
+            focusMinutes: Math.max(Number(space.usage?.focusMinutes) || 0, Math.max(0, Math.floor(Number(input.usage.focusMinutes) || 0)), devSum),
+            byDevice: curByDev,
+            updatedAt: String(input.usage.updatedAt || new Date().toISOString())
+          };
+          if (JSON.stringify(nextUsage) !== JSON.stringify(space.usage || null)) {
+            space.usage = nextUsage;
+            metaChanged = true;
+          }
+        }
+        if (input.achievements && typeof input.achievements === 'object' && !Array.isArray(input.achievements)) {
+          const unlocked = { ...(space.achievements?.unlocked || {}) };
+          for (const [kind, stamp] of Object.entries(input.achievements.unlocked || {})) {
+            if (!bounded(kind, 64, true)) continue;
+            const s = typeof stamp === 'string' && stamp ? stamp : new Date().toISOString();
+            if (!unlocked[kind] || s < unlocked[kind]) unlocked[kind] = s;
+          }
+          const nextAch = { unlocked, updatedAt: String(input.achievements.updatedAt || new Date().toISOString()) };
+          if (JSON.stringify(nextAch) !== JSON.stringify(space.achievements || null)) {
+            space.achievements = nextAch;
+            metaChanged = true;
           }
         }
       }
@@ -475,6 +536,9 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         topics: space.topics,
         folders: space.folders,
         reading: space.reading,
+        profile: space.profile || null,
+        usage: space.usage || null,
+        achievements: space.achievements || null,
         metaEnvelope: (space.metaSeq || 0) > sinceSeq ? space.metaEnvelope : null,
         records: deltaRecords,
         annotations: deltaAnnotations,

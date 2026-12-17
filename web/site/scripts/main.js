@@ -20,8 +20,8 @@ const HERO_VIEWS = [
     alt: 'DoNote 课题研究工坊：先提问后选源与三态引文核验'
   },
   {
-    src: './assets/shots/spatial-workspace.webp',
-    alt: 'DoNote 新一代空间工作台：多标签并行与停靠式 Copilot'
+    src: './assets/shots/multi-device-sync.webp',
+    alt: 'DoNote 多端加密同步：资料库与成长足迹跨设备一致'
   }
 ];
 
@@ -65,7 +65,7 @@ const USECASES = [
     points: [
       '成就殿宇致敬科研初心，记录每一次深度精读',
       '8 项细粒度权限掌控，证据只读不泄密',
-      '经典学术模式与空间工作台双轨自由切换'
+      '端到端加密增量同步，可逐设备下线'
     ],
     src: './assets/shots/achievement-hall.webp',
     alt: 'DoNote 成就殿宇十张典藏里程碑卡牌'

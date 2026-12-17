@@ -284,16 +284,37 @@ $('profileForm').onsubmit=async e=>{
   const name=$('profileName').value.trim(),role=$('profileRole').value.trim();if(!name)throw new Error('请输入用户名称。');
   if(appState.profiles.some(p=>p.name===name&&p.id!==profileEditing))throw new Error('已有同名用户，请换一个名称。');
   const next=structuredClone(appState),adding=!profileEditing;
-  if(profileEditing){const p=next.profiles.find(p=>p.id===profileEditing);p.name=name;p.role=role}
-  else{const id=crypto.randomUUID();next.profiles.push({id,name,role,topics:[...DEFAULT_TOPICS],records:[],categories:categoryDefaults(),journalLayoutVersion:1,planLayoutVersion:1});next.activeId=id}
+  const nowIso=new Date().toISOString();
+  if(profileEditing){const p=next.profiles.find(p=>p.id===profileEditing);p.name=name;p.role=role;p.profileUpdatedAt=nowIso}
+  else{const id=crypto.randomUUID();next.profiles.push({id,name,role,profileUpdatedAt:nowIso,topics:[...DEFAULT_TOPICS],records:[],categories:categoryDefaults(),journalLayoutVersion:1,planLayoutVersion:1});next.activeId=id}
   await commitState(next);updateIdentity();switchView('all');renderUsers();resetProfileForm();$('userMessage').textContent=adding?'用户已添加，已切换到新用户。':'资料已更新。';
  }catch(error){$('userMessage').textContent=error.message}finally{$('saveProfile').disabled=false}
 };
 
 function resetAttachments(note){draftAttachments=structuredClone(note?.attachments||[]);stagedFiles=new Map();$('attachmentInput').value='';renderDraftAttachments()}
 function renderDraftAttachments(){
- $('draftFiles').innerHTML=draftAttachments.map(a=>'<div class="file-row"><span class="file-label">📎 '+esc(a.name)+'<small>'+sizeLabel(a.size)+(stagedFiles.has(a.id)?' · 待保存':a.webRole?' · 离线网页缓存':' · 已归档')+'</small></span>'+(a.webRole?'':'<button type="button" class="danger" data-remove-file="'+a.id+'">移除</button>')+'</div>').join('');
- $('draftFiles').querySelectorAll('button').forEach(b=>b.onclick=()=>{draftAttachments=draftAttachments.filter(a=>a.id!==b.dataset.removeFile);stagedFiles.delete(b.dataset.removeFile);removeInlineReference(b.dataset.removeFile);renderDraftAttachments()});
+ const {primaryFiles,companionImages}=typeof partitionRecordAttachments==='function'
+  ?partitionRecordAttachments({attachments:draftAttachments,body:$('body')?.value||'',bodyHtml:richEditor?.innerHTML||''})
+  :{primaryFiles:draftAttachments,companionImages:[]};
+ const renderRow=a=>'<div class="file-row"><span class="file-label">📎 '+esc(a.name)+'<small>'+sizeLabel(a.size)+(stagedFiles.has(a.id)?' · 待保存':a.webRole?' · 离线网页缓存':a.inlineImage?' · 文档内嵌配图':' · 已归档')+'</small></span>'+(a.webRole?'':'<button type="button" class="danger" data-remove-file="'+a.id+'">移除</button>')+'</div>';
+ const hiddenBlock=companionImages.length
+  ?'<details class="detail-companion-images" style="margin-top:8px"><summary class="tiny" style="cursor:pointer;color:var(--muted)">已隐藏 '+companionImages.length+' 张文档内嵌配图（点击展开管理）</summary>'+companionImages.map(renderRow).join('')+'</details>'
+  :'';
+ $('draftFiles').innerHTML=primaryFiles.map(renderRow).join('')+hiddenBlock;
+ $('draftFiles').querySelectorAll('button[data-remove-file]').forEach(b=>b.onclick=()=>{
+  const targetId=b.dataset.removeFile;
+  const targetAtt=draftAttachments.find(a=>a.id===targetId);
+  const dropIds=new Set([targetId]);
+  if(targetAtt&&/\.(md|markdown|pptx?)$/i.test(targetAtt.name||'')){
+   const remainingDocs=draftAttachments.filter(a=>a.id!==targetId&&/\.(md|markdown|pptx?)$/i.test(a.name||''));
+   for(const a of draftAttachments){
+    if(a.companionOf===targetId||(!remainingDocs.length&&a.inlineImage))dropIds.add(a.id);
+   }
+  }
+  draftAttachments=draftAttachments.filter(a=>!dropIds.has(a.id));
+  for(const id of dropIds){stagedFiles.delete(id);removeInlineReference(id);}
+  renderDraftAttachments();
+ });
 }
 $('addAttachments').onclick=()=>$('attachmentInput').click();
 $('attachmentInput').onchange=e=>{try{const files=[...e.target.files];if(files.some(f=>f.size>MAX_FILE))throw new Error('单个附件不能超过 2 GB，本次选择未添加。');if(files.length+draftAttachments.length>MAX_ATTACHMENTS)throw new Error('每条记录最多添加 '+MAX_ATTACHMENTS+' 个附件。');for(const f of files){const a=attachmentFromFile(f);draftAttachments.push(a);stagedFiles.set(a.id,f)}$('formMessage').textContent='';renderDraftAttachments()}catch(error){$('formMessage').textContent=error.message}finally{e.target.value=''}};
@@ -305,20 +326,25 @@ function requiresExternalReader(a,size=a.size){
  return size>MAX_DOCUMENT_PREVIEW&&fileIsDocx(a);
 }
 function renderDetailAttachments(note){
- const attachments=note.attachments||[],details=$('detailContent');
- const legacyPpt=attachments[0]&&/\.pptx$/i.test(attachments[0].name)&&attachments.some(file=>file.inlineImage);
- const inlineIds=legacyPpt?new Set([...details.querySelectorAll('.detail-body [data-image-id]')].map(image=>image.dataset.imageId)):null;
- const files=attachments.filter(file=>!file.inlineImage||!inlineIds?.has(file.id));
- if(!files.length)return;
- const node=document.createElement('section');node.id='detailFiles';
- node.innerHTML='<p class="file-summary">附件资料 · '+files.length+' 个文件</p>'+files.map(a=>{
+ const details=$('detailContent');
+ const {primaryFiles:files,companionImages}=typeof partitionRecordAttachments==='function'
+  ?partitionRecordAttachments(note)
+  :{primaryFiles:note.attachments||[],companionImages:[]};
+ if(!files.length&&!companionImages.length)return;
+ const allVisibleAndHidden=[...files,...companionImages];
+ const renderFileRow=a=>{
   const label=requiresExternalReader(a)?'':fileIsPresentation(a)?'预览 PPT':fileIsPdf(a)?'预览 PDF':fileIsDocx(a)?'预览 DOCX':window.DoNoteMdPreview?.isMarkdown(a)?'预览 Markdown':fileIsVideo(a)||fileIsAudio(a)?'播放':fileIsImage(a)?'查看原图':'';
   return '<div class="file-row"><span class="file-label">📎 '+esc(a.name)+'<small>'+sizeLabel(a.size)+' · '+esc(names[note.type])+' / '+esc(note.title)+'</small></span>'+(label?'<button class="secondary" data-open-attachment="'+a.id+'">'+label+'</button>':'')+'<button class="secondary" data-download-attachment="'+a.id+'">下载</button></div>';
- }).join('');
+ };
+ const node=document.createElement('section');node.id='detailFiles';
+ const companionHtml=companionImages.length
+  ?'<details class="detail-companion-images" style="margin-top:8px"><summary class="tiny" style="cursor:pointer;color:var(--muted)">已隐藏 '+companionImages.length+' 张文档内嵌配图（点此展开查看或下载）</summary>'+companionImages.map(renderFileRow).join('')+'</details>'
+  :'';
+ node.innerHTML=(files.length?'<p class="file-summary">附件资料 · '+files.length+' 个文件</p>'+files.map(renderFileRow).join(''):'')+companionHtml;
  const bodyAnchor=details.querySelector('.detail-body');
  if(bodyAnchor)details.insertBefore(node,bodyAnchor);else details.prepend(node);
- node.querySelectorAll('[data-open-attachment]').forEach(b=>b.onclick=()=>openAttachment(files.find(a=>a.id===b.dataset.openAttachment)));
- node.querySelectorAll('[data-download-attachment]').forEach(b=>b.onclick=async()=>{try{downloadBlob(b.dataset.downloadAttachment&&files.find(a=>a.id===b.dataset.downloadAttachment).name,await readBlob(b.dataset.downloadAttachment,appState.activeId,{fromSync:true}))}catch(e){toast(e.message)}});
+ node.querySelectorAll('[data-open-attachment]').forEach(b=>b.onclick=()=>openAttachment(allVisibleAndHidden.find(a=>a.id===b.dataset.openAttachment)));
+ node.querySelectorAll('[data-download-attachment]').forEach(b=>b.onclick=async()=>{try{const att=allVisibleAndHidden.find(a=>a.id===b.dataset.downloadAttachment);if(att)downloadBlob(att.name,await readBlob(att.id,appState.activeId,{fromSync:true}))}catch(e){toast(e.message)}});
 }
 function downloadBlob(name,blob){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 async function openAttachment(a){

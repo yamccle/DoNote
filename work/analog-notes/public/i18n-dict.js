@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 无外部运行时依赖，提供核心工作台静态中英双语 UI 词典与基础计数/日期模板规则。
  * [OUTPUT]: 挂载 window.DoNoteI18nDict，供 i18n.js 及分域词典扩展（i18n-dict-settings.js / i18n-dict-workspace.js）合并使用。
- * [POS]: 国际化核心词典层，覆盖主工作台导航、总览与引导、文献库与引用、空间工作台、研究工坊、知识脉络与多模态阅读器。
+ * [POS]: 国际化核心词典层，覆盖主工作台导航、总览与引导、文献库与引用、研究工坊、知识脉络与多模态阅读器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 'use strict';
@@ -416,17 +416,8 @@
     '选择文件': 'Choose File',
     '预览并编辑': 'Preview & Edit',
 
-    // 空间工作台（Spatial Shell / Home / Dock）
-    '空间工作台标签栏': 'Spatial Workspace Tabs',
-    '空间工作台首页': 'Spatial Home',
-    '空间首页': 'Spatial Home',
-    '三合一智能指令台': 'Unified AI Command Bar',
+    // 协同与审批通用术语
     '文献笔记': 'Literature & Notes',
-    '分屏协同': 'Split Copilot',
-    '开启或收起右侧停靠式 AI 研究协同分屏': 'Toggle right-side AI Research Split Dock',
-    '左右拖动调整停靠协同栏宽度': 'Drag to resize AI Copilot Dock',
-    '停靠式 AI 协同工作区': 'Docked AI Research Copilot',
-    '收起分屏协同栏': 'Collapse Copilot Dock',
     '全屏工坊': 'Full Studio',
     '待审': 'Review',
     '待审提案': 'Pending Proposals',

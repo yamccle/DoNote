@@ -172,6 +172,46 @@ function validImportMeta(m) {
   );
 }
 
+function partitionRecordAttachments(note) {
+  const attachments = Array.isArray(note?.attachments) ? note.attachments : [];
+  if (!attachments.length) return { primaryFiles: [], companionImages: [] };
+  const isDocHost = a => /\.(md|markdown|pptx?)$/i.test(String(a?.name || ''))
+    || /markdown|presentation|powerpoint/i.test(String(a?.mime || ''));
+  const isImg = a => /^image\//i.test(String(a?.mime || ''))
+    || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(String(a?.name || ''));
+  const docHosts = attachments.filter(isDocHost);
+  const docIds = new Set(docHosts.map(a => a.id));
+  const docDirs = docHosts.map(a => {
+    const sp = String(a.sourcePath || '').replace(/\\/g, '/').toLowerCase();
+    const idx = sp.lastIndexOf('/');
+    return idx >= 0 ? sp.slice(0, idx) : '';
+  });
+  const bodyHaystack = String(note?.bodyHtml || '') + '\n' + String(note?.body || '');
+  const hasDocHost = docHosts.length > 0;
+  const primaryFiles = [];
+  const companionImages = [];
+  for (const att of attachments) {
+    if (!isImg(att)) { primaryFiles.push(att); continue; }
+    if (att.inlineImage === true) { companionImages.push(att); continue; }
+    if (att.companionOf && docIds.has(att.companionOf)) { companionImages.push(att); continue; }
+    if (hasDocHost) {
+      const nameLower = String(att.name || '').toLowerCase();
+      const spNorm = String(att.sourcePath || '').replace(/\\/g, '/').toLowerCase();
+      const referencedInBody = (att.id && bodyHaystack.includes(att.id))
+        || (nameLower && bodyHaystack.toLowerCase().includes(nameLower));
+      const sameBundleDir = spNorm && docDirs.some(dir =>
+        dir ? (spNorm.startsWith(dir + '/')) : (spNorm.includes('/') || !spNorm.includes('/'))
+      );
+      if (referencedInBody || (spNorm && sameBundleDir)) {
+        companionImages.push(att);
+        continue;
+      }
+    }
+    primaryFiles.push(att);
+  }
+  return { primaryFiles, companionImages };
+}
+
 function validate(n) {
   return (
     n &&
@@ -383,7 +423,7 @@ function render(options) {
             planBadge(r) +
             issueTrackBadge(r) +
             (r.pinned ? '<span class="pin">★ 已置顶</span>' : '') +
-            ((r.attachments || []).length ? '<span class="tiny"> · ' + r.attachments.length + ' 个附件</span>' : '') +
+            (partitionRecordAttachments(r).primaryFiles.length ? '<span class="tiny"> · ' + partitionRecordAttachments(r).primaryFiles.length + ' 个附件</span>' : '') +
             (r.type === 'plan' ? '' : '<time class="card-date">' + esc(r.date.replaceAll('-', '.')) + '</time>') +
             '</div><h3>' +
             esc(r.title) +

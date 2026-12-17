@@ -10,14 +10,15 @@
   const USAGE_PREFIX = 'donote-usage-v1/';
 
   function readUsageStore(profileId) {
-    if (!profileId) return { days: {}, focusMinutes: 0 };
+    if (!profileId) return { days: {}, focusMinutes: 0, byDevice: {} };
     try {
       const parsed = JSON.parse(localStorage.getItem(USAGE_PREFIX + profileId) || '{}');
       const days = parsed && typeof parsed.days === 'object' && !Array.isArray(parsed.days) ? parsed.days : {};
       const focusMinutes = Math.max(0, Math.floor(Number(parsed?.focusMinutes) || 0));
-      return { days, focusMinutes };
+      const byDevice = parsed && typeof parsed.byDevice === 'object' && !Array.isArray(parsed.byDevice) ? parsed.byDevice : {};
+      return { days, focusMinutes, byDevice };
     } catch {
-      return { days: {}, focusMinutes: 0 };
+      return { days: {}, focusMinutes: 0, byDevice: {} };
     }
   }
 
@@ -25,11 +26,26 @@
     if (!profileId) return;
     try {
       const entries = Object.entries(store.days || {}).filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort(([a], [b]) => a.localeCompare(b)).slice(-400);
+      const cleanByDev = {};
+      for (const [devId, devVal] of Object.entries(store.byDevice || {})) {
+        if (!devId || !devVal || typeof devVal !== 'object') continue;
+        const devDays = Object.entries(devVal.days || {}).filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort(([a], [b]) => a.localeCompare(b)).slice(-400);
+        cleanByDev[devId] = {
+          focusMinutes: Math.max(0, Math.floor(Number(devVal.focusMinutes) || 0)),
+          days: Object.fromEntries(devDays)
+        };
+      }
       localStorage.setItem(USAGE_PREFIX + profileId, JSON.stringify({
         days: Object.fromEntries(entries),
-        focusMinutes: Math.max(0, Math.floor(Number(store.focusMinutes) || 0))
+        focusMinutes: Math.max(0, Math.floor(Number(store.focusMinutes) || 0)),
+        byDevice: cleanByDev
       }));
     } catch {}
+  }
+
+  function currentSyncDeviceId() {
+    try { return window.DoNoteSync?.deviceId?.() || localStorage.getItem('donote-sync-device-id') || 'dev-win-local'; }
+    catch { return 'dev-win-local'; }
   }
 
   function markTodayActive(addMinutes = 0) {
@@ -37,10 +53,16 @@
     if (!profile?.id) return;
     const day = today();
     const store = readUsageStore(profile.id);
+    const devId = currentSyncDeviceId();
+    const dev = store.byDevice[devId] || { focusMinutes: 0, days: {} };
+    const delta = Math.max(0, Math.floor(Number(addMinutes) || 0));
+    dev.days[day] = Math.max(1, (Number(dev.days[day]) || 0) + delta);
+    if (delta > 0) dev.focusMinutes = (Number(dev.focusMinutes) || 0) + delta;
+    else if (!dev.focusMinutes) dev.focusMinutes = Math.max(1, Number(store.focusMinutes) || 1);
+    store.byDevice[devId] = dev;
     const prev = Number(store.days[day]) || 0;
-    const nextMin = prev + Math.max(0, addMinutes);
-    store.days[day] = Math.max(1, nextMin);
-    if (addMinutes > 0) store.focusMinutes = (store.focusMinutes || 0) + addMinutes;
+    store.days[day] = Math.max(1, prev + delta, dev.days[day]);
+    if (delta > 0) store.focusMinutes = (store.focusMinutes || 0) + delta;
     else if (!store.focusMinutes) store.focusMinutes = 1;
     writeUsageStore(profile.id, store);
   }
@@ -86,6 +108,58 @@
     exportForBackup(profile) {
       const days = [...collectActiveDays(profile)].sort().slice(-400);
       return { usageDays: days, focusMinutes: getTotalFocusMinutes(profile) };
+    },
+    exportForSync(profile, deviceId = currentSyncDeviceId()) {
+      if (!profile?.id) return { days: {}, focusMinutes: 0, byDevice: {} };
+      const store = readUsageStore(profile.id);
+      const mergedDays = { ...store.days };
+      for (const d of collectActiveDays(profile)) {
+        if (!mergedDays[d]) mergedDays[d] = 1;
+      }
+      const totalFocus = getTotalFocusMinutes(profile);
+      const byDevice = structuredClone(store.byDevice || {});
+      if (!byDevice[deviceId]) {
+        byDevice[deviceId] = { focusMinutes: store.focusMinutes || totalFocus, days: { ...store.days } };
+      } else {
+        byDevice[deviceId].focusMinutes = Math.max(Number(byDevice[deviceId].focusMinutes) || 0, Number(store.focusMinutes) || 0);
+      }
+      return { days: mergedDays, focusMinutes: totalFocus, byDevice, updatedAt: new Date().toISOString() };
+    },
+    mergeFromSync(profile, remoteUsage) {
+      if (!profile?.id || !remoteUsage || typeof remoteUsage !== 'object') return false;
+      const store = readUsageStore(profile.id);
+      const beforeSig = JSON.stringify(store) + '|' + JSON.stringify(profile.usageDays || []) + '|' + (profile.focusMinutes || 0);
+      for (const [d, mins] of Object.entries(remoteUsage.days || {})) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+          store.days[d] = Math.max(Number(store.days[d]) || 0, Math.max(1, Math.floor(Number(mins) || 1)));
+        }
+      }
+      for (const [devId, devVal] of Object.entries(remoteUsage.byDevice || {})) {
+        if (!devId || !devVal || typeof devVal !== 'object') continue;
+        const cur = store.byDevice[devId] || { focusMinutes: 0, days: {} };
+        for (const [d, mins] of Object.entries(devVal.days || {})) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+            cur.days[d] = Math.max(Number(cur.days[d]) || 0, Math.max(1, Math.floor(Number(mins) || 1)));
+            store.days[d] = Math.max(Number(store.days[d]) || 0, cur.days[d]);
+          }
+        }
+        cur.focusMinutes = Math.max(Number(cur.focusMinutes) || 0, Math.max(0, Math.floor(Number(devVal.focusMinutes) || 0)));
+        store.byDevice[devId] = cur;
+      }
+      const sumByDev = Object.values(store.byDevice).reduce((acc, v) => acc + (Number(v?.focusMinutes) || 0), 0);
+      const sumDays = Object.values(store.days).reduce((acc, v) => acc + (Number(v) || 0), 0);
+      store.focusMinutes = Math.max(
+        Number(store.focusMinutes) || 0,
+        Math.max(0, Math.floor(Number(remoteUsage.focusMinutes) || 0)),
+        sumByDev,
+        sumDays
+      );
+      writeUsageStore(profile.id, store);
+      const dayKeys = [...new Set([...(profile.usageDays || []), ...Object.keys(store.days)])].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-400);
+      profile.usageDays = dayKeys;
+      profile.focusMinutes = Math.max(Number(profile.focusMinutes) || 0, store.focusMinutes);
+      const afterSig = JSON.stringify(store) + '|' + JSON.stringify(profile.usageDays || []) + '|' + (profile.focusMinutes || 0);
+      return beforeSig !== afterSig;
     },
     mergeFromBackup(profile, source) {
       if (!profile?.id || !source) return;
@@ -560,11 +634,53 @@
     });
   }
 
+  function exportUnlockedMap(profile) {
+    const out = {};
+    for (const note of profile?.records || []) {
+      if (!note?.flashcardKind) continue;
+      const stamp = String(note.createdAt || note.updatedAt || note.date || new Date().toISOString());
+      if (!out[note.flashcardKind] || stamp < out[note.flashcardKind]) out[note.flashcardKind] = stamp;
+    }
+    return out;
+  }
+
+  function mergeUnlockedFromSync(profile, unlockedMap) {
+    if (!profile || !unlockedMap || typeof unlockedMap !== 'object') return false;
+    profile.records = Array.isArray(profile.records) ? profile.records : [];
+    const existing = unlockedSet(profile);
+    let changed = false;
+    for (const [kind, stamp] of Object.entries(unlockedMap)) {
+      if (!kind || existing.has(kind)) continue;
+      const card = ACHIEVEMENT_CARDS.find(c => c.kind === kind);
+      if (!card) continue;
+      const iso = typeof stamp === 'string' && stamp ? stamp : new Date().toISOString();
+      profile.records.push({
+        id: 'ach-' + card.kind,
+        type: 'custom-achievement',
+        title: '成就闪卡 ' + card.number + ' · ' + card.title,
+        date: /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : today(),
+        body: card.headline + '\n' + card.quote,
+        tags: [],
+        status: '已解锁',
+        pinned: false,
+        attachments: [],
+        flashcardKind: card.kind,
+        createdAt: iso,
+        updatedAt: iso
+      });
+      existing.add(kind);
+      changed = true;
+    }
+    return changed;
+  }
+
   window.DoNoteAchievements = {
     cards: ACHIEVEMENT_CARDS,
     isEnabled: isAchievementsEnabled,
     setEnabled: setAchievementsEnabled,
     unlockedCount: () => unlockedSet(activeProfile()).size,
+    exportUnlockedMap,
+    mergeUnlockedFromSync,
     totalCount: ACHIEVEMENT_CARDS.length,
     openHall: () => {
       if (!isAchievementsEnabled()) setAchievementsEnabled(true);

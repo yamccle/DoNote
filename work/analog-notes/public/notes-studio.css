@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 design-system.css 主题令牌（--paper/--surface/--ink/--muted/--line/--accent）与 milkdown-engine.css 基础样式。
  * [OUTPUT]: 提供沉浸式所见即所得笔记写作台（#notesStudioDialog）、新手排版工具栏、三栏可折叠布局、多模态双链补全浮层、AI 写作浮层及 md-preview.js 内嵌 WYSIWYG 样式。
- * [POS]: Notes Studio 专属视觉层，全面适配经典学术（浅/护眼/暗）与空间工作台双风格，严格保证所有交互字体 >= 12px。
+ * [POS]: Notes Studio 专属视觉层，适配经典学术（浅/护眼/暗）主题，严格保证所有交互字体 >= 12px。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 

@@ -27,6 +27,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
+- **待发布改动（2026-12-17，工作树未提交）**：跨端同步用户名、在线时长、登录天数、经验值与解锁成就闪卡（`profile` / `usage` / `achievements` 元数据及每设备 G-Counter 合并）；彻底移除「新一代空间工作台」并自动回退旧 `spatial` / `atelier-glass` 偏好；新增 `tools/tests/test-dual-platform-upgrades.mjs` 回归门禁。
 - 最新发布 **r184 / 26.1216.001**（`outputs/r184/`；**仅发布 `r183 → r184` 增量补丁**，修复连接 AI 助手时拖拽普通文件夹因异步主题校验触发 `DataTransfer` 保护模式清空导致的无响应缺陷；将 AI 接入接口 `/v1/files` 单文件上限从 `100 MiB` 提升至 `2048 MiB` 并放宽流式超时至 30 分钟；同步 Apple 端与服务端 90 天桌面会话、`sessions.json` 持久化、`/api/auth/refresh` 滑动续期、设备下线 `DEVICE_REVOKED`（并修复 `sync-v1.mjs` 中 `callerDeviceId` 返回布尔值缺陷）及设置页多端设备移除/清理入口，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 上一版本 **r183 / 26.1215.003**（`outputs/r183/`；**仅发布 `r182 → r183` 增量补丁**，将 PC 原版侧栏账户卡与 6 维真实经验成长系统原生融为统一身份成长卡 `scholar-progress.js` / `window.DoNoteScholar`，向 `DoNoteThemeSDK` 开放 `setProfileCardSkin` 声明式插槽并在设置「通用」支持成长等级与徽章模式切换；随包首发并全量接入新插槽的 4 套昼夜双态旗舰外置皮肤包：`pixel-guild-v2` 像素书院 2.0、`precision-lab` 瑞士精密仪器室、`ink-vermilion` 松烟雅集书斋、`solarpunk-conservatory` 晨露玻璃花房，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 历史版本 **r181 / 26.1215.001**（`outputs/r181/`；为 PC 端「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌」双模式零知识登录与单飞 401 自动续签/熔断保护，扩展 C# 宿主 DPAPI 凭据结构与 `/api/auth/*` 原生代理，修复 `ThemePackSync.cs` 皮肤云同步路由，并升级服务端 `server.mjs` 将会话 SHA-256 摘要持久化至 `state.json`）。
@@ -140,6 +141,8 @@ node tools/tests/test-workspace.mjs <候选 stage>/workspace
 node tools/tests/test-workspace.mjs <候选 stage>/workspace 128
 # 6. 升级 / 自选资料目录 / 中断回退
 & tools/tests/test-release-update.ps1 -PreviousReleaseZip <上一版完整包> -UpdateZip <候选增量包>
+# 7. 双端升级回归（profile/usage/achievements 元数据同步、设备撤销、空间工作台移除与旧偏好回退）
+node tools/tests/test-dual-platform-upgrades.mjs
 ```
 
 字幕相关改动的额外自检：`tools/tests/test-workspace.mjs` 的 `testBackgroundSubtitles` 用模拟宿主（`qaRelease.post`）回放识别消息，并模拟 `subtitle-local:*` 离线翻译；改动消息契约或翻译流程时必须同步更新该测试。
