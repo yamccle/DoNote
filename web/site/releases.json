@@ -27,8 +27,8 @@
       "notes": "零系统写入，Data/ 与 models/ 全量随目录携带；适合移动硬盘与多机跨环境科研工作流。"
     },
     "patch": {
-      "name": "r172 → r185 (v26.1217.001) 增量补丁",
-      "sizeLabel": "~1.2 MB",
+      "name": "r184 → r185 (v26.1217.001) 增量补丁",
+      "sizeLabel": "~777 KB",
       "url": "https://github.com/yamccle/DoNote/releases/tag/r185",
       "notes": "已安装 r172–r184 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
     }

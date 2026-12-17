@@ -27,7 +27,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r185 / 26.1217.001**（`outputs/r185/`；**发布 `r172 → r185` 增量补丁（1.2 MB）+ 完整便携包与安装向导（934 MB）**，修复桌面端与 Apple 端用户名、在线时长、登录天数、经验值与成就闪卡跨端同步，`profile` / `usage` / `achievements` 元数据以每设备 G-Counter 与只增集合幂等合并；彻底移除「新一代空间工作台」并自动回退旧 `spatial` / `atelier-glass` 偏好；新增 `tools/tests/test-dual-platform-upgrades.mjs` 回归门禁并同步清理 Apple 仓代码与文档，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
+- 最新发布 **r185 / 26.1217.001**（`outputs/r185/`；**发布 `r184 → r185` 增量补丁（777 KB）+ 完整便携包与安装向导（934 MB）**，修复桌面端与 Apple 端用户名、在线时长、登录天数、经验值与成就闪卡跨端同步，`profile` / `usage` / `achievements` 元数据以每设备 G-Counter 与只增集合幂等合并；彻底移除「新一代空间工作台」并自动回退旧 `spatial` / `atelier-glass` 偏好；新增 `tools/tests/test-dual-platform-upgrades.mjs` 回归门禁并同步清理 Apple 仓代码与文档，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 上一版本 **r184 / 26.1216.001**（`outputs/r184/`；**仅发布 `r183 → r184` 增量补丁**，修复连接 AI 助手时拖拽普通文件夹因异步主题校验触发 `DataTransfer` 保护模式清空导致的无响应缺陷；将 AI 接入接口 `/v1/files` 单文件上限从 `100 MiB` 提升至 `2048 MiB` 并放宽流式超时至 30 分钟；同步 Apple 端与服务端 90 天桌面会话、`sessions.json` 持久化、`/api/auth/refresh` 滑动续期、设备下线 `DEVICE_REVOKED`（并修复 `sync-v1.mjs` 中 `callerDeviceId` 返回布尔值缺陷）及设置页多端设备移除/清理入口，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 历史版本 **r183 / 26.1215.003**（`outputs/r183/`；**仅发布 `r182 → r183` 增量补丁**，将 PC 原版侧栏账户卡与 6 维真实经验成长系统原生融为统一身份成长卡 `scholar-progress.js` / `window.DoNoteScholar`，向 `DoNoteThemeSDK` 开放 `setProfileCardSkin` 声明式插槽并在设置「通用」支持成长等级与徽章模式切换；随包首发并全量接入新插槽的 4 套昼夜双态旗舰外置皮肤包：`pixel-guild-v2` 像素书院 2.0、`precision-lab` 瑞士精密仪器室、`ink-vermilion` 松烟雅集书斋、`solarpunk-conservatory` 晨露玻璃花房，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 历史版本 **r181 / 26.1215.001**（`outputs/r181/`；为 PC 端「设置 → 多端协同」新增「账号密码登录（推荐）| 访问令牌」双模式零知识登录与单飞 401 自动续签/熔断保护，扩展 C# 宿主 DPAPI 凭据结构与 `/api/auth/*` 原生代理，修复 `ThemePackSync.cs` 皮肤云同步路由，并升级服务端 `server.mjs` 将会话 SHA-256 摘要持久化至 `state.json`）。
@@ -43,7 +43,7 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 | 版本 | 内容 |
 | --- | --- |
-| r185 | 新增跨端成长同步（`/api/sync/v1` 支持 `profile` / `usage` / `achievements` 元数据与每设备 G-Counter 幂等合并，桌面端与 Apple 端同步用户名、在线时长、登录天数、经验值与解锁成就闪卡）；彻底移除「新一代空间工作台」并回退旧偏好，清理文档、官网与 Apple 仓残留；新增 `test-dual-platform-upgrades.mjs` 回归门禁。发布 `r172 → r185` 增量补丁与完整便携包/安装向导。 |
+| r185 | 新增跨端成长同步（`/api/sync/v1` 支持 `profile` / `usage` / `achievements` 元数据与每设备 G-Counter 幂等合并，桌面端与 Apple 端同步用户名、在线时长、登录天数、经验值与解锁成就闪卡）；彻底移除「新一代空间工作台」并回退旧偏好，清理文档、官网与 Apple 仓残留；新增 `test-dual-platform-upgrades.mjs` 回归门禁。发布 `r184 → r185` 增量补丁与完整便携包/安装向导。 |
 | r184 | 修复连接 AI 助手时普通文件夹拖入无响应；AI 接口单文件上限升至 2048 MiB；对齐 90 天桌面会话与多端设备下线管理。 |
 | r169 | 新增 **Markdown 预览 6 色高亮与批注系统**（`md-annotations-core.js` / `md-annotations.js` / `md-annotations.css`：划词浮条、点击换色与批注气泡、上下文指纹防编辑重锚定、KaTeX 公式保护、右侧可折叠过滤批注侧栏、一键沉淀研究笔记与导出汇总，纳入备份恢复与回收站清理）；全站 18 处原生 `confirm()` 统一替换为内置主题弹窗 `#donoteConfirmDialog` 并加固 WebView2 `ScriptDialogOpening` 宿主拦截；修复无边框窗口 8 方向（含 14px 四角热区）自由拖拽缩放与最大化 0px 贴边；修复经典窄屏左侧栏双滚动条、分割线坍缩与图标悬停提示；修复成就闪卡越界翻看未解锁卡牌并优化底栏分页胶囊。GitHub 仅发布 `r168 → r169` 增量补丁。 |
 | r168 | 新增**便携/主口令加密模式**（`AiPortableVault`：`PBKDF2 120k + AES-256-CBC + HMAC-SHA256` 存入随移动硬盘携带的 `Data\ai-hub-portable.json`，支持明文密码备注、本机 DPAPI 信任免重输、仅重置 AI 凭证不丢文献）；全新 **Antigravity 风格双栏设置中心**（6 栏分组、多分辨率自适应、底部 Toast 避让弹窗关闭按钮）；**新一代空间工作台全面重构优化**（浮层 `@` 联想、Container-Query 响应式 3 卡 Neo-Bento、按需 HITL 横条、恢复阅读进度环与类型图标、侧栏去重与线性 SVG 多标签条，严格隔离零影响经典学术模式）。GitHub 仅发布 `r167 → r168` 增量补丁。 |
