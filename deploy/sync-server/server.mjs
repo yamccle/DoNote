@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、DONOTE_WEB_USER、DONOTE_WEB_AUTH_VERIFIER、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
- * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health、分端零知识账号会话（Web 3h / App 90d、DATA_DIR/sessions.json 持久化）/api/auth/* 与鉴权保护的 /api/sync/v1/* 接口。
+ * [INPUT]: 读取环境变量 DONOTE_SYNC_TOKEN、PORT、DATA_DIR、DONOTE_SYNC_ACCOUNT_QUOTA_BYTES，加载同目录 sync-v1.mjs。
+ * [OUTPUT]: 启动独立 DoNote 私有云同步 HTTP 服务，提供 /health 与鉴权保护的 /api/sync/v1/* 接口，SQLite 事务、原子兼容快照与去重附件。
  * [POS]: 自建 Linux / 阿里云 ECS 极轻量容器服务端入口，零第三方 npm 依赖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { openState, writeSnapshot } from './state-store.mjs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -82,9 +83,7 @@ function persistSessionsNow() {
     sessions: [...authSessions.values()].filter(s => Date.now() <= Number(s.expiresAt || 0))
   };
   const run = sessionPersistQueue.then(async () => {
-    const tmp = SESSIONS_FILE + '.' + crypto.randomUUID() + '.tmp';
-    await fs.writeFile(tmp, JSON.stringify(snapshot), { encoding: 'utf8', mode: 0o600 });
-    await fs.rename(tmp, SESSIONS_FILE);
+    await writeSnapshot(SESSIONS_FILE, snapshot);
   });
   sessionPersistQueue = run.catch(() => {});
   return run;
@@ -171,22 +170,11 @@ if (SYNC_TOKEN.length < 24) {
   process.exit(1);
 }
 
-const STATE_FILE = path.join(DATA_DIR, 'state.json');
 await fs.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
+const store = await openState(DATA_DIR, process.env.DONOTE_REQUIRE_SQLITE === '1');
 const syncStore = await createSyncStore(DATA_DIR);
-
-let state = { syncSpaces: {}, syncBlobs: {}, audit: [] };
-try {
-  const raw = await fs.readFile(STATE_FILE, 'utf8');
-  const parsed = JSON.parse(raw);
-  if (parsed && typeof parsed === 'object') {
-    state = {
-      syncSpaces: parsed.syncSpaces || {},
-      syncBlobs: parsed.syncBlobs || {},
-      audit: Array.isArray(parsed.audit) ? parsed.audit.slice(-200) : []
-    };
-  }
-} catch {}
+setInterval(() => syncStore.cleanupStale().catch(() => console.error('Upload cleanup failed')),
+  6 * 60 * 60 * 1000).unref();
 try {
   const rawSess = await fs.readFile(SESSIONS_FILE, 'utf8');
   const parsedSess = JSON.parse(rawSess);
@@ -206,20 +194,8 @@ try {
       });
     }
   }
-} catch {}
-
-
-let txQueue = Promise.resolve();
-function transact(fn) {
-  const run = txQueue.then(async () => {
-    const result = await fn(state);
-    const tmp = STATE_FILE + '.' + crypto.randomUUID() + '.tmp';
-    await fs.writeFile(tmp, JSON.stringify(state), { encoding: 'utf8', mode: 0o600 });
-    await fs.rename(tmp, STATE_FILE);
-    return result;
-  });
-  txQueue = run.catch(() => {});
-  return run;
+} catch (e) {
+  if (e.code !== 'ENOENT') throw e;
 }
 
 function safeTokenEquals(a, b) {
@@ -235,7 +211,7 @@ function fail(message, status = 400) {
 }
 
 function identifier(value) {
-  return typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,80}$/.test(value);
+  return typeof value === 'string' && !Object.hasOwn(Object.prototype,value) && /^[a-zA-Z0-9._:-]{1,80}$/.test(value);
 }
 
 function bounded(value, max, nonEmpty = false) {
@@ -517,6 +493,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const route = url.pathname;
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
     const corsAllowed = applyCorsHeaders(req, res);
 
   if (req.method === 'OPTIONS') {
@@ -654,8 +632,8 @@ const server = http.createServer(async (req, res) => {
         identifier,
         bounded,
         jsonBody,
-        transact,
-        getState: () => state,
+        transact: store.transact,
+        getState: store.getState,
         log: logEvent,
         syncStore,
         reply: (data, code = 200) => {
@@ -666,7 +644,8 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       if (!res.headersSent) {
         res.writeHead(err.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: err.message || '同步服务内部错误。' }));
+        if (!err.status) console.error('Sync storage/request failure', err.code || err.name);
+        res.end(JSON.stringify({ error: err.status ? err.message : '同步服务内部错误，请稍后重试。' }));
       }
     }
     return;
@@ -685,7 +664,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.requestTimeout = 0;
+server.requestTimeout = 2 * 60 * 60 * 1000;
 server.headersTimeout = 60_000;
 server.keepAliveTimeout = 65_000;
 
@@ -693,10 +672,17 @@ server.listen(PORT, HOST, () => {
   console.log(`[DoNote Sync] Listening on http://${HOST}:${PORT} | dataDir=${DATA_DIR}`);
 });
 
+let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
-    persistSessionsNow().finally(() => {
-      server.close(() => process.exit(0));
+    if (stopping) return;
+    stopping = true;
+    server.close(async () => {
+      try {
+        await Promise.all([store.close(),persistSessionsNow()]);
+        process.exit(0);
+      } catch { console.error('Shutdown checkpoint failed'); process.exit(1); }
     });
+    for (const clients of syncStore.subscribers.values()) for (const res of clients) res.end();
   });
 }

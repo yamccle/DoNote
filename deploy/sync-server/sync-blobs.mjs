@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 接收 sync-v1.mjs 委托的附件存储、4MB 分片断点续传与孤儿块垃圾回收请求。
+ * [INPUT]: 接收 sync-v1.mjs 委托的附件存储、4MB 分片长度校验、磁盘预留、断点续传与孤儿块垃圾回收请求。
  * [OUTPUT]: 暴露 createBlobStore、cleanupStaleStorage、computeStorageBreakdown 与 handleBlobRoutes，提供两级分桶 CAS、分片续传与安全 GC。
  * [POS]: 同步服务端二进制附件与生命周期管理层，与 sync-v1.mjs、server.mjs 协同工作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,13 +11,27 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 export const MAX_SYNC_BLOB = 2 * 1024 * 1024 * 1024; // 2 GiB
-export const DEFAULT_ACCOUNT_BLOB_QUOTA = 32 * 1024 * 1024 * 1024; // 32 GiB
+export const DEFAULT_ACCOUNT_BLOB_QUOTA = 25 * 1024 * 1024 * 1024; // 25 GiB
 const MAX_CHUNK_BYTES = 16 * 1024 * 1024; // 16 MiB per part cap
 const DEFAULT_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MiB default chunk
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const SHA_RE = /^[a-f0-9]{64}$/;
 const UPLOAD_ID_RE = /^[a-f0-9]{32}$/;
 const ALLOWED_BLOB_CATEGORIES = new Set(['pdf', 'media', 'image', 'other']);
+
+// Reserve worst-case in-flight writes, including the assembled copy of multipart data.
+// This service has one writer process per data volume. Also re-check quota at commit.
+let reservedBytes = 0;
+export async function reserveDisk(dir, amount, fail) {
+  const disk = await fs.statfs(dir);
+  const floor = Number(process.env.DONOTE_MIN_FREE_BYTES || 5 * 1024 ** 3);
+  if (!Number.isSafeInteger(floor) || floor < 0 || !Number.isSafeInteger(amount) || amount < 0 ||
+      disk.bavail * disk.bsize - reservedBytes - amount < floor)
+    throw fail('服务器剩余空间不足，已保留原文件，请稍后重试。', 507);
+  reservedBytes += amount;
+  let open = true;
+  return () => { if (open) reservedBytes -= amount; open = false; };
+}
 
 export function inferBlobCategory(categoryHeader, mime) {
   const explicit = String(categoryHeader || '').trim().toLowerCase();
@@ -86,14 +100,14 @@ async function sweepTmpFiles(dir, depth = 0) {
   }
 }
 
-export async function cleanupStaleStorage(syncDir, blobsDir) {
-  await sweepTmpFiles(blobsDir);
+export async function cleanupStaleStorage(syncDir, blobsDir, startup = true) {
+  if (startup) await sweepTmpFiles(blobsDir);
   const uploadsDir = path.join(syncDir, 'uploads');
   let entries;
   try { entries = await fs.readdir(uploadsDir, { withFileTypes: true }); } catch { return; }
   const cutoff = Date.now() - SESSION_TTL_MS;
   for (const ent of entries) {
-    if (!ent.isDirectory()) continue;
+    if (!ent.isDirectory() || !UPLOAD_ID_RE.test(ent.name)) continue;
     const dir = path.join(uploadsDir, ent.name);
     try {
       const st = await fs.stat(dir);
@@ -102,8 +116,11 @@ export async function cleanupStaleStorage(syncDir, blobsDir) {
   }
 }
 
-async function saveBlobMeta(transact, log, expectedSha, { size, mime, category, ownerKey }) {
-  await transact(s => {
+async function saveBlobMeta(transact, log, expectedSha, { size, mime, category, ownerKey }, maxAccountQuota, fail, publish) {
+  await transact(async s => {
+    if (computeAccountBlobBytes(s.syncBlobs,ownerKey,expectedSha) + size > maxAccountQuota)
+      throw fail('当前账号同步附件存储配额不足。',413);
+    await publish();
     s.syncBlobs ??= {};
     const prev = s.syncBlobs[expectedSha];
     const owners = { ...(prev?.owners || {}), [ownerKey]: true };
@@ -224,9 +241,9 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
     const body = await jsonBody(req, 64 * 1024);
     const sha = String(body.sha256 || '').toLowerCase();
     const totalSize = Number(body.size || 0);
-    const chunkSize = Math.max(256 * 1024, Math.min(MAX_CHUNK_BYTES, Number(body.chunkSize || DEFAULT_CHUNK_BYTES) || DEFAULT_CHUNK_BYTES));
+    const chunkSize = Math.floor(Math.max(256 * 1024, Math.min(MAX_CHUNK_BYTES, Number(body.chunkSize || DEFAULT_CHUNK_BYTES) || DEFAULT_CHUNK_BYTES)));
     if (!SHA_RE.test(sha)) throw fail('无效的 SHA-256 指纹。');
-    if (!Number.isFinite(totalSize) || totalSize <= 0 || totalSize > MAX_SYNC_BLOB) throw fail('附件大小超出上限（最大 2 GiB）。', 413);
+    if (!Number.isSafeInteger(totalSize) || totalSize <= 0 || totalSize > MAX_SYNC_BLOB) throw fail('附件大小超出上限（最大 2 GiB）。', 413);
 
     const existing = getState().syncBlobs?.[sha];
     if (existing && hasBlobOwnerAccess(existing, ownerKey) && (await findBlobFile(blobsDir, sha))) {
@@ -236,6 +253,8 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
     const currentUsed = computeAccountBlobBytes(getState().syncBlobs, ownerKey, sha);
     if (currentUsed + totalSize > maxAccountQuota) throw fail('当前账号同步附件存储配额不足。', 413);
 
+    // Preflight assembly headroom without retaining a reservation between requests.
+    (await reserveDisk(syncDir,totalSize,fail))();
     const uploadId = crypto.createHash('sha256').update(ownerKey + ':' + sha).digest('hex').slice(0, 32);
     const sessionDir = path.join(uploadsDir, uploadId);
     const metaPath = path.join(sessionDir, 'meta.json');
@@ -257,6 +276,8 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
       sessionMeta = { uploadId, sha256: sha, size: totalSize, chunkSize, totalParts, mime, category, ownerKey, createdAt: new Date().toISOString() };
       await fs.writeFile(metaPath, JSON.stringify(sessionMeta), { mode: 0o600 });
     }
+    const now = new Date();
+    await fs.utimes(sessionDir, now, now);
     const uploadedParts = await listUploadedParts(sessionDir);
     reply({ ok: true, alreadyExists: false, uploadId, chunkSize, totalParts, uploadedParts });
     return true;
@@ -274,8 +295,12 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
     if (meta.ownerKey !== ownerKey) throw fail('无权写入该上传会话。', 403);
     if (!Number.isInteger(partIndex) || partIndex < 0 || partIndex >= meta.totalParts) throw fail('分片序号超出范围。', 400);
 
+    const expectedSize = Math.min(meta.chunkSize,meta.size - partIndex * meta.chunkSize);
+    if (req.headers['content-length'] != null && Number(req.headers['content-length']) !== expectedSize)
+      throw fail('分片长度与上传会话不一致。',400);
     const partPath = path.join(sessionDir, `part-${partIndex}.bin`);
     const tempPath = partPath + '.' + crypto.randomUUID() + '.tmp';
+    const release = await reserveDisk(syncDir,expectedSize,fail);
     let written = 0;
     try {
       await pipeline(
@@ -283,18 +308,19 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
         new Transform({
           transform(chunk, _enc, cb) {
             written += chunk.length;
-            if (written > MAX_CHUNK_BYTES) return cb(fail('单个分片超过 16 MiB 上限。', 413));
+            if (written > expectedSize) return cb(fail('分片超过预期长度。', 413));
             cb(null, chunk);
           }
         }),
-        createWriteStream(tempPath, { flags: 'wx', mode: 0o600 })
+        createWriteStream(tempPath, { flags: 'wx', mode: 0o600, flush:true })
       );
+      if (written !== expectedSize) throw fail('分片不完整，请重传。',400);
       await fs.rename(tempPath, partPath);
       reply({ ok: true, uploadId, partIndex, size: written });
     } catch (error) {
       await fs.unlink(tempPath).catch(() => {});
       throw error;
-    }
+    } finally { release(); }
     return true;
   }
 
@@ -312,40 +338,39 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
     const tempPath = targetPath + '.' + crypto.randomUUID() + '.tmp';
     const hasher = crypto.createHash('sha256');
     let totalWritten = 0;
-    const out = createWriteStream(tempPath, { flags: 'wx', mode: 0o600 });
-    try {
-      for (let i = 0; i < meta.totalParts; i++) {
-        const partPath = path.join(sessionDir, `part-${i}.bin`);
-        try { await fs.access(partPath); }
-        catch { throw fail(`缺少第 ${i + 1}/${meta.totalParts} 个分片，请继续上传。`, 400); }
-        await new Promise((resolve, reject) => {
-          const rs = createReadStream(partPath);
-          rs.on('data', chunk => {
+    if (computeAccountBlobBytes(getState().syncBlobs,ownerKey,meta.sha256) + meta.size > maxAccountQuota)
+      throw fail('当前账号同步附件存储配额不足。',413);
+    const release = await reserveDisk(syncDir,meta.size,fail);
+    async function* chunks() {
+      for (let i=0; i<meta.totalParts; i++) {
+        const partPath = path.join(sessionDir, 'part-' + i + '.bin');
+        try {
+          for await (const chunk of createReadStream(partPath)) {
             totalWritten += chunk.length;
+            if (totalWritten > meta.size) throw fail('分片总长度超出声明大小。',400);
             hasher.update(chunk);
-            if (!out.write(chunk)) { rs.pause(); out.once('drain', () => rs.resume()); }
-          });
-          rs.on('error', reject);
-          rs.on('end', resolve);
-        });
+            yield chunk;
+          }
+        } catch (e) {
+          if (e.code === 'ENOENT') throw fail('尚有分片未上传，请继续上传。',400);
+          throw e;
+        }
       }
-      await new Promise((resolve, reject) => { out.on('error', reject); out.end(resolve); });
+    }
+    try {
+      await pipeline(chunks(), createWriteStream(tempPath,{ flags:'wx', mode:0o600, flush:true }));
       const actualSha = hasher.digest('hex');
       if (actualSha !== meta.sha256 || totalWritten !== meta.size) {
         throw fail('合并后附件 SHA-256 或体积校验不一致。', 400);
       }
-      await fs.rename(tempPath, targetPath).catch(async err => {
-        if (err.code === 'EEXIST') await fs.unlink(tempPath).catch(() => {});
-        else throw err;
-      });
-      await saveBlobMeta(transact, log, meta.sha256, { size: totalWritten, mime: meta.mime, category: meta.category, ownerKey });
+      await saveBlobMeta(transact, log, meta.sha256, { size: totalWritten, mime: meta.mime, category: meta.category, ownerKey },
+        maxAccountQuota,fail,()=>fs.rename(tempPath,targetPath));
       await fs.rm(sessionDir, { recursive: true, force: true }).catch(() => {});
       reply({ ok: true, sha256: meta.sha256, size: totalWritten }, 201);
     } catch (error) {
-      out.destroy();
       await fs.unlink(tempPath).catch(() => {});
       throw error;
-    }
+    } finally { release(); }
     return true;
   }
 
@@ -354,11 +379,13 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
     const expectedSha = blobMatch[1].toLowerCase();
     const declaredLen = Number(req.headers['content-length'] || 0);
     const currentUsed = computeAccountBlobBytes(getState().syncBlobs, ownerKey, expectedSha);
+    if (declaredLen > MAX_SYNC_BLOB) throw fail('单个同步附件超过 2 GiB 上限。',413);
     if (declaredLen > 0 && currentUsed + declaredLen > maxAccountQuota) throw fail('当前账号同步附件存储配额不足。', 413);
     const targetPath = shardedBlobPath(blobsDir, expectedSha);
     await fs.mkdir(path.dirname(targetPath), { recursive: true, mode: 0o700 });
     const tempPath = targetPath + '.' + crypto.randomUUID() + '.tmp';
     const hasher = crypto.createHash('sha256');
+    const release = await reserveDisk(syncDir,declaredLen || MAX_SYNC_BLOB,fail);
     let size = 0;
     try {
       await pipeline(
@@ -372,21 +399,18 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
             cb(null, chunk);
           }
         }),
-        createWriteStream(tempPath, { flags: 'wx', mode: 0o600 })
+        createWriteStream(tempPath, { flags: 'wx', mode: 0o600, flush:true })
       );
       if (hasher.digest('hex') !== expectedSha) throw fail('上传附件内容与声明的 SHA-256 指纹不一致。', 400);
-      await fs.rename(tempPath, targetPath).catch(async err => {
-        if (err.code === 'EEXIST') await fs.unlink(tempPath).catch(() => {});
-        else throw err;
-      });
       const mime = bounded(req.headers['content-type'], 150) ? req.headers['content-type'] : 'application/octet-stream';
       const category = inferBlobCategory(req.headers['x-blob-category'], mime);
-      await saveBlobMeta(transact, log, expectedSha, { size, mime, category, ownerKey });
+      await saveBlobMeta(transact, log, expectedSha, { size, mime, category, ownerKey },
+        maxAccountQuota,fail,()=>fs.rename(tempPath,targetPath));
       reply({ ok: true, sha256: expectedSha, size }, 201);
     } catch (error) {
       await fs.unlink(tempPath).catch(() => {});
       throw error;
-    }
+    } finally { release(); }
     return true;
   }
 

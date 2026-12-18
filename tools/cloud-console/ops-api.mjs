@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收来自 server.mjs 的已鉴权本地控制台 API 请求，依赖 config-utils.mjs、ops-probe.mjs、ssh-runner.mjs 与 deploy/sync-server/gen-web-auth.mjs。
- * [OUTPUT]: 实现并发串行写锁、容器控制、零知识账号哈希更新、CORS/Token/配额治理、流式原子安装包上传、提取码双源治理、备份 diff 与回滚、后端同步升级与备案 HTTPS 事务化切换 API。
+ * [OUTPUT]: 实现并发串行写锁、容器控制、零知识账号哈希更新、CORS/Token/配额治理、流式原子安装包上传、提取码双源治理、SQLite 实时索引导出、备份 diff 与回滚、后端同步升级与备案 HTTPS 事务化切换 API。
  * [POS]: tools/cloud-console 运维写操作与路由分发核心层。
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -399,7 +399,21 @@ exit 1
   }
 
   if (url.pathname === '/api/snapshot/state' && req.method === 'GET') {
-    const buf = await readRemoteFileBuffer(conn, `${conn.remoteDir}/data/state.json`);
+    // Use a single read transaction from the running service image. The on-disk
+    // JSON checkpoint may lag live edits, and SSH text chunks may split UTF-8.
+    const exportJs = "import {exportState} from '/app/state-store.mjs'; process.stdout.write(JSON.stringify(await exportState('/data')));";
+    const command = [
+      'set -euo pipefail',
+      'cd ' + shellSingleQuote(conn.remoteDir),
+      'if [ -e data/state.sqlite ] || [ -e data/.sqlite-required ]; then',
+      '  docker exec donote-sync node --input-type=module -e ' + shellSingleQuote(exportJs) + ' | base64 -w0',
+      'else',
+      '  base64 -w0 data/state.json',
+      'fi'
+    ].join('\n');
+    const { stdout } = await runSshScript(conn,command,{ timeoutMs: 90000 });
+    const buf = Buffer.from(stdout.trim(),'base64');
+    if (!JSON.parse(buf.toString('utf8'))?.syncSpaces) throw new Error('导出索引不完整');
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',

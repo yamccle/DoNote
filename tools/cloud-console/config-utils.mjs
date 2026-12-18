@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收原始连接参数、路径、.env 变更键值、docker-compose.yml、site-config.js 与文件哈希清单。
- * [OUTPUT]: 导出无副作用的纯校验/转换工具函数（连接校验、路径穿越防护、安全脚本生成、Compose HTTPS 转换、ICP 安全写入、后端版本差异比对）。
+ * [OUTPUT]: 导出无副作用的纯校验/转换工具函数（连接校验、路径穿越防护、安全脚本生成、Compose HTTPS 转换、ICP 安全写入、后端 SQLite 部署文件版本差异比对）。
  * [POS]: tools/cloud-console 纯逻辑与安全规则唯一真源，被 server.mjs、ssh-runner.mjs、ops-api.mjs 与单元测试共同消费。
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -12,6 +12,9 @@ export const ALLOWED_SERVICES = ['donote-sync', 'caddy'];
 
 export const SYNC_SERVER_MANAGED_FILES = [
   'server.mjs',
+  'state-store.mjs',
+  '.dockerignore',
+  'maintenance.py',
   'sync-v1.mjs',
   'sync-blobs.mjs',
   'gen-web-auth.mjs',

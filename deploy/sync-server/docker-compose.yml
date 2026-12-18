@@ -3,6 +3,23 @@ services:
     build: .
     container_name: donote-sync
     restart: unless-stopped
+    stop_grace_period: 45s
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4318/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 60s
+      timeout: 8s
+      start_period: 20s
+      retries: 3
     environment:
       - PORT=4318
       - DATA_DIR=/data
@@ -15,8 +32,10 @@ services:
       # 可选：官网「国内服务器直连下载」临时提取码（也可直接写 /opt/donote-sync/downloads/.passcode 秒级热生效）
       - DOWNLOADS_DIR=/downloads
       - DONOTE_DOWNLOAD_PASSCODE=${DONOTE_DOWNLOAD_PASSCODE:-}
-      # 32 GiB 默认配额（支持通过 .env 覆盖，适配 40 GiB ESSD，后续扩容硬盘可直接改大）
-      - DONOTE_SYNC_ACCOUNT_QUOTA_BYTES=${DONOTE_SYNC_ACCOUNT_QUOTA_BYTES:-34359738368}
+      # 25 GiB 账号配额，额外保留 5 GiB 实际磁盘空间
+      - DONOTE_SYNC_ACCOUNT_QUOTA_BYTES=${DONOTE_SYNC_ACCOUNT_QUOTA_BYTES:-26843545600}
+      - DONOTE_MIN_FREE_BYTES=${DONOTE_MIN_FREE_BYTES:-5368709120}
+      - DONOTE_REQUIRE_SQLITE=${DONOTE_REQUIRE_SQLITE:-0}
     volumes:
       - ./data:/data
       - ./downloads:/downloads:ro

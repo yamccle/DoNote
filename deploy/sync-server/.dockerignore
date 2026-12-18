@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!server.mjs
+!sync-v1.mjs
+!sync-blobs.mjs
+!state-store.mjs

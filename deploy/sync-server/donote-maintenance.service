@@ -1,0 +1,15 @@
+[Unit]
+Description=DoNote local health, disk reserve and checked SQLite snapshots
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/donote-sync/maintenance.py
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/donote-sync/backups
+TimeoutStartSec=180
+Nice=10

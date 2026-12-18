@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收连接配置与本地仓库路径，依赖 config-utils.mjs 与 ssh-runner.mjs。
- * [OUTPUT]: 提供只读状态采集 fetchOverview、上线前置体检 runDeployPreflight、本地同步哈希计算与备案读取。
+ * [OUTPUT]: 提供 SQLite/JSON 只读状态采集 fetchOverview、上线前置体检 runDeployPreflight、本地同步哈希计算与备案读取。
  * [POS]: tools/cloud-console 只读探针与体检模块（与写操作 ops-api.mjs 解耦）。
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
@@ -51,7 +51,9 @@ const path = require('node:path');
 const dataDir = process.env.PROBE_DATA_DIR || '/data';
 const dlDir = process.env.PROBE_DL_DIR || '/downloads';
 const LARGE_THRESHOLD = 8 * 1024 * 1024;
+(async () => {
 const out = {
+  configuredQuota: Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES) || 0,
   spaces: [],
   audit: [],
   blobs: {
@@ -64,7 +66,9 @@ const out = {
   downloads: []
 };
 try {
-  const st = JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
+  const st = fs.existsSync(path.join(dataDir,'state.sqlite')) && fs.existsSync('/app/state-store.mjs')
+    ? await (await import('/app/state-store.mjs')).exportState(dataDir)
+    : JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
   for (const [id, sp] of Object.entries(st.syncSpaces || {})) {
     out.spaces.push({
       profileId: id,
@@ -130,6 +134,7 @@ try {
   }
 } catch {}
 process.stdout.write(JSON.stringify(out));
+})().catch(() => process.exit(1));
 `;
   const probeB64 = Buffer.from(probeJs, 'utf8').toString('base64');
   const hashFilesArgs = SYNC_SERVER_MANAGED_FILES.map((f) => shellSingleQuote(f)).join(' ');
@@ -308,7 +313,7 @@ printf '%s' "$REMOTE_HASHES"
       webUser: meta.WEB_USER || '',
       hasVerifier: meta.HAS_VERIFIER === '1',
       corsOrigins: meta.CORS_ORIGINS || 'https://app.donote.top',
-      quotaBytes: Number(meta.QUOTA_BYTES) || 34359738368,
+      quotaBytes: Number(data.configuredQuota) || Number(meta.QUOTA_BYTES) || 26843545600,
       tokenMask: meta.TOKEN_MASK || '',
       passcode: effectivePasscode,
       passcodeSource,

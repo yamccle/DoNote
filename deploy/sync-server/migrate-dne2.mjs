@@ -296,6 +296,11 @@ async function atomicSaveState(statePath, stateObj) {
 }
 
 export async function runMigration({ dataDir, passphrase, minMb = 8, dryRun = false, limit = Infinity }) {
+  for (const name of ['state.sqlite', '.sqlite-required']) {
+    try { await fsp.stat(path.join(dataDir, name)); }
+    catch (err) { if (err.code === 'ENOENT') continue; throw err; }
+    throw new Error('SQLite active: migrate only an isolated offline export.');
+  }
   const statePath = path.join(dataDir, 'state.json');
   const blobsDir = path.join(dataDir, 'sync-v1', 'blobs');
   const stateObj = JSON.parse(await fsp.readFile(statePath, 'utf8'));

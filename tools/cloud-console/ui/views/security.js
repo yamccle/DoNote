@@ -78,7 +78,7 @@ export function renderSecurityView(d) {
             <div class="field">
               <label for="inQuota">单账号云端存储配额（GiB）</label>
               <div class="row-actions">
-                <input id="inQuota" class="input mono" type="number" min="5" max="2048" value="${Math.round((d.config.quotaBytes || 34359738368) / 1073741824)}" style="max-width:140px" />
+                <input id="inQuota" class="input mono" type="number" min="5" max="2048" value="${Math.round((d.config.quotaBytes || 26843545600) / 1073741824)}" style="max-width:140px" />
                 <button type="submit" id="quotaSubmitBtn" class="btn btn-secondary">更新配额</button>
               </div>
             </div>

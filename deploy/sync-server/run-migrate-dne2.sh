@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /opt/donote-sync
+if [[ -e data/state.sqlite || -e data/.sqlite-required ]]; then
+  echo "SQLite 已启用。禁止直接改写 JSON 快照，请先做离线导出并在独立目录迁移。" >&2
+  exit 1
+fi
 cleanup() {
   echo ""
   echo "正在恢复启动 donote-sync 服务容器..."

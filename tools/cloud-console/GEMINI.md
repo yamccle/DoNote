@@ -9,7 +9,7 @@
 - `config-utils.mjs`: 纯函数校验与转换真源，集中承载 SSH 连接参数防注入校验、路径安全校验、带自动回滚的 `.env` 脚本生成、Compose HTTPS 转换、ICP 安全替换、脱敏 diff 与后端版本比对。
 - `ssh-runner.mjs`: 底层免密 SSH 执行器，强制 `--` 参数终结符，提供安全 stdin 脚本执行、流式原子文件上传（实时字节进度与速率）、原子目录同步与白名单日志流。
 - `ops-probe.mjs`: 只读探针与体检模块，负责 `fetchOverview`（含 Swap、DNE1 大附件告警、审计事件、远端文件哈希比对）与 `runDeployPreflight`（DNS/Caddy 镜像/80·443 端口/CORS 检查）。
-- `ops-api.mjs`: 控制台写操作与路由分发核心层，内置进程级串行写锁 `withRemoteWriteLock`，复用 `deploy/sync-server/gen-web-auth.mjs` 单一真源，提供容器控制、零知识账号、流式原子上传、提取码双源治理、备份 diff 与回滚、后端同步升级及备案切 HTTPS 事务。
+- `ops-api.mjs`: 控制台写操作与路由分发核心层，内置进程级串行写锁 `withRemoteWriteLock`，复用 `deploy/sync-server/gen-web-auth.mjs` 单一真源，提供容器控制、零知识账号、流式原子上传、提取码双源治理、SQLite 实时索引导出、备份 diff 与回滚、后端同步升级及备案切 HTTPS 事务。
 - `启动 DoNote 私有云控制台.cmd`: Windows 一键双击启动脚本。
 - `ui/index.html`: 控制台单页外壳与三大模态框（连接配置、二次确认、脱敏差异对比）。
 - `ui/theme-init.js`: 首屏主题防闪烁外置初始化脚本（消除 inline script 以满足严格 CSP）。

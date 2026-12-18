@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 接收经过管理令牌鉴权的 HTTP 请求、持久化状态目录与原子事务函数。
  * [OUTPUT]: 提供 handleSyncV1，实现 /status、/events(SSE 实时推送)、/blobs/check、/blobs/:sha256 与 /delta（含 PDF/PPT 批注合并与 E2EE 密文信封）。
- * [POS]: 多端在线工作台服务端同步层，支持零信任端到端加密信封存储、批注级细粒度合并与毫秒级变更广播。
+ * [POS]: 多端在线工作台服务端同步层，支持零信任端到端加密信封存储、批注级细粒度合并与密文冲突留存、条件写入与变更广播。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { promises as fs } from 'node:fs';
@@ -14,6 +14,19 @@ import {
   resolveBlobOwnerKey
 } from './sync-blobs.mjs';
 
+// New clients may supply baseSeq (last known bundle sequence). Legacy clients
+// still get the v1 response. Preserve the losing encrypted branch when racing.
+function guardAnnotation({ ann, current, seq, sinceSeq, deviceId, profileId, kind, retain, fail }) {
+  if (ann.baseSeq !== undefined && ann.baseSeq !== seq) throw fail('批注版本已更新，请先拉取并合并后重试。', 409);
+  if (!current?.e2ee) return;
+  if (!validE2eeEnvelope(ann.e2ee)) throw fail('不能用明文覆盖加密批注。', 409);
+  if (JSON.stringify(ann.e2ee) === JSON.stringify(current.e2ee)) return;
+  if (seq > sinceSeq || !isNewerRevision(ann,current)) {
+    const losing = isNewerRevision(ann,current) ? current : ann;
+    retain?.({ profileId, kind, fileId:ann.fileId, seq, deviceId, e2ee:losing.e2ee, updatedAt:losing.updatedAt });
+  }
+}
+
 const PROTOCOL_VERSION = 'donote-sync-v1';
 
 export async function createSyncStore(rootDir) {
@@ -25,7 +38,7 @@ export async function createSyncStore(rootDir) {
     syncDir,
     blobsDir,
     subscribers: new Map(), // profileId -> Set<res>
-    cleanupStale: () => cleanupStaleStorage(syncDir, blobsDir)
+    cleanupStale: () => cleanupStaleStorage(syncDir, blobsDir, false)
   };
 }
 
@@ -143,7 +156,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     reply({
       ok: true,
       protocol: PROTOCOL_VERSION,
-      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'sharded-cas-v1', 'device-revoke-v1'],
+      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'sharded-cas-v1', 'device-revoke-v1', 'annotation-base-seq-v1'],
       profileId,
       cursor: space?.cursor || 0,
       recordCount: Object.keys(space?.records || {}).length,
@@ -248,8 +261,8 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
 
     if (!hasInboundMutations && existingSpace && !deviceStale) {
       const deltaRecords = Object.values(existingSpace.records || {}).filter(r => (existingSpace.recordSeq?.[r.id] || 0) > sinceSeq);
-      const deltaAnnotations = Object.values(existingSpace.annotations || {}).filter(a => (existingSpace.annotationSeq?.[a.fileId] || 0) > sinceSeq);
-      const deltaMdAnnotations = Object.values(existingSpace.mdAnnotations || {}).filter(a => (existingSpace.mdAnnotationSeq?.[a.fileId] || 0) > sinceSeq);
+      const deltaAnnotations = Object.values(existingSpace.annotations || {}).filter(a => (existingSpace.annotationSeq?.[a.fileId] || 0) > sinceSeq).map(a => ({ ...a, serverSeq: existingSpace.annotationSeq[a.fileId] }));
+      const deltaMdAnnotations = Object.values(existingSpace.mdAnnotations || {}).filter(a => (existingSpace.mdAnnotationSeq?.[a.fileId] || 0) > sinceSeq).map(a => ({ ...a, serverSeq: existingSpace.mdAnnotationSeq[a.fileId] }));
       const deltaTombstones = Object.values(existingSpace.tombstones || {}).filter(t => (t.seq || 0) > sinceSeq);
       reply({
         protocol: PROTOCOL_VERSION,
@@ -275,7 +288,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     }
 
     let changedCursor = 0;
-    const result = await transact(s => {
+    const result = await transact((s, retain) => {
       s.syncSpaces ??= {};
       const space = (s.syncSpaces[input.profileId] ??= {
         profileId: input.profileId,
@@ -441,6 +454,8 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       for (const ann of incomingAnnotations) {
         if (!ann || !identifier(ann.fileId)) continue;
         const curAnn = space.annotations[ann.fileId];
+        guardAnnotation({ ann, current:curAnn, seq:space.annotationSeq[ann.fileId] || 0, sinceSeq,
+          deviceId, profileId:input.profileId, kind:'pdf', retain, fail });
         if (validE2eeEnvelope(ann.e2ee)) {
           space.e2eeActive = true;
           if (!curAnn || !curAnn.e2ee || isNewerRevision(ann, curAnn) && JSON.stringify(ann.e2ee) !== JSON.stringify(curAnn.e2ee)) {
@@ -474,6 +489,8 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       for (const ann of incomingMdAnnotations) {
         if (!ann || !identifier(ann.fileId)) continue;
         const curAnn = space.mdAnnotations[ann.fileId];
+        guardAnnotation({ ann, current:curAnn, seq:space.mdAnnotationSeq[ann.fileId] || 0, sinceSeq,
+          deviceId, profileId:input.profileId, kind:'md', retain, fail });
         if (validE2eeEnvelope(ann.e2ee)) {
           space.e2eeActive = true;
           if (!curAnn || !curAnn.e2ee || isNewerRevision(ann, curAnn) && JSON.stringify(ann.e2ee) !== JSON.stringify(curAnn.e2ee)) {
@@ -522,8 +539,8 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
       }
 
       const deltaRecords = Object.values(space.records).filter(r => (space.recordSeq[r.id] || 0) > sinceSeq);
-      const deltaAnnotations = Object.values(space.annotations).filter(a => (space.annotationSeq[a.fileId] || 0) > sinceSeq);
-      const deltaMdAnnotations = Object.values(space.mdAnnotations).filter(a => (space.mdAnnotationSeq[a.fileId] || 0) > sinceSeq);
+      const deltaAnnotations = Object.values(space.annotations).filter(a => (space.annotationSeq[a.fileId] || 0) > sinceSeq).map(a => ({ ...a, serverSeq: space.annotationSeq[a.fileId] }));
+      const deltaMdAnnotations = Object.values(space.mdAnnotations).filter(a => (space.mdAnnotationSeq[a.fileId] || 0) > sinceSeq).map(a => ({ ...a, serverSeq: space.mdAnnotationSeq[a.fileId] }));
       const deltaTombstones = Object.values(space.tombstones).filter(t => (t.seq || 0) > sinceSeq);
       return {
         protocol: PROTOCOL_VERSION,
