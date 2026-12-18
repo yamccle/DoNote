@@ -8,19 +8,29 @@
 
 | 端 / 模块 | 当前基准 | 状态摘要 | 关键文档 |
 | --- | --- | --- | --- |
-| **Windows 桌面端** | `r188` (`26.1218.003`) | `r188` 已发布 GitHub Release（含三层语义色彩体系、A/B/C 三档可选强度、栏目自选色与 Theme Pack SDK v1.2） | [HANDOFF.md](HANDOFF.md) · [releases/README.md](releases/README.md) |
-| **Apple 原生端** | `build 184` (`26.1218.002`) | 53 项 `DoNoteCore` 测试 & 无签名通用 iOS 构建通过 | [Windows端修改意见-2026-12-18.md](Windows端修改意见-2026-12-18.md) |
+| **Windows 桌面端** | **`r190` (`26.1218.005`)** | `r190` 已发布 GitHub Release（真·离线网页收藏 Schema v2 全栈上线，并根治微信公众号 `#imgIndex=N` 丢图、WebView2 补图被拦、非标 MIME 误丢与后台任务卡 5%） | [HANDOFF.md](HANDOFF.md) · [releases/README.md](releases/README.md) · [OFFLINE-WEB-CLIPPER-ARCH.md](OFFLINE-WEB-CLIPPER-ARCH.md) |
+| **Apple 原生端** | `build 184+` | 已同步三层语义色彩、离线网页 Schema v2 与 `WebAssetDownloader` 锚点剥离/魔数嗅探加固，待在 Mac 环境跑 `swift test` 与真机验收 | [OFFLINE-WEB-CLIPPER-VALIDATION.md](OFFLINE-WEB-CLIPPER-VALIDATION.md) · [Windows端修改意见-2026-12-18.md](Windows端修改意见-2026-12-18.md) |
 | **云端服务端** | 2026-12-17 SQLite 生产版 | `deploy/sync-server/` 与 `tools/cloud-console/` 已合并入主仓并完成只读容器加固 | [阿里云服务器维护-2026-12-17.md](阿里云服务器维护-2026-12-17.md) |
 
 ### 当前跨端待办
 
 1. **客户端适配批注版本条件写入与配额提示**：客户端适配 `annotation-base-seq-v1`（按空间 + 批注类型 + 文件 ID 持久化 `serverSeq`，提交携带 `baseSeq`，`409` 拉取解密合并后再有限重试），并友好处理 `413`（25 GiB 配额）与 `507`（5 GiB 物理磁盘写入保护）。
 2. **备案通过后启用 Caddy HTTPS 与三端实机联调**：核实域名备案 → 通过 `tools/cloud-console/` 启用 Caddy HTTPS → 三端真机验证登录、SSE、分片上传、Range 下载及关闭公网 `4318`。
-3. **Apple 184 真机与 Windows `r186` 双向联调**：在隔离账号实测跨设备时延、90 天会话、`profile/usage/achievements` 与 PDF 手写并发合并。
+3. **Apple 184+ 真机与 Windows `r190` 双向联调**：在隔离账号实测跨设备时延、90 天会话、`profile/usage/achievements`、离线网页 Schema v2 双向同步与 PDF 手写并发合并。
 
 ---
 
 ## 交接流水记录（最新在最前）
+
+### [2026-12-18] Windows + Apple · 真·离线网页收藏 Schema v2 全栈发布与微信/代理全图修复（`r190`）
+- **变更基准**：Windows `r190` / `26.1218.005`（tag `r190` → `2f9d093`，基于 `r188` 生成 720 KB 增量包，发布记录 `a5ce3b1`）；Apple `build 184+` 同步接入 Schema v2 与下载器加固。
+- **核心改动**：
+  - **离线网页收藏 Schema v2 全栈上线**（原本地 `r189` 合入 `r190` 统一发布）：引入内容寻址图片键（最终字节 SHA-256 前 16 位 `assetKey`）去重共享、SVG/MathML/KaTeX 离线公式渲染、画廊封面展示、WebView2 无痕渲染兜底、独立登录窗口采集、按需「补抓缺失图片」及 A4 离线 PDF 精读版；沉淀架构与验收文档 `docs/OFFLINE-WEB-CLIPPER-ARCH.md`、`docs/OFFLINE-WEB-CLIPPER-VALIDATION.md`。
+  - **深度修复微信长文丢图、补图失效与后台任务卡 5%**：
+    - `WebCaptureHost.cs` / `WebCaptureStage.cs` / `web-fetch.mjs`：新增 `StripUrlFragment()` 统一剥离 `#imgIndex=N` 等 URL 锚点；过滤 `data:`/`blob:` 非网络响应；先触发 `GetContentAsync()` 再并发落盘；新增 `SniffImageMime()` 归一化 `image/jpg`/`pjpeg`/`x-png` 并对 `application/octet-stream` 执行字节魔数嗅探；放行 WebView2 `repair` 补图页主文档导航并支持 **无 Referer → 原文 URL → 站点 Origin** 三策略自动轮换与绕过负缓存；补齐长文滚屏上限与浏览器阶段实时进度推送。
+    - `web-capture.js` / `web-reader.js` / `web-library.js`：统一剥离 `#fragment` 匹配资源；完善 `DoNoteTasks('web-capture')` 状态机并在 `error`/`cancel`/补图/升级收尾时强制收敛，彻底消除左下角永久卡在 `5%`。
+  - **Apple 端同步防同类坑**：在 `WebAssetDownloader.swift` 与 `WebArchiveHTML.swift` 补齐 `stripFragment(_:)`、`sniffImageMime(_:data:)` 与非图片防盗链回退无 `Referer`，并新增 `WebArticleSchemaV2Tests.testAssetFragmentStripAndMimeSniff()`。
+- **验证证据**：`tools/release.ps1` 全套门禁通过（静态门禁 237 文件 `<=800` 行、一致性校验、CRDT、CSP/10k DOM、研究工坊、PDF/PPT/MD/推理/工作台 1030 MiB PDF、翻译加速、`r188 → r190` 升级与回滚、多步在线更新链、用户级安装器覆盖与安全卸载、RSA-2048 签名）；真实代理 Fake-IP 环境下实测 15 图微信公众号长文，首次采集与「补抓缺失图片」均达到 **15/15 完整离线（0 缺图）** 且任务终态正确收敛；GitHub Release `r190` 已发布。
 
 ### [2026-12-18] Windows · 全站三层语义色彩体系、三档可选强度、栏目自选色与 Theme Pack SDK v1.2（`r188`）
 - **变更基准**：`r188` / `26.1218.003`（tag `r188` → `40509c6`）
