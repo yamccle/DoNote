@@ -34,6 +34,8 @@ export const state = {
   maintLogs: '',
   maintLoading: false,
   dlChecksums: {},
+  localCandidates: null,
+  localCandidatesLoading: false,
   activeUploadJob: null,
   autoRefresh: false
 };

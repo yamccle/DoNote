@@ -209,6 +209,10 @@ export function transformComposeForHttps(ymlText, { hideBarePort = true, fallbac
     throw Object.assign(new Error('docker-compose.yml 中未找到有效的 caddy 服务定义，无法切换 HTTPS。'), { status: 400 });
   }
 
+  if (!yml.includes('/srv/donote-dl')) {
+    yml = yml.replace(/([ \t]*-\s*\.\/web-app:\/srv\/donote-web:ro)/, '$1\n      - ./dl:/srv/donote-dl:ro');
+  }
+
   if (hideBarePort) {
     yml = yml.replace(/(["']?)4318:4318\1/g, '"127.0.0.1:4318:4318"');
   }

@@ -16,6 +16,7 @@ import {
   SYNC_SERVER_MANAGED_FILES,
   buildEnvUpdateScript,
   diffMaskedEnv,
+  isSafeSubpath,
   sanitizeContainerName,
   shellSingleQuote,
   transformComposeForHttps,
@@ -204,6 +205,112 @@ export async function handleApiRequest(req, res, url, readJsonBody, hooks = {}) 
       }
       return { ok: true, passcode: '', active: false, clearedEnvFallback: hasEnvPass.trim() === '1' };
     });
+  }
+
+  if (url.pathname === '/api/downloads/local-candidates' && req.method === 'GET') {
+    const outDir = path.join(REPO_ROOT, 'outputs');
+    const candidates = [];
+    if (fs.existsSync(outDir)) {
+      const scan = (dir, depth = 0) => {
+        if (depth > 2) return;
+        let ents = [];
+        try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const e of ents) {
+          const full = path.join(dir, e.name);
+          if (e.isDirectory()) scan(full, depth + 1);
+          else if (/\.(exe|zip)$/i.test(e.name) && /^DoNote-/i.test(e.name)) {
+            try {
+              const st = fs.statSync(full);
+              if (!st.isFile() || st.size > MAX_UPLOAD_BYTES) continue;
+              const relPath = path.relative(outDir, full).replace(/\\/g, '/');
+              const revMatch = e.name.match(/-(r\d+)\.(exe|zip)$/i);
+              candidates.push({
+                relPath,
+                name: e.name,
+                size: st.size,
+                mtime: st.mtime.toISOString(),
+                revision: revMatch ? revMatch[1] : ''
+              });
+            } catch {}
+          }
+        }
+      };
+      scan(outDir, 0);
+    }
+    candidates.sort((a, b) => String(b.mtime).localeCompare(String(a.mtime)));
+    return { ok: true, candidates: candidates.slice(0, 12) };
+  }
+
+  if (url.pathname === '/api/downloads/upload-local' && req.method === 'POST') {
+    const { relPath } = await readJsonBody(req);
+    const outDir = path.join(REPO_ROOT, 'outputs');
+    const cleanRel = String(relPath || '').trim().replace(/\\/g, '/');
+    const absPath = path.resolve(outDir, cleanRel);
+    if (!cleanRel || !isSafeSubpath(outDir, absPath) || !fs.existsSync(absPath)) {
+      throw Object.assign(new Error('未找到指定的本机构建安装包。'), { status: 404 });
+    }
+    const st = fs.statSync(absPath);
+    if (!st.isFile() || st.size <= 0 || st.size > MAX_UPLOAD_BYTES) {
+      throw Object.assign(new Error('本机文件体积不合法或超出 2 GiB 上限。'), { status: 400 });
+    }
+    const safeName = path.basename(absPath).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const { stdout: freeOut } = await runSshScript(
+      conn,
+      `df -B1 ${shellSingleQuote(conn.remoteDir)} | tail -n 1 | awk '{print $4}'`,
+      { timeoutMs: 10000 }
+    );
+    const remoteAvail = Number(freeOut.trim()) || 0;
+    if (remoteAvail > 0 && remoteAvail < st.size + MIN_FREE_DISK_RESERVE) {
+      throw Object.assign(
+        new Error(`服务器剩余空间不足（剩余 ${(remoteAvail / 1073741824).toFixed(2)} GB，需至少预留文件体积 + 1 GB 安全余量）。`),
+        { status: 507 }
+      );
+    }
+
+    pruneExpiredJobs();
+    const jobId = crypto.randomUUID().slice(0, 12);
+    const job = {
+      id: jobId,
+      fileName: safeName,
+      totalBytes: st.size,
+      sentBytes: 0,
+      percent: 0,
+      speedBps: 0,
+      etaSec: 0,
+      status: 'uploading',
+      message: `正在从本机磁盘直传 ${safeName}（0%）…`,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    uploadJobs.set(jobId, job);
+
+    (async () => {
+      try {
+        await streamUploadFileOverSsh(conn, absPath, `${conn.remoteDir}/downloads/${safeName}`, {
+          onProgress: ({ sentBytes, totalBytes, percent, speedBps, etaSec }) => {
+            job.sentBytes = sentBytes;
+            job.totalBytes = totalBytes;
+            job.percent = percent;
+            job.speedBps = speedBps;
+            job.etaSec = etaSec;
+            job.updatedAt = Date.now();
+            const spd = speedBps >= 1048576 ? `${(speedBps / 1048576).toFixed(2)} MB/s` : `${(speedBps / 1024).toFixed(0)} KB/s`;
+            job.message = percent >= 100
+              ? `正在校验并原子落盘 ${safeName}…`
+              : `正在直传 ${safeName}：${percent}% · ${spd}${etaSec > 0 ? ` · 约剩 ${etaSec}s` : ''}`;
+          }
+        });
+        job.status = 'done';
+        job.percent = 100;
+        job.updatedAt = Date.now();
+        job.message = `已原子直传并校验完成：${safeName}`;
+      } catch (err) {
+        job.status = 'error';
+        job.updatedAt = Date.now();
+        job.message = err?.message || '直传失败';
+      }
+    })();
+    return { ok: true, jobId, fileName: safeName };
   }
 
   if (url.pathname === '/api/downloads/upload' && req.method === 'POST') {
@@ -498,20 +605,29 @@ docker ps --filter name=donote- --format "{{.Names}} {{.Status}}"
   }
 
   if (url.pathname === '/api/deploy/web' && req.method === 'POST') {
-    const { target = 'both' } = await readJsonBody(req);
+    const { target = 'all' } = await readJsonBody(req);
     return await withRemoteWriteLock(`发布前端 (${target})`, async () => {
       const deployed = [];
-      if (target === 'site' || target === 'both') {
+      if (target === 'site' || target === 'both' || target === 'all') {
         const siteDir = path.join(REPO_ROOT, 'web', 'site');
-        if (!fs.existsSync(path.join(siteDir, 'index.html'))) throw Object.assign(new Error('未找到本地官网目录 web/site。'), { status: 400 });
+        if (!fs.existsSync(path.join(siteDir, 'index.html'))) throw Object.assign(new Error('未找到本地博客目录 web/site。'), { status: 400 });
         await syncLocalDirOverSsh(conn, siteDir, `${conn.remoteDir}/site`);
-        deployed.push('donote.top 官网 -> /site');
+        deployed.push('donote.top 博客 -> /site');
       }
-      if (target === 'app' || target === 'both') {
+      if (target === 'app' || target === 'both' || target === 'all') {
         const appDir = path.join(REPO_ROOT, 'web', 'app');
-        if (!fs.existsSync(path.join(appDir, 'index.html'))) throw Object.assign(new Error('未找到本地网页端目录 web/app。'), { status: 400 });
+        if (!fs.existsSync(path.join(appDir, 'index.html'))) throw Object.assign(new Error('未找到本地个人空间目录 web/app。'), { status: 400 });
         await syncLocalDirOverSsh(conn, appDir, `${conn.remoteDir}/web-app`);
-        deployed.push('app.donote.top 网页端 -> /web-app');
+        deployed.push('app.donote.top 个人空间 -> /web-app');
+      }
+      if (target === 'dl' || target === 'all') {
+        const dlDir = path.join(REPO_ROOT, 'web', 'dl');
+        if (fs.existsSync(path.join(dlDir, 'index.html'))) {
+          await syncLocalDirOverSsh(conn, dlDir, `${conn.remoteDir}/dl`);
+          deployed.push('dl.donote.top 私有下载站 -> /dl');
+        } else if (target === 'dl') {
+          throw Object.assign(new Error('未找到本地私有下载站目录 web/dl。'), { status: 400 });
+        }
       }
       return { ok: true, deployed };
     });
@@ -533,6 +649,9 @@ docker ps --filter name=donote- --format "{{.Names}} {{.Status}}"
 
       await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'site'), `${conn.remoteDir}/site`);
       await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'app'), `${conn.remoteDir}/web-app`);
+      if (fs.existsSync(path.join(REPO_ROOT, 'web', 'dl', 'index.html'))) {
+        await syncLocalDirOverSsh(conn, path.join(REPO_ROOT, 'web', 'dl'), `${conn.remoteDir}/dl`);
+      }
 
       const localComposePath = path.join(REPO_ROOT, 'deploy', 'sync-server', 'docker-compose.yml');
       const localCaddyPath = path.join(REPO_ROOT, 'deploy', 'sync-server', 'Caddyfile');

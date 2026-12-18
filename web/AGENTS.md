@@ -3,12 +3,15 @@
 
 ## 成员清单
 - dev-server.mjs: 零依赖双端口本地预览服务（4173 预览 `site/` 官网，4174 预览 `app/` 零知识网页端并支持 SPA 回退）
-- site/index.html: `donote.top` 官网单页结构（特性舞台、非商业声明、双通道下载弹窗与 Lightbox）
-- site/releases.json: 官网版本元数据真源（由 `tools/sync-site-release.mjs` 与 `docs/releases/runtime-lock.json` 同步并受 `test-release-consistency.mjs` 强制校验）
-- site/scripts/site-config.js: 官网站点级单一配置真源（域名、GitHub/Release 入口与 ICP/公安备案占位字段）
-- site/scripts/main.js: 官网交互主控（明暗主题、Hero/场景切换、双通道下载弹窗与合规页脚渲染）
-- site/styles/tokens.css: 官网设计令牌（明暗色板、字号与圆角）
-- site/styles/site.css: 官网响应式视觉样式
+- site/index.html: `donote.top` 个人静态学习博客（读咯学习笔记 + 站长个人空间入口 + 靠边开源工具附栏，零表单交互）
+- site/releases.json: 博客附栏版本元数据真源（由 `tools/sync-site-release.mjs` 与 `docs/releases/runtime-lock.json` 同步并受 `test-release-consistency.mjs` 强制校验）
+- site/scripts/site-config.js: 博客站点级单一配置真源（域名、GitHub/Release 入口与 ICP/公安备案字段）
+- site/scripts/main.js: 博客交互主控（明暗主题、笔记分类筛选、开源安装包 GitHub 弹窗与合规页脚渲染）
+- site/styles/tokens.css: 站点设计令牌（明暗色板、字号与圆角）
+- site/styles/site.css: 个人学习博客双栏响应式视觉样式
+- dl/index.html: `dl.donote.top` 私有直连下载站入口（`noindex, nofollow`，仅凭提取码验证后动态列出并高速下载服务器安装包）
+- dl/styles/dl.css: 私有下载站极简明暗双主题样式表（全站 `>= 12px` 字号门禁）
+- dl/scripts/dl.js: 私有下载站前端脚本（调用 `/api/downloads/list` 与 `/api/downloads/ticket` 签发 60 分钟断点续传链接，支持 `?code=` 自动填入并立即清除地址栏参数）
 - app/index.html: `app.donote.top` 零知识 PWA 入口（账号密码/令牌双模式解锁、三档语义色切换按钮、学者成长卡挂点与多标签工作台）
 - app/manifest.webmanifest: PWA 清单（`standalone` 模式与图标定义）
 - app/sw-dne2.js: 零知识 DNE2 音视频按块流式解密代理 Service Worker（拦截 `/__dne2_stream__/*` 返回 HTTP 206，不接触密钥与令牌）

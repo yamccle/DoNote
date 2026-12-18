@@ -128,42 +128,34 @@ export function readRemoteFileBuffer(conn, remoteFilePath, { timeoutMs = 45000 }
   });
 }
 
-/**
- * 流式管道上传本地大文件到远端临时文件并原子重命名（精确计算本地发送进度与速率，不写坏正在下载的同名包）。
- */
-export function streamUploadFileOverSsh(conn, localFile, remoteDestPath, { onProgress, timeoutMs = 15 * 60 * 1000 } = {}) {
+const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MiB/片：弱网/双线代理断连仅重传单片，自动断点续传
+const UPLOAD_CHUNK_RETRIES = 8;
+
+function uploadSingleChunkOverSsh(conn, localFile, tmpRemote, offset, length, totalBytes, { onChunkBytes, timeoutMs = 120000 }) {
   return new Promise((resolve, reject) => {
     let built;
     try { built = buildBaseSshArgs(conn); } catch (err) { return reject(err); }
-    const stat = fs.statSync(localFile);
-    const totalBytes = stat.size;
-    const remoteDir = path.posix.dirname(remoteDestPath);
-    const baseName = path.posix.basename(remoteDestPath);
-    const tmpRemote = `${remoteDir}/.uploading-${Date.now()}-${baseName}`;
-
     const remoteCmd = [
       'set -euo pipefail',
-      `mkdir -p ${shellSingleQuote(remoteDir)}`,
       `TMP=${shellSingleQuote(tmpRemote)}`,
-      `DEST=${shellSingleQuote(remoteDestPath)}`,
-      'trap \'rm -f "$TMP"\' ERR',
-      'cat > "$TMP"',
-      `ACTUAL=$(stat -c '%s' "$TMP")`,
-      `if [ "$ACTUAL" -ne ${totalBytes} ]; then rm -f "$TMP"; echo "远端接收大小不匹配（期望 ${totalBytes}，实际 $ACTUAL）" >&2; exit 1; fi`,
-      'chmod 644 "$TMP"',
-      'mv -f "$TMP" "$DEST"'
+      `CUR=$([ -f "$TMP" ] && stat -c '%s' "$TMP" || echo 0)`,
+      `if [ "$CUR" -gt ${offset} ]; then truncate -s ${offset} "$TMP"; elif [ "$CUR" -lt ${offset} ]; then echo "远端偏移滞后（$CUR < ${offset}）" >&2; exit 2; fi`,
+      'cat >> "$TMP"',
+      `AFTER=$(stat -c '%s' "$TMP")`,
+      `if [ "$AFTER" -ne ${offset + length} ]; then truncate -s ${offset} "$TMP"; echo "分片写入不完整（期望 ${offset + length}，实际 $AFTER）" >&2; exit 1; fi`
     ].join('; ');
 
-    const args = [...built.args, '--', built.target, remoteCmd];
+    const args = [...built.args, '-o', 'TCPKeepAlive=yes', '--', built.target, remoteCmd];
     const ssh = spawn('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const rs = fs.createReadStream(localFile, { highWaterMark: 128 * 1024 });
+    const rs = fs.createReadStream(localFile, {
+      start: offset,
+      end: offset + length - 1,
+      highWaterMark: 128 * 1024
+    });
 
-    let sentBytes = 0;
+    let chunkSent = 0;
     let errText = '';
     let settled = false;
-    const startedAt = Date.now();
-    let lastEmit = 0;
-
     const finish = (err) => {
       if (settled) return;
       settled = true;
@@ -173,42 +165,131 @@ export function streamUploadFileOverSsh(conn, localFile, remoteDestPath, { onPro
         try { ssh.kill(); } catch {}
         reject(err);
       } else {
-        resolve({ ok: true, totalBytes });
+        resolve();
       }
     };
 
     const timer = setTimeout(() => {
-      finish(new Error(`文件上传超时（>${Math.round(timeoutMs / 1000)}s），远端临时文件已清理。`));
+      finish(new Error(`分片上传超时（offset=${offset}，>${Math.round(timeoutMs / 1000)}s）`));
     }, timeoutMs);
 
     rs.on('data', (chunk) => {
-      sentBytes += chunk.length;
-      const now = Date.now();
-      if (onProgress && (now - lastEmit >= 250 || sentBytes >= totalBytes)) {
-        lastEmit = now;
-        const elapsedSec = Math.max(0.2, (now - startedAt) / 1000);
-        const speedBps = Math.round(sentBytes / elapsedSec);
-        const percent = totalBytes > 0 ? Math.min(99, Math.floor((sentBytes / totalBytes) * 100)) : 100;
-        const etaSec = speedBps > 0 ? Math.max(0, Math.round((totalBytes - sentBytes) / speedBps)) : 0;
-        onProgress({ sentBytes, totalBytes, percent, speedBps, etaSec });
-      }
+      chunkSent += chunk.length;
+      onChunkBytes?.(offset + Math.min(chunkSent, length), totalBytes);
     });
-
-    rs.on('error', (err) => finish(new Error(`读取本地临时文件失败：${err.message}`)));
+    rs.on('error', (err) => finish(new Error(`读取本地文件分片失败：${err.message}`)));
     ssh.stdin.on('error', () => {});
     ssh.stderr.on('data', (d) => { errText += d.toString('utf8'); });
     ssh.on('error', (err) => finish(new Error(`无法启动 ssh 上传通道：${err.message}`)));
     ssh.on('close', (code) => {
-      if (code === 0) {
-        onProgress?.({ sentBytes: totalBytes, totalBytes, percent: 100, speedBps: 0, etaSec: 0 });
-        finish(null);
-      } else {
-        finish(new Error(errText.trim() || `SSH 流式上传失败（退出码 ${code}）`));
-      }
+      if (code === 0) finish(null);
+      else finish(new Error(errText.trim() || `SSH 分片上传失败（退出码 ${code}）`));
     });
 
     rs.pipe(ssh.stdin);
   });
+}
+
+/**
+ * 16 MiB 分片断点续传 + 原子重命名上传本地大文件（单次连接断开自动重试该分片，支持跨次续传且不破坏在线同名包）。
+ */
+export async function streamUploadFileOverSsh(conn, localFile, remoteDestPath, { onProgress, timeoutMs = 20 * 60 * 1000 } = {}) {
+  const stat = fs.statSync(localFile);
+  const totalBytes = stat.size;
+  const remoteDir = path.posix.dirname(remoteDestPath);
+  const baseName = path.posix.basename(remoteDestPath);
+  const tmpRemote = `${remoteDir}/.uploading-${baseName}.part`;
+  const metaRemote = `${remoteDir}/.uploading-${baseName}.meta`;
+  const fileSig = `${totalBytes}:${Math.floor(stat.mtimeMs)}`;
+  const deadline = Date.now() + timeoutMs;
+
+  // 1. 探测已有断点（若为同一文件且体积有效则直接续传，否则重置）
+  const initScript = `
+set -euo pipefail
+mkdir -p ${shellSingleQuote(remoteDir)}
+TMP=${shellSingleQuote(tmpRemote)}
+META=${shellSingleQuote(metaRemote)}
+SIG=${shellSingleQuote(fileSig)}
+rm -f ${shellSingleQuote(remoteDir)}/.uploading-[0-9]*-${shellSingleQuote(baseName)} 2>/dev/null || true
+CUR=0
+if [ -f "$TMP" ] && [ -f "$META" ] && [ "$(cat "$META" 2>/dev/null || true)" = "$SIG" ]; then
+  CUR=$(stat -c '%s' "$TMP" 2>/dev/null || echo 0)
+  if [ "$CUR" -gt ${totalBytes} ]; then
+    rm -f "$TMP" "$META"
+    CUR=0
+  fi
+else
+  rm -f "$TMP" "$META"
+  printf '%s' "$SIG" > "$META"
+  : > "$TMP"
+fi
+printf '%s\\n' "$CUR"
+`;
+  const initRes = await runSshScript(conn, initScript, { timeoutMs: 20000 });
+  let offset = Math.max(0, Math.min(totalBytes, Number(initRes.stdout.trim()) || 0));
+  const resumedFrom = offset;
+  const startedAt = Date.now();
+  let lastEmit = 0;
+
+  const emitProgress = (sentNow) => {
+    const now = Date.now();
+    if (!onProgress || (now - lastEmit < 250 && sentNow < totalBytes)) return;
+    lastEmit = now;
+    const elapsedSec = Math.max(0.2, (now - startedAt) / 1000);
+    const newlySent = Math.max(0, sentNow - resumedFrom);
+    const speedBps = Math.round(newlySent / elapsedSec);
+    const percent = totalBytes > 0 ? Math.min(99, Math.floor((sentNow / totalBytes) * 100)) : 100;
+    const etaSec = speedBps > 0 ? Math.max(0, Math.round((totalBytes - sentNow) / speedBps)) : 0;
+    onProgress({ sentBytes: sentNow, totalBytes, percent, speedBps, etaSec });
+  };
+
+  if (offset > 0) emitProgress(offset);
+
+  // 2. 按 16 MiB 分片顺序上传，单片失败自动指数退避重试
+  while (offset < totalBytes) {
+    if (Date.now() > deadline) {
+      throw new Error(`文件上传总耗时超时（>${Math.round(timeoutMs / 1000)}s），已保留断点，重新上传可自动续传。`);
+    }
+    const len = Math.min(UPLOAD_CHUNK_BYTES, totalBytes - offset);
+    let lastErr = null;
+    for (let attempt = 1; attempt <= UPLOAD_CHUNK_RETRIES; attempt++) {
+      try {
+        await uploadSingleChunkOverSsh(conn, localFile, tmpRemote, offset, len, totalBytes, {
+          onChunkBytes: emitProgress,
+          timeoutMs: Math.min(180000, Math.max(45000, deadline - Date.now()))
+        });
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < UPLOAD_CHUNK_RETRIES) {
+          await new Promise((r) => setTimeout(r, 1500 * attempt));
+        }
+      }
+    }
+    if (lastErr) throw lastErr;
+    offset += len;
+    emitProgress(offset);
+  }
+
+  // 3. 最终字节核验并原子切换至正式文件名
+  const finalizeScript = `
+set -euo pipefail
+TMP=${shellSingleQuote(tmpRemote)}
+META=${shellSingleQuote(metaRemote)}
+DEST=${shellSingleQuote(remoteDestPath)}
+ACTUAL=$(stat -c '%s' "$TMP")
+if [ "$ACTUAL" -ne ${totalBytes} ]; then
+  echo "远端最终体积不匹配（期望 ${totalBytes}，实际 $ACTUAL）" >&2
+  exit 1
+fi
+chmod 644 "$TMP"
+mv -f "$TMP" "$DEST"
+rm -f "$META"
+`;
+  await runSshScript(conn, finalizeScript, { timeoutMs: 20000 });
+  onProgress?.({ sentBytes: totalBytes, totalBytes, percent: 100, speedBps: 0, etaSec: 0 });
+  return { ok: true, totalBytes, resumedFrom };
 }
 
 /**

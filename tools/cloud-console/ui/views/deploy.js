@@ -20,8 +20,11 @@ export function renderDeployView(d) {
       ? `官网：已对齐 (${wSync.localSiteTag})`
       : `官网：远端 ${wSync.remoteSiteTag || '未知'} → 本地 ${wSync.localSiteTag || '未知'}`);
   const appStatusText = !d.config.webAppExists
-    ? '网页端：未上传'
-    : (wSync.appInSync ? '网页端：已对齐' : '网页端：有更新待发');
+    ? '个人空间：未上传'
+    : (wSync.appInSync ? '个人空间：已对齐' : '个人空间：有更新待发');
+  const dlStatusText = !d.config.dlExists
+    ? '下载站：未上传'
+    : (wSync.dlInSync ? '下载站：已对齐' : '下载站：有更新待发');
 
   return `
     <div class="stage-inner">
@@ -29,19 +32,21 @@ export function renderDeployView(d) {
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">前端官网与私人网页端发布</h2>
-              <p class="card-sub">采用 gzip 压缩管道原子同步至 <code class="mono">${esc(d.connection.remoteDir)}/site</code> 与 <code class="mono">/web-app</code>（当前源码：<code class="mono">${esc(d.localRepoRoot || '')}</code>）</p>
+              <h2 class="card-title">三站点前端零重启热发布</h2>
+              <p class="card-sub">gzip 压缩管道保留目录 inode 同步至 <code class="mono">/site</code>、<code class="mono">/web-app</code> 与 <code class="mono">/dl</code>（源码：<code class="mono">${esc(d.localRepoRoot || '')}</code>）</p>
             </div>
             <div class="row-actions">
               <span class="pill ${wSync.siteInSync ? 'ok' : 'warn'}">${esc(siteStatusText)}</span>
               <span class="pill ${wSync.appInSync ? 'ok' : 'warn'}">${esc(appStatusText)}</span>
+              <span class="pill ${wSync.dlInSync ? 'ok' : 'warn'}">${esc(dlStatusText)}</span>
             </div>
           </div>
           ${!d.isGitRepo ? '<div class="notice warn" style="margin-bottom:10px">当前运行在便携盘镜像目录（非 Git 仓）；若通过下方写入备案号，记得同步回主 Git 仓。</div>' : ''}
           <div class="row-actions">
-            <button type="button" class="btn btn-primary" data-deploy="both">一键发布官网 + 网页端</button>
-            <button type="button" class="btn btn-secondary" data-deploy="site">仅发官网</button>
-            <button type="button" class="btn btn-secondary" data-deploy="app">仅发网页端</button>
+            <button type="button" class="btn btn-primary" data-deploy="all">一键发布三站</button>
+            <button type="button" class="btn btn-secondary" data-deploy="site">仅发博客</button>
+            <button type="button" class="btn btn-secondary" data-deploy="app">仅发个人空间</button>
+            <button type="button" class="btn btn-secondary" data-deploy="dl">仅发下载站</button>
           </div>
         </div>
 

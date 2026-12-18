@@ -17,7 +17,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || '/data');
 const DOWNLOADS_DIR = path.resolve(process.env.DOWNLOADS_DIR || '/downloads');
 const ENV_DOWNLOAD_PASSCODE = String(process.env.DONOTE_DOWNLOAD_PASSCODE || '').trim();
-const DOWNLOAD_TICKET_TTL_MS = 10 * 60 * 1000;
+const DOWNLOAD_TICKET_TTL_MS = 60 * 60 * 1000;
 const downloadTickets = new Map(); // ticket -> { fileName, expiresAt }
 const SYNC_TOKEN = String(process.env.DONOTE_SYNC_TOKEN || '').trim();
 const WEB_USER = String(process.env.DONOTE_WEB_USER || '').trim();
@@ -352,6 +352,51 @@ function issueDownloadTicket(fileName) {
 }
 
 async function handleDownloadRoutes(req, res, url, route) {
+  if (route === '/api/downloads/list' && req.method === 'POST') {
+    const ip = clientIp(req);
+    if (isAuthBlocked(ip)) {
+      res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '600' });
+      res.end(JSON.stringify({ error: '尝试次数过多，请 10 分钟后重试。' }));
+      return true;
+    }
+    const activeCode = await readActiveDownloadPasscode();
+    if (!activeCode) {
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '服务器直连下载通道暂未开放，请在控制台开启临时提取码。' }));
+      return true;
+    }
+    try {
+      const body = await jsonBody(req, 4 * 1024);
+      const passcode = String(body.passcode || '').trim();
+      if (!passcode || !safeTokenEquals(passcode, activeCode)) {
+        noteAuthFail(ip);
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: '临时提取码无效或已失效，请联系站长获取最新提取码。' }));
+        return true;
+      }
+      authFailures.delete(ip);
+      const files = [];
+      try {
+        for (const name of await fs.readdir(DOWNLOADS_DIR)) {
+          if (name.startsWith('.') || !safeDownloadName(name)) continue;
+          const full = path.join(DOWNLOADS_DIR, name);
+          let st = null;
+          try { st = await fs.stat(full); } catch {}
+          if (st?.isFile()) {
+            files.push({ name, size: st.size, mtime: st.mtime.toISOString() });
+          }
+        }
+      } catch {}
+      files.sort((a, b) => String(b.mtime).localeCompare(String(a.mtime)) || a.name.localeCompare(b.name));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, files }));
+    } catch (err) {
+      res.writeHead(err.status || 400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message || '请求无效。' }));
+    }
+    return true;
+  }
+
   if (route === '/api/downloads/ticket' && req.method === 'POST') {
     const ip = clientIp(req);
     if (isAuthBlocked(ip)) {

@@ -50,6 +50,7 @@ export async function readLocalWebMeta(repoRoot) {
   let siteTag = '';
   let siteVersion = '';
   let appIndexHash = '';
+  let dlIndexHash = '';
   try {
     const rel = JSON.parse(await fsp.readFile(path.join(repoRoot, 'web', 'site', 'releases.json'), 'utf8'));
     siteTag = String(rel?.latestTag || '');
@@ -59,7 +60,11 @@ export async function readLocalWebMeta(repoRoot) {
     const raw = (await fsp.readFile(path.join(repoRoot, 'web', 'app', 'index.html'), 'utf8')).replace(/\r\n/g, '\n');
     appIndexHash = crypto.createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 12);
   } catch {}
-  return { siteTag, siteVersion, appIndexHash };
+  try {
+    const raw = (await fsp.readFile(path.join(repoRoot, 'web', 'dl', 'index.html'), 'utf8')).replace(/\r\n/g, '\n');
+    dlIndexHash = crypto.createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 12);
+  } catch {}
+  return { siteTag, siteVersion, appIndexHash, dlIndexHash };
 }
 
 export async function fetchOverview(conn, { repoRoot, activeJobs = [] }) {
@@ -233,6 +238,8 @@ SITE_EXISTS=0
 [ -f "$DIR/site/index.html" ] && SITE_EXISTS=1 || true
 WEBAPP_EXISTS=0
 [ -f "$DIR/web-app/index.html" ] && WEBAPP_EXISTS=1 || true
+DL_EXISTS=0
+[ -f "$DIR/dl/index.html" ] && DL_EXISTS=1 || true
 REMOTE_SITE_TAG=""
 REMOTE_SITE_VER=""
 if [ -f "$DIR/site/releases.json" ]; then
@@ -242,6 +249,10 @@ fi
 REMOTE_APP_HASH=""
 if [ -f "$DIR/web-app/index.html" ]; then
   REMOTE_APP_HASH=$(tr -d '\\r' < "$DIR/web-app/index.html" | sha256sum | awk '{print substr($1,1,12)}' || true)
+fi
+REMOTE_DL_HASH=""
+if [ -f "$DIR/dl/index.html" ]; then
+  REMOTE_DL_HASH=$(tr -d '\\r' < "$DIR/dl/index.html" | sha256sum | awk '{print substr($1,1,12)}' || true)
 fi
 CADDY_IMAGE_READY=0
 docker image inspect caddy:2-alpine >/dev/null 2>&1 && CADDY_IMAGE_READY=1 || true
@@ -289,9 +300,11 @@ echo "CADDY_ENABLED=$CADDY_ENABLED"
 echo "CADDY_IMAGE_READY=$CADDY_IMAGE_READY"
 echo "SITE_EXISTS=$SITE_EXISTS"
 echo "WEBAPP_EXISTS=$WEBAPP_EXISTS"
+echo "DL_EXISTS=$DL_EXISTS"
 echo "REMOTE_SITE_TAG=$REMOTE_SITE_TAG"
 echo "REMOTE_SITE_VER=$REMOTE_SITE_VER"
 echo "REMOTE_APP_HASH=$REMOTE_APP_HASH"
+echo "REMOTE_DL_HASH=$REMOTE_DL_HASH"
 echo "TIMER_ACTIVE=$TIMER_ACTIVE"
 echo "TIMER_NEXT=$TIMER_NEXT"
 echo "TIMER_LAST=$TIMER_LAST"
@@ -432,7 +445,10 @@ printf '%s' "$REMOTE_HASHES"
       siteInSync: Boolean(localWeb.siteTag && meta.REMOTE_SITE_TAG === localWeb.siteTag && meta.REMOTE_SITE_VER === localWeb.siteVersion),
       localAppHash: localWeb.appIndexHash,
       remoteAppHash: meta.REMOTE_APP_HASH || '',
-      appInSync: Boolean(localWeb.appIndexHash && meta.REMOTE_APP_HASH === localWeb.appIndexHash)
+      appInSync: Boolean(localWeb.appIndexHash && meta.REMOTE_APP_HASH === localWeb.appIndexHash),
+      localDlHash: localWeb.dlIndexHash,
+      remoteDlHash: meta.REMOTE_DL_HASH || '',
+      dlInSync: Boolean(localWeb.dlIndexHash && meta.REMOTE_DL_HASH === localWeb.dlIndexHash)
     },
     config: {
       webUser: meta.WEB_USER || '',
@@ -448,6 +464,7 @@ printf '%s' "$REMOTE_HASHES"
       caddyImageReady: meta.CADDY_IMAGE_READY === '1',
       siteExists: meta.SITE_EXISTS === '1',
       webAppExists: meta.WEBAPP_EXISTS === '1',
+      dlExists: meta.DL_EXISTS === '1',
       localIcp
     },
     backendSync: computeBackendSyncDiff(localHashes, remoteHashes),
@@ -461,7 +478,7 @@ printf '%s' "$REMOTE_HASHES"
 }
 
 export async function runDeployPreflight(conn, repoRoot) {
-  const domains = ['donote.top', 'app.donote.top', 'sync.donote.top'];
+  const domains = ['donote.top', 'app.donote.top', 'sync.donote.top', 'dl.donote.top'];
   const dnsBash = domains.map((d) => `printf '%s|%s\\n' ${shellSingleQuote(d)} "$(getent ahostsv4 ${shellSingleQuote(d)} 2>/dev/null | awk '{print $1}' | sort -u | paste -sd ',' - || true)"`).join('\n');
 
   const remoteScript = `

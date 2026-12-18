@@ -78,10 +78,14 @@ test('transformComposeForHttps: 启用被注释的 caddy 块并收窄 4318 端�
   #   container_name: donote-caddy
   #   ports:
   #     - "80:80"
+  #   volumes:
+  #     - ./site:/srv/donote-site:ro
+  #     - ./web-app:/srv/donote-web:ro
 `;
   const out = transformComposeForHttps(sample, { hideBarePort: true });
   assert.match(out, /^  caddy:\s*$/m);
   assert.match(out, /^    image: caddy:2-alpine$/m);
+  assert.match(out, /\.\/dl:\/srv\/donote-dl:ro/);
   assert.match(out, /"127\.0\.0\.1:4318:4318"/);
   assert.doesNotMatch(out, /-\s*"4318:4318"/);
 

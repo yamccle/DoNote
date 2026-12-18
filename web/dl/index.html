@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>读咯学习笔记 · 私有直连下载</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="./styles/dl.css" />
+  <script>
+    (function () {
+      var t = localStorage.getItem('donote-dl-theme') || 'light';
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+</head>
+<body>
+  <main class="dl-shell">
+    <section class="dl-card" aria-label="私有直连下载中转">
+      <header class="dl-head">
+        <div class="dl-brand">
+          <span class="dl-mark" aria-hidden="true">DN</span>
+          <div>
+            <h1>读咯学习笔记 · 私有直连下载</h1>
+            <p class="dl-sub">国内阿里云服务器高速直连 · 支持浏览器断点续传</p>
+          </div>
+        </div>
+        <div class="dl-head-actions">
+          <span class="dl-badge">仅凭提取码访问</span>
+          <button id="themeToggle" class="icon-btn" type="button" aria-label="切换明暗主题">
+            <svg data-icon="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"></path>
+            </svg>
+            <svg data-icon="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="statusBox" class="dl-notice" hidden></div>
+
+      <!-- ── 1. 提取码验证屏（未验证时不暴露任何文件名）── -->
+      <form id="passcodeForm" class="gate-form">
+        <div class="field">
+          <label for="passcodeInput">临时提取码</label>
+          <div class="input-row">
+            <input id="passcodeInput" class="input" type="password" required maxlength="64" placeholder="请输入站长提供的临时提取码" autocomplete="off" />
+            <button id="togglePassVis" class="btn btn-secondary" type="button">显示</button>
+          </div>
+          <p class="field-hint">连续输错将触发 10 分钟来源 IP 保护；签发的下载凭证 60 分钟内有效，支持断点续传。</p>
+        </div>
+        <button id="unlockBtn" class="btn btn-primary btn-full" type="submit">验证提取码并查看可下载文件</button>
+      </form>
+
+      <!-- ── 2. 已验证文件列表屏 ── -->
+      <section id="filesSection" class="files-section" hidden>
+        <div class="files-bar">
+          <span id="filesSummary" class="files-summary">已验证提取码 · 正在加载文件列表…</span>
+          <div class="files-bar-actions">
+            <button id="refreshListBtn" class="btn btn-secondary btn-sm" type="button">刷新列表</button>
+            <button id="lockBtn" class="btn btn-secondary btn-sm" type="button">锁定退出</button>
+          </div>
+        </div>
+        <div id="fileList" class="file-list"></div>
+      </section>
+
+      <footer class="dl-foot">
+        <span>私有文件中转站 · 不对外公开索引</span>
+        <div class="dl-foot-links">
+          <a href="https://donote.top" rel="noopener noreferrer">返回读咯学习笔记</a>
+          <a href="https://github.com/yamccle/DoNote/releases" target="_blank" rel="noopener noreferrer">GitHub 备用源</a>
+        </div>
+      </footer>
+    </section>
+  </main>
+
+  <script type="module" src="./scripts/dl.js"></script>
+</body>
+</html>

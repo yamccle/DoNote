@@ -4,18 +4,8 @@ www.donote.top {
 
 donote.top {
     encode zstd gzip
-
-    handle /api/downloads/* {
-        reverse_proxy donote-sync:4318 {
-            header_up X-Real-IP {remote_host}
-            flush_interval -1
-        }
-    }
-
-    handle {
-        root * /srv/donote-site
-        file_server
-    }
+    root * /srv/donote-site
+    file_server
 
     header {
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -30,6 +20,34 @@ donote.top {
 
     @static path *.webp *.avif *.svg *.woff2 *.png *.ico
     header @static Cache-Control "public, max-age=31536000, immutable"
+}
+
+dl.donote.top {
+    encode zstd gzip
+
+    handle /api/downloads/* {
+        reverse_proxy donote-sync:4318 {
+            header_up X-Real-IP {remote_host}
+            flush_interval -1
+        }
+    }
+
+    handle {
+        root * /srv/donote-dl
+        file_server
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        X-Robots-Tag "noindex, nofollow"
+        Referrer-Policy "no-referrer"
+        Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'"
+    }
+
+    @mutable path *.html *.css *.js *.mjs *.json
+    header @mutable Cache-Control "public, max-age=0, must-revalidate"
 }
 
 app.donote.top {
