@@ -30,3 +30,7 @@
 - `README.md` 说明测试入口、依赖和覆盖范围。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+- test-web-capture-v2.mjs 使用合成图文、隔离浏览器、模拟响应与重建附件 ID 验证跨端网页协议、失败补图不写入和 v1 独立 PDF。
+
+- test-desktop-host.ps1 -CaptureProbe 编译 WebCaptureProbe.cs 并在隔离的 WebView2 测试动态 DOM、合并静态配图和 PDF。可选 -CaptureUrl 连接公开站点，使用临时工作台和本机代理。

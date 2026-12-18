@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取桌面设置控件、宿主偏好消息、默认翻译语向、语音识别与成就/更新偏好。
- * [OUTPUT]: 管理设置中心与启动静默检查。显示整条更新路径和下载进度。
+ * [OUTPUT]: 管理网页画质、设置中心与启动静默检查。显示整条更新路径和下载进度。
  * [POS]: 桌面设置控制器，消除旧版多级悬停子菜单与碎片弹窗，可在任意阅读浮窗上方呼出。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -370,6 +370,16 @@
     const gear = document.getElementById('desktopSettingsButton');
     const panel = document.getElementById('desktopSettings');
     const splash = document.getElementById('desktopSplashToggle');
+    const persist=document.getElementById('webPersistLogin'),clearLogin=document.getElementById('webClearLogin');
+    persist.checked=localStorage.getItem('donote-web-login')==='1';
+    persist.onchange=()=>localStorage.setItem('donote-web-login',persist.checked?'1':'0');
+    clearLogin.onclick=()=>host.postMessage({type:'capture-clear-login'});
+    host.addEventListener('message',e=>{
+      if(e.data?.type==='capture-login-cleared')clearLogin.textContent=e.data.ok?'登录态已清除':'清除失败，请关闭采集窗口后重试';
+    });
+    const quality=document.getElementById('desktopWebQuality');
+    quality.value=localStorage.getItem('donote-web-quality')||'smart';
+    quality.onchange=()=>localStorage.setItem('donote-web-quality',quality.value);
     const invert = document.getElementById('desktopPdfInvertToggle');
     const themeValue = document.getElementById('desktopThemeValue');
     const about = document.getElementById('aboutDoNote');

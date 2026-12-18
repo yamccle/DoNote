@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 依赖 window.DoNoteI18nDict（由 i18n-dict.js 初始化），提供设置中心、外置皮肤包、多端同步、AI 服务商、翻译语音与备份更新词典。
+ * [INPUT]: 依赖 window.DoNoteI18nDict（由 i18n-dict.js 初始化），提供网页归档、设置中心、外置皮肤包、多端同步、AI 服务商、翻译语音与备份更新词典。
  * [OUTPUT]: 将设置与系统域的 EXACT 词条和 PATTERNS 规则合并写入 window.DoNoteI18nDict。
  * [POS]: 国际化设置与系统分域词典，保障单文件严格 ≤800 行，覆盖六栏设置中心与桌面端动态状态文案。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -207,6 +207,8 @@
     '配置 PDF 护眼反色、视频字幕呈现、开场签名动画与成就殿宇显示。': 'Configure PDF dark inversion, video subtitles, startup signature animation, and Achievements Hall.',
     '阅读与媒体': 'Reading & Media',
     '阅读、殿宇与动效': 'Reading, Achievements & Motion',
+    '保留网页采集登录态': 'Remember capture sign-in', '清除网页采集登录态': 'Clear capture sign-in',
+    '网页配图保存画质': 'Web image quality', '高清智能保真': 'Smart high fidelity', '原图无损归档': 'Archive originals',
     '夜间模式反转 PDF 纸面': 'Invert PDF Paper in Dark Mode',
     '默认保持浅色纸面，开启后整页反色护眼': 'Keep light PDF paper by default; enable to invert pages at night',
     '视频双语字幕样式': 'Video Bilingual Subtitle Style',

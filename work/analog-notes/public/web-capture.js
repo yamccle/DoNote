@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 读取网页抓取宿主返回结果、内置 Readability 与安全白名单规则。
- * [OUTPUT]: 提供 safeCapturedHtml、parseCapturedWebArticle 与 captureWebArticle。
+ * [INPUT]: 读取隔离的任务清单和流式二进制、内置 Readability 与安全白名单规则。
+ * [OUTPUT]: 仅保留正文或快照引用的资源，提供 safeCapturedHtml、parseCapturedWebArticle 与 captureWebArticle。
  * [POS]: 网页离线收藏净化与解析层，支持单进程预取资源直通与按需补齐缺失配图。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,9 +27,14 @@ function inlineCaptureCss(styles){
  return styles.slice(0,15).join('\n').slice(0,300000).replaceAll('<','\\3c ');
 }
 
-function sanitizeCaptureFragment(fragment,{base,assets={},snapshot=false,forParser=false}={}){
+function sanitizeCaptureFragment(fragment,{base,assets={},snapshot=false,forParser=false,trustedKeys=true}={}){
+ webCaptureFormulae(fragment);
+ for(const root of fragment.querySelectorAll('svg,math')){
+  if(!root.parentElement?.closest('svg,math'))sanitizeSvg(root);
+ }
  for(const node of fragment.querySelectorAll('*')){
   if(!fragment.contains(node))continue;
+  if(node.closest('svg,math'))continue;
   const tag=node.localName;
   if(node.namespaceURI!=='http://www.w3.org/1999/xhtml'||WEB_CAPTURE_DROP.has(tag)){
    node.remove();continue;
@@ -37,6 +42,7 @@ function sanitizeCaptureFragment(fragment,{base,assets={},snapshot=false,forPars
   if(!WEB_CAPTURE_TAGS.has(tag)){
    node.replaceWith(...node.childNodes);continue;
   }
+  const key=trustedKeys&&node.getAttribute('data-web-asset');
   const originalHref=node.getAttribute('href')||'';
   const src=tag==='img'?imageCaptureSource(node,base):'';
   for(const {name,value} of [...node.attributes]){
@@ -45,6 +51,10 @@ function sanitizeCaptureFragment(fragment,{base,assets={},snapshot=false,forPars
    const dimensions=tag==='img'&&['width','height'].includes(name)&&/^\d{1,4}$/.test(value);
    const classes=(snapshot||forParser)&&['class','id'].includes(name);
    const styling=snapshot&&name==='style';
+   if(tag==='img'&&trustedKeys&&name==='data-formula-svg'&&value==='1')continue;
+   if(tag==='figure'&&name==='data-origin-src'&&webCaptureUrl(value))continue;
+   if(tag==='figure'&&(name==='data-alt'||(name==='class'&&value==='web-missing-img')))continue;
+   if(tag==='span'&&((name==='data-tex'&&value.length<=12000)||(name==='class'&&value==='web-katex')))continue;
    if(!(common||layout||dimensions||classes||styling))node.removeAttribute(name);
   }
   if(tag==='a'){
@@ -57,23 +67,46 @@ function sanitizeCaptureFragment(fragment,{base,assets={},snapshot=false,forPars
    }
   }
   if(tag==='img'){
-   const data=WEB_CAPTURE_IMAGE.test(src)?src:assets[src];
-   if(typeof data==='string'&&WEB_CAPTURE_IMAGE.test(data)){
-    node.setAttribute('src',data);node.setAttribute('loading','lazy');
+   const file=assets[src];
+   if(file?.assetKey||key&&/^[a-f0-9]{16,64}$/.test(key)){
+    node.dataset.webAsset=file?.assetKey||key;
+    if(file?.formulaSvg)node.dataset.formulaSvg="1";
+    if(file?.width){node.width=file.width;node.height=file.height}
+   }else if(WEB_CAPTURE_IMAGE.test(src)){
+    node.setAttribute('src',src);
    }else{
-    const alt=node.getAttribute('alt')?.trim();
-    if(alt)node.replaceWith(document.createTextNode('［'+alt+'］'));else node.remove();
+    const figure=document.createElement('figure');
+    figure.className='web-missing-img';
+    if(webCaptureUrl(src))figure.dataset.originSrc=src;
+    figure.dataset.alt=node.alt||'';
+    figure.textContent=node.alt||'图片暂未缓存';
+    node.replaceWith(figure);
    }
   }
  }
 }
+function bestWebSrcset(set){
+ return (set||'').split(',').map(s=>s.trim().split(/\s+/)).sort((a,b)=>(parseFloat(b[1])||1)-(parseFloat(a[1])||1))[0][0];
+}
 function imageCaptureSource(node,base){
- const raw=node.getAttribute('data-src')||node.getAttribute('data-original')||node.getAttribute('src')||
-  (node.getAttribute('srcset')||'').trim().split(/\s|,/)[0];
+ const raw=['data-src','data-actualsrc','data-original','data-lazy-src','data-echo'].map(k=>node.getAttribute(k)).find(Boolean)||
+  node.dataset.capturePicture||bestWebSrcset(node.getAttribute('srcset'))||node.getAttribute('src');
  if(!raw)return '';
  if(WEB_CAPTURE_IMAGE.test(raw))return raw;
  const url=webCaptureUrl(raw,base);if(!url)return '';
  url.hash='';return url.href;
+}
+function prepareWebMedia(fragment){
+ for(const image of fragment.querySelectorAll('picture img')){
+  image.dataset.capturePicture=bestWebSrcset(image.closest('picture').querySelector('source[srcset]')?.getAttribute('srcset'));
+ }
+ for(const node of fragment.querySelectorAll('[style]')){
+  const src=/background(?:-image)?\s*:[^;]*?url\(\s*['"]?([^'")]+)/i.exec(node.getAttribute('style'))?.[1];
+  if(src){
+   const img=document.createElement('img');img.setAttribute('src',src);node.prepend(img);
+   node.style.removeProperty('background-image');
+  }
+ }
 }
 function captureStyles(fragment){
  return [...fragment.querySelectorAll('style')].slice(0,12).map(style=>style.textContent);
@@ -93,88 +126,125 @@ function safeCapturedHtml(html,{snapshot=false}={}){
 
 const pendingWebCaptures=new Map();
 const webCaptureBridge=location.origin==='https://yams-one.example'?window.chrome?.webview:null;
+
 webCaptureBridge?.addEventListener('message',event=>{
- const message=event.data;
- if(message?.type!=='yams-one-web-capture')return;
- const pending=pendingWebCaptures.get(message.id);
- if(!pending)return;
- clearTimeout(pending.timer);pendingWebCaptures.delete(message.id);
- if(message.error)pending.reject(new Error(message.error));else pending.resolve(message);
+ const m=event.data,pending=pendingWebCaptures.get(m?.id);
+ if(!pending||!['progress','done','error'].includes(m.type))return;
+ if(m.type==='progress'){
+  const detail=m.phase==='assets'?'正在缓存配图 '+m.done+'/'+m.total+' · 失败 '+m.failed:m.phase==='browser'?'正在使用浏览器渲染网页…':'正在读取网页…';
+  $('captureWebStatus').textContent=detail;
+  window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:'网页离线收藏',detail,state:'running',percent:Math.round(5+85*m.done/m.total)});
+  return;
+ }
+ clearTimeout(pending.timer);pendingWebCaptures.delete(m.id);
+ if(m.error)pending.reject(new Error(m.error));else pending.resolve(m);
 });
 function fetchCaptureData(fields){
  if(!webCaptureBridge)return Promise.reject(new Error('请在 DoNote Windows 桌面版使用网页收藏。'));
  const id=crypto.randomUUID();
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>{pendingWebCaptures.delete(id);reject(new Error('网页读取超时，请重试。'))},28000);
-  pendingWebCaptures.set(id,{resolve,reject,timer});
+  const cancel=()=>{
+   pendingWebCaptures.delete(id);clearTimeout(timer);
+   webCaptureBridge.postMessage({type:'capture-cancel',id});reject(new Error('网页读取已取消或超时。'));
+  };
+  const timer=setTimeout(cancel,100000);
+  pendingWebCaptures.set(id,{resolve,reject,timer,cancel,kind:fields.kind});
   try{webCaptureBridge.postMessage({type:'capture-web-article',id,...fields})}
   catch(error){clearTimeout(timer);pendingWebCaptures.delete(id);reject(error)}
  });
 }
-function collectCaptureAssets(template,base){
- const assets=[],seen=new Set();
- function add(url,kind){
-  if(!url||url.length>2048||url.startsWith('data:')||seen.has(url))return false;
-  seen.add(url);assets.push({url,kind});return true;
- }
- let count=0,unselectedImages=0;
- const imageUrls=new Set();
- for(const image of new Set([...template.content.querySelectorAll('#js_content img,main img,article img'),...template.content.querySelectorAll('img')])){
-  const url=imageCaptureSource(image,base);
-  if(!url||url.length>2048||url.startsWith('data:')||imageUrls.has(url))continue;
-  imageUrls.add(url);
-  if(count<24){if(add(url,'image'))count++}else unselectedImages++;
- }
- assets.unselectedImages=unselectedImages;
- count=0;
- for(const link of template.content.querySelectorAll('link[rel~="stylesheet"]')){
-  if(add(webCaptureUrl(link.getAttribute('href')||'',base)?.href,'style')&&++count===3)break;
- }
- return assets;
+async function readWebStage(result){
+ const base='https://capture.yams-one.example/'+result.jobId+'/';
+ if(!/^[a-f0-9]{32}$/.test(result.jobId)||result.manifestUrl!==base+'manifest.json')throw new Error('采集清单地址无效');
+ const load=async name=>{
+  if(!/^[\w-]+\.(?:txt|json|bin|pdf)$/.test(name))throw new Error('采集路径无效');
+  const response=await fetch(base+name,{cache:'no-store',credentials:'omit'});
+  if(!response.ok)throw new Error('读取临时资源失败');
+  return response;
+ };
+ try{
+  const manifest=await (await load('manifest.json')).json();
+  let html=manifest.retry?'':await (await load('page.txt')).text();
+  const assets=Object.create(null),unique=new Map(),styles=[];
+  const original=localStorage.getItem('donote-web-quality')==='original';
+  await webPool(manifest.assets,4,async item=>{
+   try{
+    const response=await load(item.file);
+    if(item.kind==='style'){styles.push(await response.text());return}
+    const blob=await response.blob();
+    const asset=await webAssetFromBlob(blob.slice(0,blob.size,item.mime),item.url,original);
+    const key=asset.file.assetKey;
+    if(!unique.has(key))unique.set(key,asset);
+    assets[item.url]=unique.get(key).file;
+    if(item.currentUrl)assets[item.currentUrl]=assets[item.url];
+   }catch{ /* The original node becomes a retryable placeholder. */ }
+  });
+  if(html.includes('data:image/')){
+   const template=captureTemplate(html);
+   const inline=new Map();
+   for(const node of template.content.querySelectorAll('img[src^="data:image/"]')){
+    const src=node.getAttribute('src');
+    if(!/^data:image\/(?:jpeg|png|webp|gif|avif);base64,/i.test(src)||src.length>11200000)continue;
+    if(!inline.has(src)&&inline.size+unique.size<200)inline.set(src,[]);
+    inline.get(src)?.push(node);
+   }
+   await webPool([...inline],4,async ([src,nodes])=>{
+    try{
+     const asset=await webAssetFromBlob(await (await fetch(src)).blob(),'',original),key=asset.file.assetKey;
+     if(!unique.has(key))unique.set(key,asset);
+     const local='https://capture.yams-one.example/'+result.jobId+'/inline-'+key;
+     assets[local]=unique.get(key).file;
+     for(const node of nodes)node.setAttribute('src',local);
+    }catch{}
+   });
+   html=template.innerHTML;
+  }
+  const pdfBlob=manifest.pdf?await (await load('reading.pdf')).blob():null;
+  return {...manifest,pdfBlob,html,styles,assets,media:[...unique.values()]};
+ }finally{webCaptureBridge?.postMessage({type:'capture-cleanup',jobId:result.jobId})}
 }
-
-async function parseCapturedWebArticle(url,html,{cacheAssets=false,preloadedAssets=null}={}){
+function parseCapturedWebArticle(url,html,{assets={},styles=[],selector,media=[],engine='static'}={}){
  const page=webCaptureUrl(url);
  if(!page||typeof html!=='string'||html.length>WEB_CAPTURE_MAX_HTML)throw new Error('网页内容无效或超出收藏大小。');
- const original=captureTemplate(html);
- const meta=name=>[...original.content.querySelectorAll('meta[name],meta[property]')].find(node=>
-  (node.getAttribute('property')||node.getAttribute('name'))?.toLowerCase()===name)?.getAttribute('content')?.trim()||'';
- const fallbackTitle=meta('og:title')||original.content.querySelector('title')?.textContent.trim()||
-  original.content.querySelector('h1')?.textContent.trim()||page.hostname;
- const fallbackByline=meta('author')||meta('article:author');
- const fallbackExcerpt=meta('description')||meta('og:description');
- const styles=captureStyles(original.content);
- const requested=cacheAssets?collectCaptureAssets(original,page.href):[];
- let assets=preloadedAssets&&typeof preloadedAssets==='object'?{...preloadedAssets}:{};
- const missingAssets=requested.filter(asset=>!Object.hasOwn(assets,asset.url));
- if(cacheAssets&&!preloadedAssets&&missingAssets.length){
-  try{assets={...assets,...((await fetchCaptureData({kind:'assets',assets:missingAssets})).assets||{})}}
-  catch{}
- }
- const linkedStyles=requested.filter(asset=>asset.kind==='style').map(asset=>assets[asset.url]).filter(value=>typeof value==='string');
- const parserInput=captureTemplate(html);
- sanitizeCaptureFragment(parserInput.content,{base:page.href,assets,forParser:true});
- const doc=document.implementation.createHTMLDocument(fallbackTitle);
- doc.body.append(parserInput.content.cloneNode(true));
+ const original=captureTemplate(html),fragment=original.content;
+ const meta=name=>fragment.querySelector('meta[name="'+name+'"],meta[property="'+name+'"]')?.content?.trim()||'';
+ const text=query=>fragment.querySelector(query)?.textContent.trim()||'';
+ const fallbackTitle=text('#activity-name')||meta('og:title')||text('title')||text('h1')||page.hostname;
+ const fallbackByline=text('#js_name')||meta('author')||meta('article:author');
+ const publishedAt=text('#publish_time')||meta('article:published_time');
+ styles=styles.concat(captureStyles(fragment));
+ prepareWebMedia(fragment);
+ const main=(selector&&fragment.querySelector(selector))||fragment.querySelector('#js_content,#content_views,.Post-RichText,.RichContent-inner,.markdown-body,.article-holder,article,main,[role=main]');
+ const input=captureTemplate(main?.innerHTML||original.innerHTML);
+ input.content.querySelectorAll('nav,aside,footer,.recommend-box,.recommend-item-box,.article-bar-top,.passport-login-container,.hide-article-box,.advertisement').forEach(n=>n.remove());
+ sanitizeCaptureFragment(input.content,{base:page.href,assets,forParser:true,trustedKeys:false});
  let article;
- try{article=new Readability(doc,{charThreshold:180,maxElemsToParse:16000}).parse()}catch{}
- const main=parserInput.content.querySelector('article,main')||parserInput;
- const content=captureTemplate(article?.content||main.innerHTML);
+ if(!main){
+  const doc=document.implementation.createHTMLDocument(fallbackTitle);
+  doc.body.append(input.content.cloneNode(true));
+  try{article=new Readability(doc,{charThreshold:180,maxElemsToParse:16000}).parse()}catch{}
+ }
+ let content=captureTemplate(article?.content||input.innerHTML);
+ // Readability may discard all src-less images, MathML and placeholder figures.
+ const mediaSelector='img[data-web-asset],figure.web-missing-img,svg,math,.web-katex';
+ if(article&&content.content.querySelectorAll(mediaSelector).length<input.content.querySelectorAll(mediaSelector).length)
+  content=captureTemplate(input.innerHTML);
  sanitizeCaptureFragment(content.content,{base:page.href,assets});
- if(!content.content.textContent.trim())throw new Error('此网页没有可离线读取的正文。网页可能需要登录或依赖脚本加载。');
- sanitizeCaptureFragment(original.content,{base:page.href,assets,snapshot:true});
+ if(!content.content.textContent.trim()&&!content.content.querySelector('img,svg,math'))throw new Error('未找到正文，请使用原网页窗口登录并收藏。');
+ sanitizeCaptureFragment(fragment,{base:page.href,assets,snapshot:true,trustedKeys:false});
  const title=(article?.title||fallbackTitle).trim().slice(0,180);
- return {url:page.href,title,byline:(article?.byline||fallbackByline).trim().slice(0,150),
-  excerpt:(article?.excerpt||fallbackExcerpt||content.content.textContent.trim()).replace(/\s+/g,' ').trim().slice(0,500),
-  contentHtml:content.innerHTML,snapshotHtml:snapshotDocument(original,[...linkedStyles,...styles],title),
-  missingImages:(requested.unselectedImages||0)+requested.filter(asset=>asset.kind==='image'&&!assets[asset.url]).length};
+ const missingImages=new Set([...content.content.querySelectorAll('.web-missing-img')].map(n=>n.dataset.originSrc||n)).size;
+ const used=new Set([content.content,fragment].flatMap(root=>
+  [...root.querySelectorAll('img[data-web-asset]')].map(img=>img.dataset.webAsset)));
+ media=media.filter(item=>used.has(item.file.assetKey));
+ const coverAssetKey=content.content.querySelector('img[data-web-asset]')?.dataset.webAsset;
+ return {url:page.href,title,byline:(article?.byline||fallbackByline).trim().slice(0,150),publishedAt,
+  excerpt:(article?.excerpt||meta('description')||content.content.textContent.trim()).replace(/\s+/g,' ').trim().slice(0,500),
+  contentHtml:content.innerHTML,snapshotHtml:snapshotDocument(original,styles,title),missingImages,coverAssetKey,media,engine};
 }
-async function captureWebArticle(url,{cacheAssets=true}={}){
+async function captureWebArticle(url,{cacheAssets=true,render=false}={}){
  const page=webCaptureUrl(String(url||'').trim());
  if(!page)throw new Error('请输入完整的 HTTP / HTTPS 网页地址。');
- const result=await fetchCaptureData({kind:'bundle',url:page.href,cacheAssets});
- return parseCapturedWebArticle(result.url,result.html,{
-  cacheAssets,
-  preloadedAssets:result.assets&&typeof result.assets==='object'?result.assets:null
- });
+ const stage=await readWebStage(await fetchCaptureData({kind:'bundle',url:page.href,cacheAssets,render}));
+ return parseCapturedWebArticle(stage.url,stage.html,stage);
 }

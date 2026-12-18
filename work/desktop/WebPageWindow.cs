@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收来自工作台的 open-live-webpage 命令、目标 URL 及记录/账户标识。
- * [OUTPUT]: 创建受限无痕 WebView2 原网页摘录窗、独立伴随阅读窗，并提供 WebView2 ScriptDialogOpening 宿主兜底拦截（以 DoNote 为标题接管脚本弹窗）。
+ * [OUTPUT]: 创建带独立登录偏好的 WebView2 采集与 PDF 打印窗口、独立伴随阅读窗，并提供 WebView2 ScriptDialogOpening 宿主兜底拦截（以 DoNote 为标题接管脚本弹窗）。
  * [POS]: WorkspaceWindow 的原网页阅读与划线摘录分部类，与 DesktopDiagnostics 防 SSRF 校验协同工作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,9 +32,10 @@ internal sealed partial class WorkspaceWindow
                 || !request.TryGetValue("recordId", out recordId) || !IsValidWebRecordId(recordId)
                 || !request.TryGetValue("profileId", out profileId) || !IsValidWebRecordId(profileId))
                 throw new ArgumentException("网页地址或记录编号无效。");
-            var source = await DesktopDiagnostics.VerifyPublicWebAddressAsync(url);
+            var source = await VerifyCaptureAddress(url);
             if (IsDisposed || Disposing) return true;
-            OpenLivePage(web, source, recordId, profileId);
+            string persist;
+            OpenLivePage(web, source, recordId, profileId, request.TryGetValue("persist",out persist) && persist=="1");
         }
         catch (Exception error)
         {
@@ -49,7 +50,7 @@ internal sealed partial class WorkspaceWindow
         return value != null && Regex.IsMatch(value, @"\A[a-zA-Z0-9-]{1,80}\z");
     }
 
-    private async void OpenLivePage(CoreWebView2 workspace, Uri source, string recordId, string profileId)
+    private async void OpenLivePage(CoreWebView2 workspace, Uri source, string recordId, string profileId, bool persist)
     {
         var window = new Form
         {
@@ -60,7 +61,7 @@ internal sealed partial class WorkspaceWindow
             StartPosition = FormStartPosition.CenterParent,
         };
         var view = new WebView2 { Dock = DockStyle.Fill };
-        var toolbar = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(8) };
+        var toolbar = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 5, Padding = new Padding(8) };
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -70,6 +71,10 @@ internal sealed partial class WorkspaceWindow
         toolbar.Controls.Add(label, 0, 0);
         toolbar.Controls.Add(note, 1, 0);
         toolbar.Controls.Add(save, 2, 0);
+        var capture = new Button { Text="离线收藏当前页", AutoSize=true, Enabled=false };
+        var print = new Button { Text="生成离线 PDF 精读版", AutoSize=true, Enabled=false };
+        toolbar.Controls.Add(capture,3,0);
+        toolbar.Controls.Add(print,4,0);
         window.Controls.Add(view);
         window.Controls.Add(toolbar);
         window.Show(this);
@@ -77,36 +82,38 @@ internal sealed partial class WorkspaceWindow
         {
             var environment = workspace.Environment;
             var options = environment.CreateCoreWebView2ControllerOptions();
-            options.ProfileName = "PublicWebPages";
-            options.IsInPrivateModeEnabled = true;
+            options.ProfileName = "WebCaptureSignedIn";
+            options.IsInPrivateModeEnabled = !persist;
             await view.EnsureCoreWebView2Async(environment, options);
             if (window.IsDisposed) return;
             var live = view.CoreWebView2;
-            live.Settings.IsWebMessageEnabled = false;
-            live.Settings.AreHostObjectsAllowed = false;
-            live.Settings.AreDevToolsEnabled = false;
-            live.Settings.IsPasswordAutosaveEnabled = false;
-            live.Settings.IsGeneralAutofillEnabled = false;
-            live.NewWindowRequested += (sender, args) => { args.Handled = true; };
-            live.PermissionRequested += (sender, args) => { args.State = CoreWebView2PermissionState.Deny; };
-            live.DownloadStarting += (sender, args) => { args.Cancel = true; args.Handled = true; };
-            live.NavigationStarting += (sender, args) =>
+            RestrictCapture(live);
+            string staging = Guid.NewGuid().ToString("N");
+            string path = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(captureRoot,staging)).FullName;
+            var images = new RenderedImages(live,path);
+            var lifetime = new System.Threading.CancellationTokenSource();
+            window.FormClosed += (s,e) => { lifetime.Cancel(); CleanupCapture(staging); };
+            EventHandler export = async (s,e) =>
             {
-                Uri address;
-                if (!IsPublicWebAddress(args.Uri, out address)
-                    || Uri.Compare(address, source, UriComponents.HttpRequestUrl, UriFormat.UriEscaped, StringComparison.Ordinal) != 0
-                    || !DesktopDiagnostics.CheckPublicHostCachedOrResolve(args.Uri))
-                    args.Cancel = true;
+                print.Enabled = capture.Enabled = false;
+                string jobId = Guid.NewGuid().ToString("N");
+                try
+                {
+                    string target = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(captureRoot,jobId)).FullName;
+                    await images.Export(live,target,s==print,true,lifetime.Token);
+                    PostWorkspaceMessage(workspace,new {type="capture-live-ready",recordId,profileId,jobId,
+                        manifestUrl="https://capture.yams-one.example/"+jobId+"/manifest.json"});
+                    label.Text = "已发送到工作台";
+                }
+                catch (Exception ex) { CleanupCapture(jobId); if (!window.IsDisposed) MessageBox.Show(window,ex.Message,Text); }
+                finally { if (!window.IsDisposed) print.Enabled = capture.Enabled = true; }
             };
-            live.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-            live.WebResourceRequested += (sender, args) =>
-            {
-                if (!DesktopDiagnostics.CheckPublicHostCachedOrResolve(args.Request.Uri))
-                    args.Response = environment.CreateWebResourceResponse(null, 403, "Forbidden", "");
-            };
+            capture.Click += export;
+            print.Click += export;
             live.NavigationCompleted += (sender, args) =>
             {
-                save.Enabled = args.IsSuccess;
+                capture.Enabled = print.Enabled = args.IsSuccess;
+                save.Enabled = args.IsSuccess && recordId != "new" && live.Source == source.AbsoluteUri;
                 if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     MessageBox.Show(window, "原网页当前无法加载。可以返回工作台阅读已存快照。", Text);
             };

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收已打开的工作台 Playwright page、closeReader 辅助函数与 3 页测试 PDF 路径。
- * [OUTPUT]: 提供 testWebExcerpt、testAppendPdfExcerpt 与 testPdfBacklinksAndScannedOcr（含备份恢复、PDF 三面板、PPT 知识库、三栏设置与单进程网页抓取回归）。
+ * [OUTPUT]: 提供 testWebExcerpt、testAppendPdfExcerpt 与 testPdfBacklinksAndScannedOcr（含备份恢复、PDF 三面板、PPT 知识库、三栏设置与临时目录网页抓取回归）。
  * [POS]: 由 test-workspace.mjs 调用，专职验证阅读摘录双向回跳、扫描页离线识字入索引、完整备份恢复、PDF/PPT 阅读器与设置中心核心交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -661,19 +661,21 @@ async function testPresentationSettingsAndFastWeb(page, closeReader) {
 
   // 3. 单进程快速收藏网页（bundle 直通与极速纯正文模式）
   const captureCalls = await page.evaluate(async () => {
-    const calls = [];
+    const calls = [],origFetch=window.fetch;
     const origPost = window.chrome.webview.postMessage;
     window.chrome.webview.postMessage = msg => {
       if (msg?.type === 'capture-web-article') {
         calls.push({ kind: msg.kind, cacheAssets: msg.cacheAssets });
-        const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-        queueMicrotask(() => window.qaRelease.post({
-          type: 'yams-one-web-capture',
-          id: msg.id,
-          url: msg.url,
-          html: '<!doctype html><html><head><title>高速 ADC 架构笔记</title></head><body><article><h1>TI-SAR 时间交织校准综述</h1><p>' + '时间交织通道间增益与采样时刻失配校准方法详述。'.repeat(15) + '</p><img src="https://cdn.example.com/fig1.png" alt="图1"></article></body></html>',
-          assets: msg.cacheAssets === false ? {} : { 'https://cdn.example.com/fig1.png': pixel }
-        }));
+        const jobId='1'.repeat(32),base='https://capture.yams-one.example/'+jobId+'/';
+        const canvas=document.createElement('canvas');
+        const pixel=canvas.toDataURL();
+        window.fetch=async url=>{
+          if(url===base+'manifest.json')return Response.json({url:msg.url,assets:msg.cacheAssets?[{url:'https://cdn.example.com/fig1.png',file:'1.bin',mime:'image/png'}]:[]});
+          if(url===base+'page.txt')return new Response('<article>ADC<img src="https://cdn.example.com/fig1.png"></article>');
+          if(url===base+'1.bin')return origFetch(pixel);
+          return origFetch(url);
+        };
+        queueMicrotask(()=>window.qaRelease.post({type:'done',id:msg.id,jobId,manifestUrl:base+'manifest.json'}));
         return;
       }
       return origPost(msg);
@@ -681,9 +683,9 @@ async function testPresentationSettingsAndFastWeb(page, closeReader) {
     try {
       const full = await captureWebArticle('https://example.com/ti-sar-full');
       const fast = await captureWebArticle('https://example.com/ti-sar-fast', { cacheAssets: false });
-      return { calls, fullHasImg: full.contentHtml.includes('data:image/png;base64,'), fastSkippedImg: !fast.contentHtml.includes('data:image/png;base64,') };
+      return { calls, fullHasImg: full.contentHtml.includes('data-web-asset=')&&full.media.length===1, fastSkippedImg: fast.contentHtml.includes('web-missing-img')&&fast.media.length===0 };
     } finally {
-      window.chrome.webview.postMessage = origPost;
+      window.fetch=origFetch;window.chrome.webview.postMessage = origPost;
     }
   });
   assert.deepEqual(captureCalls, {

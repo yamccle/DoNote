@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取 #reader.web-reader 弹窗、正文阅读壳层、三档版心宽度与纸感/夜间阅读主题属性。
- * [OUTPUT]: 提供离线网页纯正文与快照双模式阅读器、字号版心调节栏及右侧网页摘录栏样式。
+ * [OUTPUT]: 提供公式反色、缺图提示和离线网页纯正文与快照双模式阅读器、字号版心调节栏及右侧网页摘录栏样式。
  * [POS]: 配合 web-reader.js 的离线网页精读界面样式表。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -93,3 +93,11 @@ button.web-mark-quote:hover{text-decoration:underline}
  .web-reader-side{border-inline-start:0;border-top:1px solid var(--line)}
  .web-reader-sheet{padding:16px}
 }
+
+.web-missing-img{display:block;padding:1em;margin:1em 0;border:1px dashed currentColor;border-radius:8px;color:var(--muted)}
+.web-reader-article img[data-web-asset]:not([src]){background:color-mix(in srgb,currentColor 8%,transparent)}
+.web-reader-article svg{max-width:100%}
+:root[data-theme=dark] .web-reader-shell[data-reading-theme=system] [data-formula-svg="1"],
+.web-reader-shell[data-reading-theme=dark] [data-formula-svg="1"]{filter:invert(1)}
+.web-offline-status[data-status=complete]{color:#23845d}
+.web-offline-status[data-status=partial]{color:#b3681b}

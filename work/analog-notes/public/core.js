@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 DOM 骨架节点与后续工作台模块提供的目录、画廊、统计和持久化函数。
- * [OUTPUT]: 提供全局图标集、选择器/转义工具、记录校验 validate、增量缓存搜索索引 getRecordSearchText、主列表渲染 render 与详情弹窗 showDetail。
+ * [OUTPUT]: 隐藏网页配图、提供全局图标集、选择器/转义工具、记录校验 validate、增量缓存搜索索引 getRecordSearchText、主列表渲染 render 与详情弹窗 showDetail。
  * [POS]: 工作台核心状态与渲染引导层，替代原 notebook.html 内联脚本并为严格 CSP 扫清内联执行依赖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -191,6 +191,7 @@ function partitionRecordAttachments(note) {
   const primaryFiles = [];
   const companionImages = [];
   for (const att of attachments) {
+    if (att.webRole === 'asset') { companionImages.push(att); continue; }
     if (!isImg(att)) { primaryFiles.push(att); continue; }
     if (att.inlineImage === true) { companionImages.push(att); continue; }
     if (att.companionOf && docIds.has(att.companionOf)) { companionImages.push(att); continue; }
@@ -660,6 +661,7 @@ function showDetail(id, anchor = '') {
     '<div class="detail-body rich-content">' +
     noteBodyHtml(n) +
     '</div>';
+  offerLegacyWebUpgrade(n);
   const metaBar = $('detailContent').querySelector('.meta');
   if (metaBar && typeof statusOptions !== 'undefined' && Array.isArray(statusOptions[n.type])) {
     const stSel = document.createElement('select');

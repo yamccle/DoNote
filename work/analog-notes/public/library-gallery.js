@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 读取资料库筛选结果、附件字节与缩略图缓存。
+ * [INPUT]: 读取网页封面键与离线状态、资料库筛选结果、附件字节与缩略图缓存。
  * [OUTPUT]: 提供分页条、PDF/PPT/网页/图片/视频封面缩略图懒加载与资料库列表渲染。
  * [POS]: 文献与媒体库视图核心渲染层，在视口可见时按需生成并缓存首页封面图。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -95,7 +95,7 @@ async function webCoverImage(blob,{snapshot=false}={}){
  return null;
 }
 async function thumbnail(file,profileId,snapshot){
- if(requiresExternalReader(file)||fileIsPdf(file)&&file.size>MAX_DOCUMENT_PREVIEW)return null;
+ if(!file.webRole&&requiresExternalReader(file)||fileIsPdf(file)&&file.size>MAX_DOCUMENT_PREVIEW)return null;
  const key=galleryThumbnailPrefix(profileId,file.id)+file.size,tx=database.transaction('workspace'),cached=await reqResult(tx.objectStore('workspace').get(key));if(cached instanceof Blob)return cached;
  const original=await readBlob(file.id,profileId);let blob;
  if(file.webRole==='article'){
@@ -159,7 +159,8 @@ function renderLibraryGallery(list,allIds){
    if(!entry.isIntersecting)continue;
    galleryObserver.unobserve(entry.target);
    const note=byId.get(entry.target.closest('.card').dataset.id);
-   const file=note?.webArticle?note.attachments?.find(a=>a.webRole==='article'):note?.attachments?.[0];
+   const file=note?.webArticle?note.attachments?.find(a=>note.webArticle.schemaVersion===2?
+    a.webRole==='asset'&&a.assetKey===note.webArticle.coverAssetKey:a.webRole==='article'):note?.attachments?.[0];
    if(file){
     const snapshot=note.webArticle?note.attachments.find(a=>a.webRole==='snapshot'):null;
     galleryQueue.push({node:entry.target,file,snapshot,profile,epoch});pumpGallery();
@@ -201,7 +202,12 @@ function renderLibraryGallery(list,allIds){
   card.onclick=activate;card.onkeydown=e=>{if(e.target===card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();activate()}};
   details.onclick=e=>{e.stopPropagation();showDetail(n.id)};
   remove.onclick=e=>{e.stopPropagation();deleteLibraryItems([n.id])};
-  if(!web&&file)galleryObserver.observe(cover);
+  if(web){
+   const badge=document.createElement('span');badge.className='web-offline-status';
+   badge.dataset.status=n.webArticle.offlineStatus||'';badge.textContent=webOfflineLabel(n.webArticle);
+   foot.prepend(badge);
+  }
+  if(file)galleryObserver.observe(cover);
  }
  updateLibrarySelection();
 }

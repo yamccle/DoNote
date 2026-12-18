@@ -1,11 +1,13 @@
 ﻿<#
-[INPUT]: 编译桌面宿主源码与 DesktopHostProbe.cs。
+[INPUT]: 编译网页采集和桌面宿主源码与 DesktopHostProbe.cs。
 [OUTPUT]: 验证 DoNote.exe 完整 C# 5 编译通过，并核验崩溃日志落盘与真实 DNS 防 SSRF 拦截。
 [POS]: 桌面宿主稳定性、异步 I/O 改造与安全边界的自动化门禁脚本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 #>
 param(
-    [string]$SdkLib = 'H:\DoNote'
+    [string]$SdkLib = 'H:\DoNote',
+    [switch]$CaptureProbe,
+    [string]$CaptureUrl = ""
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -41,6 +43,8 @@ try {
         "$desktop\WindowChrome.cs",
         "$desktop\ThemePackHost.cs",
         "$desktop\ThemePackSync.cs",
+        "$desktop\WebCaptureHost.cs",
+        "$desktop\WebCaptureStage.cs",
         "$desktop\WebPageWindow.cs",
         "$desktop\TranslationProviders.cs",
         "$desktop\LocalLlmTranslation.cs",
@@ -51,6 +55,7 @@ try {
         "$desktop\DocumentTranslation.cs",
         "$desktop\InstallationLayoutMigration.cs",
         "$desktop\LocalUpdate.cs",
+        "$desktop\OnlineUpdateFeed.cs",
         "$desktop\OnlineUpdatePlan.cs",
         "$desktop\UpdatePackage.cs"
     )
@@ -60,6 +65,19 @@ try {
     & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$hostOut" "/win32manifest:$desktop\app.manifest" @captionResources /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Net.Http.dll /reference:System.Security.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/reference:$core" "/reference:$forms" @sources
     if ($LASTEXITCODE -ne 0) { throw 'DoNote.exe C# 5 compilation failed.' }
 
+    if ($CaptureProbe) {
+        $captureOut = Join-Path $tempRoot 'CaptureProbe.exe'
+        Copy-Item -LiteralPath $core,$forms,(Join-Path $SdkLib 'WebView2Loader.dll') -Destination $tempRoot
+        & $csc /nologo /target:exe /main:WorkspaceWindow /platform:x64 /codepage:65001 "/out:$captureOut" @captionResources /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:System.Net.Http.dll /reference:System.Security.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/reference:$core" "/reference:$forms" @sources "$PSScriptRoot\WebCaptureProbe.cs"
+        if ($LASTEXITCODE) { throw 'Web capture probe build failed.' }
+        if ($CaptureUrl) {
+            $probeBridge = New-Item -ItemType Directory -Path (Join-Path $tempRoot 'ai-bridge/workers') -Force
+            Copy-Item -LiteralPath "$desktop/web-fetch.mjs","$desktop/site-adapters.mjs" -Destination $probeBridge.FullName
+            Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination (Join-Path $tempRoot 'ai-bridge/node.exe')
+            & $captureOut $tempRoot $CaptureUrl (Join-Path $repo 'outputs/web-v2-qa')
+        } else { & $captureOut $tempRoot }
+        if ($LASTEXITCODE) { throw 'Web capture probe failed.' }
+    }
     $probeOut = Join-Path $tempRoot 'DesktopHostProbe.exe'
     & $csc /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$probeOut" /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$desktop\DesktopDiagnostics.cs" "$desktop\UpdateSignature.cs" "$desktop\UpdatePackage.cs" "$desktop\SetupPackage.cs" "$PSScriptRoot\DesktopHostProbe.cs"
     if ($LASTEXITCODE -ne 0) { throw 'DesktopHostProbe.exe compilation failed.' }

@@ -77,3 +77,5 @@
 - `workspace-touch.css`、`workspace-transitions.css` 和 `workspace-exit-motion.js` 组成末位加载的无障碍热区与交互动效补丁层：补齐全站 `<24px` 控件的可点击热区（含透明伪元素外扩与自绘勾选框）、统一按压回弹/导轨指示条/弹出层/抽屉过渡与 `prefers-reduced-motion` 降级，以及为用户关闭路径与 Toast 补齐退场动画。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+- web-capture-media.js 净化矢量图和公式，按最终字节生成 SHA-256 键。web-capture.js 读取隔离清单，web-library.js 校验 v1/v2，web-reader.js 分离正文 Blob、空沙盒快照与串行补图，同键共用 URL，失败保留原附件。画廊按 coverAssetKey 加载，详情和导出隐藏 asset。

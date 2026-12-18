@@ -45,6 +45,10 @@
 - `desktop-settings.html`、`desktop-settings.js`、`desktop-about.js`、`desktop-settings.css`、`desktop-ai-hub.js`、`AiModelServices.cs`、`AiPortableVault.cs`、`AiChatProxy.cs`、`desktop-translation.js`、`TranslationProviders.cs`、`DocumentTranslation.cs` 与 `WindowChrome.cs` 提供「通用 · 外观与阅读（含明暗/密度/色彩方案/外置热更新皮肤包） · AI 模型 · 翻译与语音 · 多端协同 · 存储与更新」六栏设置中心（支持带清空键与 `data-search-hidden` 保护的全局设置检索）与无顶栏新版「关于 DoNote」弹窗（含一键复制版本诊断、检查更新与完整 31 项开源致谢/许可证清单及本地 `docs/licenses/` 直达），将「文献与划词翻译设置」与「AI 大模型服务商中心」正交解耦；所有明文 API Key 由宿主侧 DPAPI 或便携主口令（`AiPortableVault.cs`，`PBKDF2 + AES-256-CBC + HMAC-SHA256` 加密 `Data\ai-hub-portable.json`，支持密码备注、每机 `%LOCALAPPDATA%\DoNote\portable-vault\` DPAPI 信任缓存免重输，以及仅清空 API 配置的安全重置）保管，并经 `AiChatProxy.cs`（`donote-ai-chat`）代理 SSE 流式对话，永不向 WebView2 渲染进程暴露明文密钥。
 - `pdf_gguf_translation.py`、`pdfmathtranslate.py`、`bilingual-book-worker.py` 与 `enable-vulkan-gpu.ps1` 实现文献翻译多引擎加速与学科术语表直通：可选 `vulkan-dependencies` + GPU 自适应（`llama_supports_gpu_offload`）+ `n_batch=512`、极速轻模型级联与 GGUF `@@id@@` 流式多段批译、OpenAI-Compatible 并发池、百度 QPS 自适应并发 / 微软批量专用翻译 API、原生 C++ 字库子集化，以及跨划词、整页与排版模式的保公式学科术语表注入与预对齐。
 - `MinerUReflow.cs`、`mineru-reflow.py` 与 `pdf_font_decoder.py` 构成混合矢量护航智能排版引擎：基于常驻 ONNX `DocLayout-YOLO` 与分栏优先递归 XY-Cut 算法精准识别行间公式、图表与多栏阅读序，解码 PostScript `/Differences`、Advent 3B2 自定义数学编码及 Wingdings/Symbol 私用区码位，消除学术文献智能排版乱码。
-- `web-fetch.mjs` 执行公网 IP 校验防 SSRF（默认拦截系统代理 Fake-IP 而不向第三方 DoH 泄露域名），复用 TLS Keep-Alive 连接与 `gzip/deflate/br` 流式限额解压，单进程 8 路并发限时抓取网页正文与配图样式。
+- `web-fetch.mjs` 执行公网 IP 校验防 SSRF（默认拦截系统代理 Fake-IP 而不向第三方 DoH 泄露域名），复用 TLS Keep-Alive 连接与 `gzip/deflate/br` 流式限额解压，单进程 6 路并发限时抓取网页正文与配图样式。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+- WebCaptureStage.cs 映射随机临时目录、转发 NDJSON、保留浏览器兜底时缺少的静态配图、取消和回收。site-adapters.mjs 在正文中提图，web-fetch.mjs 公网校验、6 路下载与三种 Referer 重试。设置中心可保留原图。
+
+- WebCaptureHost.cs 与 WebPageWindow.cs 在独立 Profile 中滚屏、缓存响应、生成 A4 PDF，所有本机地址仍受 DesktopDiagnostics 限制。登录态持久化默认关闭。

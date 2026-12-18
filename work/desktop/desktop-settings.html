@@ -1,6 +1,6 @@
 <!--
  [INPUT]: 接收桌面构建时注入的版本号 {{DONOTE_VERSION}} 与工作台设置脚本绑定。
- [OUTPUT]: 提供四栏设置中心、多端协同和成就殿宇开关。软件更新窗口展示版本路径和一次确认按钮。
+ [OUTPUT]: 提供网页画质偏好、四栏设置中心、多端协同和成就殿宇开关。软件更新窗口展示版本路径和一次确认按钮。
  [POS]: 由 build.ps1 注入桌面工作台 index.html 尾部，与 desktop-settings.js / desktop-settings.css 协同工作。
  [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -153,7 +153,10 @@
      <div class="settings-group-block">
       <h4 class="settings-group-title">阅读与媒体</h4>
       <div class="settings-card">
-       <button type="button" class="settings-row settings-switch-row" id="desktopPdfInvertToggle" data-command="toggle-pdf-invert" role="switch" aria-checked="false" disabled>
+       <label class="settings-row"><strong>保留网页采集登录态</strong><input id="webPersistLogin" type="checkbox"></label>
+       <button type="button" class="settings-row" id="webClearLogin">清除网页采集登录态</button>
+       <label class="settings-row"><strong>网页配图保存画质</strong><select id="desktopWebQuality"><option value="smart">高清智能保真</option><option value="original">原图无损归档</option></select></label>
+       <button type="button" class="settings-row settings-switch-row" id="desktopPdfInvertToggle"  data-command="toggle-pdf-invert" role="switch" aria-checked="false" disabled>
         <span class="settings-row-text"><strong>夜间模式反转 PDF 纸面</strong><small>默认保持浅色纸面，开启后整页反色护眼</small></span>
         <span class="desktop-switch" aria-hidden="true"></span>
        </button>

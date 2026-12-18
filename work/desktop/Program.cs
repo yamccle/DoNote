@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收 Windows 窗口事件、本机资料目录设置和已验证来源的 WebView2 工作台消息。
- * [OUTPUT]: 提供桌面窗口、工作台宿主，并将工作台请求交给翻译、云端备份、阅读和 AI 服务宿主。
+ * [OUTPUT]: 提供桌面窗口、工作台宿主，映射隔离的网页采集目录，并将工作台请求交给翻译、云端备份、阅读和 AI 服务宿主。
  * [POS]: 桌面程序入口，约束开屏动画对原生标题栏的占用时间并负责各原生服务的启停。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -296,6 +296,7 @@ internal sealed partial class WorkspaceWindow : Form
             web.Settings.AreHostObjectsAllowed = false;
             web.Settings.IsWebMessageEnabled = true;
             AttachScriptDialogGuard(this, web);
+            InitializeCaptureStage(web);
             web.SetVirtualHostNameToFolderMapping(WorkspaceHost, assets, CoreWebView2HostResourceAccessKind.Deny);
             InitThemePackHost(web);
             web.NavigationStarting += (s, e) =>
@@ -501,78 +502,6 @@ internal sealed partial class WorkspaceWindow : Form
     private static bool IsPublicWebAddress(string value, out Uri uri)
     {
         return DesktopDiagnostics.IsPublicWebAddressSyntax(value, out uri);
-    }
-
-    private async Task HandleWebCapture(CoreWebView2 web, string requestJson)
-    {
-        if (requestJson.Length > 32000) return;
-        Dictionary<string, object> request;
-        try
-        {
-            request = new JavaScriptSerializer { MaxJsonLength = 32000, RecursionLimit = 8 }
-                .Deserialize<Dictionary<string, object>>(requestJson);
-        }
-        catch (ArgumentException) { return; }
-        catch (InvalidOperationException) { return; }
-
-        object type, identifier;
-        Guid id;
-        if (request == null || !request.TryGetValue("type", out type) || (type as string) != "capture-web-article" ||
-            !request.TryGetValue("id", out identifier) || !Guid.TryParse(identifier as string, out id)) return;
-
-        string error;
-        if (captureProcess != null) error = "另一个网页正在收藏，请稍后再试。";
-        else
-        {
-            var program = AppDomain.CurrentDomain.BaseDirectory;
-            var worker = Path.Combine(program, "ai-bridge", "workers", "web-fetch.mjs");
-            var node = Path.Combine(program, "ai-bridge", "node.exe");
-            if (File.Exists(worker) && File.Exists(node))
-            {
-                var info = new ProcessStartInfo(node, "\"" + worker + "\"")
-                {
-                    WorkingDirectory = program,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardInput = true,
-                    RedirectStandardOutput = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                };
-                foreach (var variable in new[] { "NODE_OPTIONS", "NODE_PATH", "NODE_USE_ENV_PROXY", "NODE_TLS_REJECT_UNAUTHORIZED" })
-                    info.EnvironmentVariables.Remove(variable);
-                using (var process = new Process { StartInfo = info })
-                {
-                    captureProcess = process;
-                    try
-                    {
-                        if (!process.Start()) throw new InvalidOperationException();
-                        ProcessSupervisor.Attach(process);
-                        var output = process.StandardOutput.ReadToEndAsync();
-                        var bytes = Encoding.UTF8.GetBytes(requestJson);
-                        await process.StandardInput.BaseStream.WriteAsync(bytes, 0, bytes.Length);
-                        process.StandardInput.Close();
-                        if (await Task.WhenAny(output, Task.Delay(27000)) == output)
-                        {
-                            string response = await output;
-                            if (!IsDisposed && !Disposing && response.Length != 0 &&
-                                string.Equals(web.Source, WorkspaceUrl, StringComparison.Ordinal))
-                                web.PostWebMessageAsJson(response);
-                            if (response.Length != 0) return;
-                            error = "网页读取失败，请重试。";
-                        }
-                        else error = "读取网页超时。";
-                    }
-                    catch (Exception) { error = "网页读取失败，请重试。"; }
-                    finally
-                    {
-                        StopWebCapture();
-                        captureProcess = null;
-                    }
-                }
-            }
-            else error = "网页收藏组件缺失，请重新解压完整桌面版。";
-        }
-        PostWorkspaceMessage(web, new { type = "yams-one-web-capture", id = identifier, error });
     }
 
     private void StopWebCapture()

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 读取已收藏网页的正文、离线快照和标注。
- * [OUTPUT]: 展示正文和快照。保存摘录并跳回原文。
+ * [OUTPUT]: 按内容键共享图片、只提交有效补图、导出单文件正文和沙盒快照。保存摘录并跳回原文。
  * [POS]: 打开网页时读取正文。选择离线快照时再请求快照附件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,14 +22,19 @@ function validWebAnnotations(value){
 function webRecord(id,profile=activeProfile()){
  return profile?.records.find(record=>record.id===id&&record.type==='resource'&&record.webArticle);
 }
-function updateWebRecord(id,profileId,apply){
+function updateWebRecord(id,profileId,apply,writes=[],deletions=[]){
  const operation=webReaderSaveQueue.catch(()=>{}).then(async()=>{
   if(appState.activeId!==profileId)throw new Error('已切换工作台，请重新打开网页。');
   const next=structuredClone(appState),profile=next.profiles.find(entry=>entry.id===profileId);
   const record=webRecord(id,profile);
   if(!record)throw new Error('此网页已从资料库移除。');
   if(apply(record)===false)return;
-  await commitState(next);
+  if(writes.length){
+   record.updatedAt=new Date().toISOString();
+   window.DoNoteSync?.stampRecordMutation?.(record,webRecord(id));
+  }
+  const referenced=deletions.length&&new Set(profile.records.flatMap(n=>(n.attachments||[]).map(a=>fileKey(profileId,a.id))));
+  await commitState(next,writes,deletions.filter(key=>!referenced.has(key)));
  });
  webReaderSaveQueue=operation;
  return operation;
@@ -283,7 +288,7 @@ function selectWebReaderMode(session,mode){
  session.mode=mode;
  session.articleMode.setAttribute('aria-pressed',String(mode==='article'));
  session.snapshotMode.setAttribute('aria-pressed',String(mode==='snapshot'));
- session.exportButton.textContent=mode==='snapshot'?'导出快照':'导出正文';
+ session.exportButton.textContent=mode==='snapshot'?'导出单文件快照':'导出单文件 HTML';
  session.articleArea.hidden=mode==='snapshot';
  session.snapshotArea.hidden=mode==='article';
  if(mode==='snapshot'){
@@ -313,10 +318,10 @@ async function openSavedWebpage(record){
  const reader=$('reader'),download=$('readerDownload');
  try{
   const articleBlob=await readBlob(articleFile.id,profileId,{fromSync:true});
-  const snapshotBlob=snapshotFile?await readBlob(snapshotFile.id,profileId).catch(()=>null):null;
+
   if(profileId!==appState.activeId||reader.open||!webRecord(record.id))return;
   const content=safeCapturedHtml(await articleBlob.text());
-  const snapshot=snapshotBlob?safeCapturedHtml(await snapshotBlob.text(),{snapshot:true}):'';
+  const snapshot='';
   if(profileId!==appState.activeId||reader.open||!webRecord(record.id))return;
   discardMinimizedWorkspaceDialog('reader');
   readerFile={id:articleFile.id,name:articleFile.name,blob:articleBlob};
@@ -327,9 +332,11 @@ async function openSavedWebpage(record){
    <div class="web-reader-modes" role="group" aria-label="网页阅读模式">
     <button class="secondary" type="button" data-web-article>正文阅读</button>
     <button class="secondary" type="button" data-web-snapshot>离线快照</button>
-    <span class="web-offline-status">已保存到本机</span>
+    <span class="web-offline-status"></span>
+    <button class="secondary" type="button" data-web-retry hidden>补抓缺失图片</button>
    </div>
    <div class="web-reader-actions">
+    <button class="secondary" type="button" data-web-pdf hidden>PDF 精读</button>
     <button class="secondary" type="button" data-web-export>导出正文</button>
     <button class="secondary" type="button" data-web-live hidden>原网页标注 ↗</button>
     <button class="secondary" type="button" data-web-done></button>
@@ -380,8 +387,26 @@ async function openSavedWebpage(record){
   get('.web-reader-header h1').textContent=record.title;
   get('.web-reader-header small').textContent=[record.author,record.webArticle.capturedAt?.slice(0,10)].filter(Boolean).join(' · ');
   session.article.innerHTML=content;
+  session.urls=new Set();
+  renderWebFormulae(session.article);
+  hydrateWebArticle(session,record);
+  const retry=get('[data-web-retry]');
+  retry.hidden=!record.webArticle.assetStats?.failed&&!record.webArticle.needsDesktopHydration;
+  retry.onclick=async()=>{
+   retry.disabled=true;
+   try{await retryWebImages(session)}
+   catch(error){toast(error.message)}
+   finally{retry.disabled=false}
+  };
   session.snapshotMode.disabled=!snapshotFile;
   get('.web-offline-status').title=snapshot?'正文和快照均可离线读取':'已保存的正文可离线读取';
+  const pdf=record.attachments.find(a=>a.webRole==='pdf'),pdfButton=get('[data-web-pdf]');
+  if(pdf){
+   pdfButton.hidden=false;
+   pdfButton.onclick=()=>{
+    reader.addEventListener('close',()=>openAttachment(pdf),{once:true});reader.close();
+   };
+  }
   const live=get('[data-web-live]');
   live.hidden=!(location.origin==='https://yams-one.example'&&typeof openLiveWebPage==='function');
   live.onclick=()=>openLiveWebPage(record);
@@ -394,14 +419,15 @@ async function openSavedWebpage(record){
     const blob=await readBlob(snapshotFile.id,profileId,{fromSync:true});
     const html=safeCapturedHtml(await blob.text(),{snapshot:true});
     if(session!==webReaderSession||profileId!==appState.activeId)return;
-    session.snapshot=html;
+    session.snapshot=await inlineWebImages(html,record,profileId,true);
+    if(session!==webReaderSession)return;
     selectWebReaderMode(session,'snapshot');
    }catch(error){if(session===webReaderSession)toast(error.message)}
    finally{session.snapshotMode.disabled=false}
   };
-  session.exportButton.onclick=()=>{
+  session.exportButton.onclick=async()=>{
    const isSnapshot=session.mode==='snapshot',label=isSnapshot?'离线快照':'正文阅读';
-   const html=isSnapshot?session.snapshot:exportWebArticle(record,content);
+   const html=isSnapshot?session.snapshot:exportWebArticle(record,await inlineWebImages(content,record,profileId));
    downloadBlob(safeFileName(record.title).slice(0,66)+'-'+label+'.html',new Blob([html],{type:'text/html;charset=utf-8'}));
   };
   session.marksButton.onclick=()=>{
@@ -462,7 +488,8 @@ async function openSavedWebpage(record){
    checkpointWebReading(session);
   };
   reader.showModal();
-  selectWebReaderMode(session,snapshot&&initial.mode==='snapshot'?'snapshot':'article');
+  selectWebReaderMode(session,'article');
+  if(snapshotFile&&initial.mode==='snapshot')session.snapshotMode.click();
   renderWebAnnotations(session);
   const focus=pendingWebFocus;
   pendingWebFocus=null;
@@ -476,8 +503,138 @@ $('reader').addEventListener('close',()=>{
  const session=webReaderSession;
  if(!session)return;
  webReaderSession=null;
+ for(const url of session.urls)URL.revokeObjectURL(url);
+ session.frame.removeAttribute('srcdoc');
  $('reader').classList.remove('web-reader');$('readerDownload').hidden=false;
  CSS.highlights?.delete('web-article-mark');
  CSS.highlights?.delete('web-article-focus');
  persistWebReading(session).then(()=>{if(!$('reader').open&&ready)render()});
 });
+
+function webImageGroups(root){
+ const groups=new Map();
+ for(const img of root.querySelectorAll('img[data-web-asset]')){
+  const key=img.dataset.webAsset;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(img);
+ }
+ return [...groups];
+}
+async function hydrateWebArticle(session,record){
+ const badge=session.shell.querySelector('.web-offline-status'),meta=record.webArticle,missing=new Set();
+ const current=()=>session===webReaderSession&&appState.activeId===session.profileId;
+ const update=()=>{
+  badge.dataset.status=missing.size?'partial':meta.offlineStatus||'';
+  badge.textContent=missing.size?'待同步 '+missing.size+' 图':webOfflineLabel(meta);
+ };
+ update();
+ await webPool(webImageGroups(session.article),6,async ([key,images])=>{
+  if(!current())return;
+  const file=record.attachments.find(a=>a.webRole==='asset'&&a.assetKey===key);
+  const buttons=[];
+  async function loadGroup(){
+   if(!file)throw new Error('图片索引缺失，请从完整备份恢复。');
+   const blob=await readBlob(file.id,session.profileId,{fromSync:true});
+   if(!current())return;
+   const url=URL.createObjectURL(blob);
+   session.urls.add(url);
+   images.forEach((img,i)=>{img.src=url;buttons[i]?.replaceWith(img)});
+   missing.delete(key);update();
+  }
+  try{await loadGroup()}catch{
+   if(!current())return;
+   missing.add(key);update();
+   for(const img of images){
+    const retry=document.createElement('button');retry.className='web-missing-img';
+    retry.textContent='图片尚未同步 · 点击重试';
+    retry.onclick=async()=>{
+     buttons.forEach(b=>b.disabled=true);
+     try{await loadGroup()}catch(error){toast(error.message)}
+     finally{buttons.forEach(b=>b.disabled=false)}
+    };
+    buttons.push(retry);img.replaceWith(retry);
+   }
+  }
+ });
+}
+async function inlineWebImages(html,record,profileId,snapshot=false){
+ const template=captureTemplate(html);
+ const styles=snapshot?captureStyles(template.content):[];
+ template.content.querySelectorAll('style,meta,title').forEach(n=>n.remove());
+ await webPool(webImageGroups(template.content),4,async ([key,images])=>{
+  const file=record.attachments.find(a=>a.webRole==='asset'&&a.assetKey===key);
+  try{
+   const blob=await readBlob(file.id,profileId,{fromSync:true});
+   const src='data:'+file.mime+';base64,'+await blobToBase64(blob);
+   for(const img of images)img.src=src;
+  }catch{for(const img of images)img.replaceWith(document.createTextNode(img.alt||'［图片尚未同步］'))}
+ });
+ renderWebFormulae(template.content,true);
+ return snapshot?snapshotDocument(template,styles,record.title):template.innerHTML;
+}
+async function retryWebImages(session){
+ const {id,profileId}=session,record=webRecord(id);
+ if(!record||profileId!==appState.activeId)throw new Error('请切回原工作台');
+ const docs=[];
+ for(const file of record.attachments.filter(a=>['article','snapshot'].includes(a.webRole))){
+  const blob=await readBlob(file.id,profileId,{fromSync:true});
+  docs.push({file,template:captureTemplate(await blob.text())});
+ }
+ const missing=template=>[...template.content.querySelectorAll('figure.web-missing-img')];
+ const article=docs.find(d=>d.file.webRole==='article')?.template;
+ if(!article)throw new Error('此网页缺少正文。');
+ const originalFiles=docs.map(d=>d.file.id);
+ const urls=[...new Set(missing(article).map(n=>n.dataset.originSrc).filter(url=>url?.length<=2048&&webCaptureUrl(url)))];
+ if(record.webArticle.needsDesktopHydration&&!docs.some(d=>d.file.webRole==='snapshot')){
+  const stage=await readWebStage(await fetchCaptureData({kind:'bundle',url:record.webArticle.url,cacheAssets:false}));
+  const snapshot=parseCapturedWebArticle(stage.url,stage.html,{...stage,assets:{},media:[]});
+  docs.push({file:{webRole:'snapshot',mime:'text/html',name:'原网页快照.html'},template:captureTemplate(snapshot.snapshotHtml)});
+ }
+ const media=[],assets=new Map(record.attachments.filter(a=>a.webRole==='asset'&&a.originUrl).map(a=>[a.originUrl,a])),keys=new Set(record.attachments.filter(a=>a.webRole==='asset').map(a=>a.assetKey));
+ const requested=new Set(urls);
+ const toFetch=urls.filter(url=>!assets.has(url));
+ while(toFetch.length&&keys.size<200){
+  if(profileId!==appState.activeId)throw new Error('工作台已切换。');
+  const batch=[];
+  while(toFetch.length&&batch.length<150&&JSON.stringify(batch).length<28000)batch.push(toFetch.shift());
+  const stage=await readWebStage(await fetchCaptureData({kind:'assets',assets:batch,url:record.webArticle.url}));
+  for(const asset of stage.media){
+   if(!requested.has(asset.file.originUrl)||keys.has(asset.file.assetKey)||keys.size>=200)continue;
+   media.push(asset);keys.add(asset.file.assetKey);
+  }
+  for(const [url,file] of Object.entries(stage.assets))if(keys.has(file.assetKey))assets.set(url,file);
+ }
+ if(!urls.some(url=>assets.has(url)))throw new Error('未能取得缺图，请稍后再试或在原网页窗口收藏。');
+ const writes=media.map(({file,blob})=>({key:fileKey(profileId,file.id),blob})),deletions=[];
+ const replacements=new Map();
+ for(const {file,template} of docs){
+  let changed=!file.id;
+  for(const node of missing(template)){
+   const asset=assets.get(node.dataset.originSrc);if(!asset)continue;
+   const img=document.createElement('img');img.dataset.webAsset=asset.assetKey;img.alt=node.dataset.alt||'';
+   if(asset.formulaSvg)img.dataset.formulaSvg="1";
+   if(asset.width){img.width=asset.width;img.height=asset.height}
+   node.replaceWith(img);changed=true;
+  }
+  if(!changed)continue;
+  const blob=new Blob([template.innerHTML],{type:'text/html'}),nextId=crypto.randomUUID();
+  const next={...file,id:nextId,size:blob.size,addedAt:new Date().toISOString()};
+  delete next.sha256;delete next.path;delete next.e2eeBlob;
+  replacements.set(file.id,next);
+  writes.push({key:fileKey(profileId,nextId),blob});
+  if(file.id)deletions.push(fileKey(profileId,file.id));
+ }
+ const failed=new Set(missing(article).map(n=>n.dataset.originSrc||n)).size;
+ await updateWebRecord(id,profileId,next=>{
+  if(!originalFiles.every(id=>next.attachments.some(a=>a.id===id)))throw new Error('正文已更新，请重新打开。');
+  next.attachments=next.attachments.map(a=>replacements.get(a.id)||a).concat(media.map(a=>a.file));
+  if(replacements.has(undefined))next.attachments.push(replacements.get(undefined));
+  Object.assign(next.webArticle,webAssetStats(next.attachments,failed),{updatedAt:new Date().toISOString(),
+   coverAssetKey:article.content.querySelector('img[data-web-asset]')?.dataset.webAsset});
+  if(!validWebArticle(next))throw new Error('补图后网页超出存储范围。');
+ },writes,deletions);
+ if(webReaderSession===session){
+  $('reader').addEventListener('close',()=>openSavedWebpage(webRecord(id)),{once:true});
+  $('reader').close();
+ }
+}

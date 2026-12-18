@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 从标准输入读取网页抓取请求（kind: page | assets | bundle）。
- * [OUTPUT]: 校验公网 IP 防护 SSRF，复用 TLS Keep-Alive 与 gzip/br 流式限额解压，单进程并发抓取正文与配图样式并输出 JSON。
+ * [OUTPUT]: 校验公网 IP 防护 SSRF，复用 TLS Keep-Alive 与 gzip/br 流式限额解压，单进程并发抓取正文与配图样式落盘，输出 NDJSON 进度与清单地址。
  * [POS]: 桌面端网页离线收藏工作进程（ai-bridge/workers/web-fetch.mjs），消除双进程冷启动与慢图队头阻塞。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,17 +8,20 @@ import { lookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { scanArticle } from './site-adapters.mjs';
 import zlib from 'node:zlib';
 
 const maxHtmlBytes = 100 * 1024 * 1024;
-const maxImageBytes = 240 * 1024;
+const maxImageBytes = 8 * 1024 ** 2;
 const maxStyleBytes = 90 * 1024;
-const perAssetTimeoutMs = 3200;
-const totalAssetsBudgetMs = 6500;
-const assetConcurrency = 8;
+const perAssetTimeoutMs = 8000;
+const totalAssetsBudgetMs = 45000;
+const assetConcurrency = 6;
 const localSuffix = /(?:^|\.)(?:localhost|local|internal|lan|test|onion|invalid|home\.arpa)$/i;
 const trackerHostPattern = /(?:^|\.)(?:google-analytics\.com|googletagmanager\.com|doubleclick\.net|hm\.baidu\.com|cnzz\.com|facebook\.net|hotjar\.com|clarity\.ms)$/i;
-const imageType = /^image\/(?:png|jpeg|gif|webp|avif)$/i;
+const imageType = /^image\/(?:png|jpeg|gif|webp|avif|svg\+xml)$/i;
 const addressesByHost = new Map();
 const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 12, timeout: 10000 });
 const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 12, timeout: 10000 });
@@ -106,7 +109,7 @@ async function readBoundedResponse(response, maxBytes, signal) {
   }
 }
 
-async function fetchPublic(url, kind, signal, redirects = 0) {
+async function fetchPublic(url, kind, signal, referer, redirects = 0) {
   let addresses = addressesByHost.get(url.hostname);
   if (!addresses) {
     addresses = resolvePublicAddresses(url.hostname, signal).catch(error => {
@@ -134,8 +137,8 @@ async function fetchPublic(url, kind, signal, redirects = 0) {
     'Upgrade-Insecure-Requests': '1',
     'Sec-Fetch-Dest': kind === 'page' ? 'document' : kind === 'image' ? 'image' : 'style',
     'Sec-Fetch-Mode': kind === 'page' ? 'navigate' : 'no-cors',
-    'Sec-Fetch-Site': 'none',
-    'Referer': url.origin + '/',
+    'Sec-Fetch-Site': kind === 'page' ? 'none' : 'cross-site',
+    ...(referer ? { Referer: referer } : {}),
   };
   const options = {
     agent: isHttps ? httpsAgent : httpAgent,
@@ -153,7 +156,7 @@ async function fetchPublic(url, kind, signal, redirects = 0) {
     if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
       if (redirects >= 5) throw new Error('网页跳转次数过多。');
       response.resume();
-      return fetchPublic(publicAddress(new URL(response.headers.location, url).href), kind, signal, redirects + 1);
+      return fetchPublic(publicAddress(new URL(response.headers.location, url).href), kind, signal, referer, redirects + 1);
     }
     if (response.statusCode !== 200) {
       response.resume();
@@ -192,68 +195,44 @@ function decodeText(bytes, contentType) {
   try { return new TextDecoder(encoding).decode(bytes); } catch { return bytes.toString('utf8'); }
 }
 
-function decodeHtmlAttr(raw) {
-  return String(raw || '').replace(/&amp;/gi, '&').replace(/&#38;/g, '&').trim();
-}
 
-function extractBundleCandidates(html, baseHref) {
-  const requested = [], seen = new Set();
-  const pushUrl = (raw, kind) => {
-    const cleaned = decodeHtmlAttr(raw);
-    if (!cleaned || cleaned.startsWith('data:') || cleaned.startsWith('javascript:')) return false;
-    try {
-      const resolved = publicAddress(new URL(cleaned, baseHref).href);
-      if (trackerHostPattern.test(resolved.hostname)) return false;
-      if (kind === 'image' && /\.(?:svg|ico)(?:$|\?)/i.test(resolved.pathname)) return false;
-      if (seen.has(resolved.href)) return false;
-      seen.add(resolved.href);
-      requested.push({ url: resolved.href, kind });
-      return true;
-    } catch {
-      return false;
+export async function fetchImage(url, page, signal, request = fetchPublic) {
+  for (const ref of [page.href, page.origin + '/', undefined]) {
+    try { return await request(url, 'image', signal, ref); }
+    catch (error) {
+      if (!ref || ![403,404,418].includes(error.statusCode)) throw error;
     }
-  };
-  let styles = 0;
-  for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
-    const tag = match[0];
-    if (!/\brel\s*=\s*["']?[^"'>]*\bstylesheet\b/i.test(tag)) continue;
-    const href = /\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(tag);
-    if (href && pushUrl(href[1] || href[2] || href[3], 'style') && ++styles >= 3) break;
   }
-  let images = 0;
-  for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
-    const tag = match[0];
-    const pick = attr => {
-      const m = new RegExp('\\b' + attr + '\\s*=\\s*(?:"([^"]+)"|\'([^\']+)\'|([^\\s>]+))', 'i').exec(tag);
-      return m ? (m[1] || m[2] || m[3] || '') : '';
-    };
-    const srcsetFirst = (pick('srcset') || '').trim().split(/\s|,/)[0];
-    const candidate = pick('data-src') || pick('data-original') || pick('src') || srcsetFirst;
-    if (candidate && pushUrl(candidate, 'image') && ++images >= 24) break;
-  }
-  return requested;
 }
-
-async function fetchAssetsPool(list, budgetMs = totalAssetsBudgetMs) {
-  const assets = {};
-  const queue = list.filter(item => item && (item.kind === 'image' || item.kind === 'style')).slice(0, 27);
-  if (!queue.length) return assets;
-  const budgetSignal = AbortSignal.timeout(budgetMs);
-  let cursor = 0;
-  const workerCount = Math.min(assetConcurrency, queue.length);
-  await Promise.all(Array.from({ length: workerCount }, async () => {
-    while (cursor < queue.length && !budgetSignal.aborted) {
-      const item = queue[cursor++];
-      const itemSignal = AbortSignal.any([budgetSignal, AbortSignal.timeout(perAssetTimeoutMs)]);
+async function fetchAssetsPool(input, page, scan, budget, emit) {
+  const queue = [], seen = new Set(), assets = [];
+  let images = 0, cursor = 0, failed = 0, done = 0;
+  for (const [kind, list] of [['image', scan.images], ['style', scan.styles]]) {
+    for (const raw of list) {
+      if (kind === 'image' && images >= 150) break;
       try {
-        const result = await fetchPublic(publicAddress(item.url), item.kind, itemSignal);
-        assets[item.url] = item.kind === 'image'
-          ? 'data:' + result.mime + ';base64,' + result.bytes.toString('base64')
-          : decodeText(result.bytes, result.contentType);
+        const url = publicAddress(new URL(raw, page).href);
+        if (seen.has(url.href) || trackerHostPattern.test(url.hostname)) continue;
+        seen.add(url.href);
+        if (kind === 'image') images++;
+        queue.push({url,kind});
       } catch {}
     }
+  }
+  await Promise.all(Array.from({length:assetConcurrency}, async () => {
+    while (cursor < queue.length && !budget.aborted) {
+      const index = cursor++, {url,kind} = queue[index];
+      const signal = AbortSignal.any([budget, AbortSignal.timeout(perAssetTimeoutMs)]);
+      try {
+        const result = kind === 'image' ? await fetchImage(url,page,signal) : await fetchPublic(url,kind,signal,page.href);
+        const file = 'item-' + index + '.bin';
+        await writeFile(join(input.jobDir,file), kind === 'image' ? result.bytes : decodeText(result.bytes,result.contentType));
+        assets.push({url:url.href,kind,file,mime:result.mime});
+      } catch { if (kind === 'image') failed++; }
+      emit({type:'progress',phase:'assets',done:++done,total:queue.length,failed});
+    }
   }));
-  return assets;
+  return {assets, incomplete:images > 0 && assets.filter(a=>a.kind==='image').length < images * .7};
 }
 
 async function fetchPageWithRetry(rawUrl, signal) {
@@ -274,45 +253,44 @@ async function fetchPageWithRetry(rawUrl, signal) {
   throw lastError;
 }
 
-async function run(input) {
-  if (input.kind === 'assets') {
-    const assets = await fetchAssetsPool(input.assets || []);
-    return { assets };
+
+export async function run(input, emit) {
+  const signal = AbortSignal.timeout(totalAssetsBudgetMs);
+  const retry = input.kind === 'assets';
+  let url = publicAddress(input.url), scan = {images:input.assets || [],styles:[]};
+  if (!retry) {
+    emit({type:'progress',phase:'html',done:0,total:1,failed:0});
+    const result = await fetchPageWithRetry(input.url, signal);
+    url = publicAddress(result.url);
+    const html = decodeText(result.bytes,result.contentType);
+    await writeFile(join(input.jobDir,'page.txt'),html);
+    scan = scanArticle(html,url);
   }
-  const result = await fetchPageWithRetry(input.url, AbortSignal.timeout(18000));
-  const html = decodeText(result.bytes, result.contentType);
-  if (input.kind === 'bundle') {
-    const assets = input.cacheAssets === false
-      ? {}
-      : await fetchAssetsPool(extractBundleCandidates(html, result.url));
-    return { url: result.url, html, assets };
-  }
-  return { url: result.url, html };
+  const pool = input.cacheAssets === false ? {assets:[]} : await fetchAssetsPool(input,url,scan,signal,emit);
+  const manifest = {retry,url:url.href,engine:'static',selector:scan.selector,assets:pool.assets};
+  await writeFile(join(input.jobDir,'manifest.json'),JSON.stringify(manifest));
+  emit({type:'done',manifestUrl:'https://capture.yams-one.example/'+input.jobId+'/manifest.json',
+    fallbackRecommended:(scan.dynamic || pool.incomplete) ? 'webview2' : undefined});
 }
 
-let input;
-try {
-  const chunks = [];
-  let length = 0;
-  for await (const chunk of process.stdin) {
-    length += chunk.length;
-    if (length > 32000) throw new Error('网页请求过大。');
-    chunks.push(chunk);
+if (process.argv[1] && /web-fetch\.mjs$/i.test(process.argv[1])) {
+  let input;
+  const emit = fields => process.stdout.write(JSON.stringify({id:input?.id,jobId:input?.jobId,...fields})+'\n');
+  try {
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of process.stdin) {
+      if ((length += chunk.length) > 64000) throw new Error('网页请求过大。');
+      chunks.push(chunk);
+    }
+    input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    await run(input,emit);
+  } catch (error) {
+    const fallback = [403,429,503,521,522,523].includes(error.statusCode) || /Fake-IP/.test(error.message);
+    emit({type:'error',error:/[\u4e00-\u9fff]/u.test(error.message) ? error.message : '网页读取失败或超时。',
+      fallbackRecommended:fallback ? 'webview2' : undefined});
+  } finally {
+    httpAgent.destroy();
+    httpsAgent.destroy();
   }
-  input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  const result = await run(input);
-  process.stdout.write(JSON.stringify({ type: 'yams-one-web-capture', id: input.id, ...result }));
-} catch (error) {
-  httpAgent.destroy();
-  httpsAgent.destroy();
-  const blocked = /HTTP (?:403|429|503|521|522|523)/.exec(error.message || '');
-  const message = ['AbortError', 'TimeoutError'].includes(error.name)
-    ? '读取网页超时，站点可能较慢，请稍后重试。'
-    : blocked
-      ? '站点拒绝了自动抓取（' + blocked[0] + '），通常是防爬或需要登录。可以稍后重试，或在浏览器打开后复制正文。'
-      : /[\u4e00-\u9fff]/u.test(error.message) ? error.message : '无法读取此网页，请检查网络及网页访问权限。';
-  process.stdout.write(JSON.stringify({ type: 'yams-one-web-capture', id: input?.id, error: message }));
-} finally {
-  httpAgent.destroy();
-  httpsAgent.destroy();
 }
