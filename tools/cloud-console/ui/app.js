@@ -54,6 +54,12 @@ function updateTopChrome() {
   }
   $('connHostLabel').textContent = d.connection.host;
   $('connMetaLabel').textContent = `${d.connection.user}@${d.connection.host} · ${d.latencyMs} ms`;
+  const repoBadge = $('repoRootBadge');
+  if (repoBadge && d.localRepoRoot) {
+    repoBadge.hidden = false;
+    repoBadge.textContent = `${d.isGitRepo ? 'Git' : '镜像'} · ${d.localRepoRoot}`;
+    repoBadge.title = `当前发布源码目录：${d.localRepoRoot}`;
+  }
   if (d.health?.ok) {
     dot.className = 'dot ok';
     pill.className = 'pill ok';

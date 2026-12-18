@@ -4,7 +4,7 @@
  * [POS]: tools/cloud-console/ui/views 总览仪表盘模块。
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
-import { esc, fmtBytes, fmtUptime } from '../state.js';
+import { $, esc, fmtBytes, fmtUptime } from '../state.js';
 import { api, showToast, withButtonBusy } from '../api.js';
 import { askConfirm } from '../modal.js';
 
@@ -17,11 +17,16 @@ export function renderOverviewView(d) {
   const blobs = d.blobs || {};
   const dne2Pct = blobs.total ? Math.round(((blobs.dne2 || 0) / blobs.total) * 100) : 0;
   const totalRecords = (d.spaces || []).reduce((acc, s) => acc + (s.recordCount || 0), 0);
-  const diskColor = disk.pct >= 90 ? 'var(--danger)' : (disk.pct >= 80 ? 'var(--warn)' : 'var(--accent)');
+  const diskColor = disk.status === 'error' ? 'var(--danger)' : (disk.status === 'warn' ? 'var(--warn)' : 'var(--accent)');
   const cats = blobs.categories || {};
   const quota = Math.max(1, d.config.quotaBytes || 1);
   const backendInSync = d.backendSync ? d.backendSync.inSync : true;
   const backendDiffCount = d.backendSync?.diffs?.length || 0;
+  const sq = d.sqlite || {};
+  const mt = d.maintenance || {};
+  const sqOk = sq.engine === 'sqlite' && sq.quickCheck === 'ok';
+  const latestBak = (mt.sqliteBackups || [])[0] || null;
+  const effWritable = d.host?.effectiveWritableBytes ?? 0;
 
   return `
     <div class="stage-inner">
@@ -32,10 +37,10 @@ export function renderOverviewView(d) {
           <div class="stat-sub">运行时长 ${fmtUptime(d.health?.uptimeSec || 0)} · 网页登录 ${d.health?.webAuthEnabled ? '已启用' : '未启用'}</div>
         </div>
         <div class="card">
-          <div class="stat-label">40G 硬盘水位</div>
-          <div class="stat-val">${disk.pct}%</div>
+          <div class="stat-label">40G 硬盘水位（5G 保护 / 8G 告警）</div>
+          <div class="stat-val" style="color:${diskColor}">${disk.pct}% <span style="font-size:0.82rem;font-weight:600">${esc(disk.statusLabel || '')}</span></div>
           <div class="bar"><i style="width:${Math.min(100, disk.pct)}%;background:${diskColor}"></i></div>
-          <div class="stat-sub">剩余 <span class="nowrap">${fmtBytes(disk.avail)}</span> / 共 <span class="nowrap">${fmtBytes(disk.total)}</span></div>
+          <div class="stat-sub">剩余 <span class="nowrap">${fmtBytes(disk.avail)}</span> · 真实可写 <span class="nowrap">${fmtBytes(effWritable)}</span></div>
         </div>
         <div class="card">
           <div class="stat-label">内存与 Swap 负载</div>
@@ -104,6 +109,27 @@ export function renderOverviewView(d) {
       <div class="card">
         <div class="card-head">
           <div>
+            <h2 class="card-title">SQLite 生产引擎 &amp; 自动巡检守护</h2>
+            <p class="card-sub">单容器 SQLite 事务存储 · 每 10 分钟健康巡检 · 每 6 小时在线快照并保留最近 28 份</p>
+          </div>
+          <div class="row-actions">
+            <span class="pill ${sqOk ? 'ok' : 'danger'}">${sq.engine === 'sqlite' ? `SQLite · ${esc(sq.quickCheck || '未知')}` : 'JSON 模式'}</span>
+            <span class="pill ${mt.timerActive ? 'ok' : 'warn'}">定时器：${mt.timerActive ? '运行中' : esc(mt.timerState || '未启用')}</span>
+            <button type="button" id="runMaintNowBtn" class="btn btn-primary btn-sm">立即巡检并备份</button>
+          </div>
+        </div>
+        <div class="grid-4">
+          <div class="row-item row-item-compact"><span>索引体积 / 强约束</span><strong class="mono">${fmtBytes(sq.dbSizeBytes || 0)} · ${sq.requireSqlite ? '锁定 SQLite' : '未锁定'}</strong></div>
+          <div class="row-item row-item-compact"><span>冲突保留表 (conflicts)</span><strong class="mono">${sq.conflictsCount || 0} 条 · ${fmtBytes(sq.conflictsBytes || 0)}</strong></div>
+          <div class="row-item row-item-compact"><span>自动快照（上限 28 份）</span><strong class="mono">${(mt.sqliteBackups || []).length} 份${latestBak ? ` · ${fmtBytes(latestBak.size)}` : ''}</strong></div>
+          <div class="row-item row-item-compact"><span>活跃登录会话</span><strong class="mono">${(d.sessions || []).length} 台设备在线</strong></div>
+        </div>
+        ${mt.timerLast || mt.timerNext ? `<div class="stat-sub" style="margin-top:8px">上次巡检：<span class="mono">${esc(mt.timerLast || '—')}</span> · 下次触发：<span class="mono">${esc(mt.timerNext || '—')}</span></div>` : ''}
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
             <h2 class="card-title">快捷状态摘要</h2>
             <p class="card-sub">主机运行时长 ${fmtUptime(d.host.uptimeSec)} · 部署目录 <code class="mono">${esc(d.connection.remoteDir)}</code></p>
           </div>
@@ -133,6 +159,19 @@ export function wireOverviewView(ctx) {
           showToast(err.message);
         }
       });
+    });
+  });
+
+  $('runMaintNowBtn')?.addEventListener('click', async () => {
+    const btn = $('runMaintNowBtn');
+    await withButtonBusy(btn, '巡检备份中…', async () => {
+      try {
+        const res = await api('/api/maintenance/run', { method: 'POST', body: '{}' });
+        showToast(res.output ? `巡检完成：${res.output.split('\n').slice(-2).join(' · ')}` : '巡检与快照校验通过');
+        await ctx.refreshOverview({ force: true });
+      } catch (err) {
+        showToast(err.message);
+      }
     });
   });
 }

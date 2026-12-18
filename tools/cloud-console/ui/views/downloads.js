@@ -63,14 +63,21 @@ export function renderDownloadsView(d) {
         </div>
 
         <div class="row-list">
-          ${(d.downloads || []).map((f) => `
+          ${(d.downloads || []).map((f) => {
+            const sha = state.dlChecksums?.[f.name] || '';
+            return `
             <div class="row-item">
               <div>
                 <strong class="mono">${esc(f.name)}</strong>
                 <small>${fmtBytes(f.size)} · 上传于 ${esc(fmtLocalTime(f.mtime, true))}</small>
+                ${sha ? `<small class="mono" style="user-select:all;color:var(--ok)">SHA-256: ${esc(sha)}</small>` : ''}
               </div>
-              <button type="button" class="btn btn-danger btn-sm" data-del-dl="${esc(f.name)}">删除</button>
-            </div>`).join('') || '<div class="stat-sub">服务器 /downloads 目录暂无安装包，上传后即可供官网凭提取码直连下载。</div>'}
+              <div class="row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-sha-dl="${esc(f.name)}">${sha ? '复制 SHA' : '校验 SHA-256'}</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-dl="${esc(f.name)}">删除</button>
+              </div>
+            </div>`;
+          }).join('') || '<div class="stat-sub">服务器 /downloads 目录暂无安装包，上传后即可供官网凭提取码直连下载。</div>'}
         </div>
       </div>
     </div>`;
@@ -168,6 +175,29 @@ export function wireDownloadsView(ctx) {
   dz?.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
   dz?.addEventListener('dragleave', () => dz.classList.remove('drag'));
   dz?.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('drag'); startUpload(e.dataTransfer?.files?.[0]); });
+
+  document.querySelectorAll('[data-sha-dl]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const name = btn.dataset.shaDl;
+      if (state.dlChecksums?.[name]) {
+        try {
+          await navigator.clipboard.writeText(state.dlChecksums[name]);
+          showToast(`已复制 ${name} 的 SHA-256`);
+        } catch { showToast('复制失败，请手动选中复制'); }
+        return;
+      }
+      await withButtonBusy(btn, '计算中…', async () => {
+        try {
+          const res = await api(`/api/downloads/checksum?name=${encodeURIComponent(name)}`);
+          state.dlChecksums[name] = res.sha256 || '';
+          showToast(`SHA-256 校验完成：${(res.sha256 || '').slice(0, 16)}…`);
+          ctx.renderStage();
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+  });
 
   document.querySelectorAll('[data-del-dl]').forEach((btn) => {
     btn.addEventListener('click', async () => {

@@ -91,6 +91,11 @@ const workFiles = [
     const ext = path.extname(name).toLowerCase();
     if (!CODE_EXT.has(ext)) return false;
     return statSync(full).size < 512 * 1024;
+  }),
+  ...walkFiles(path.join(repoRoot, 'tools/cloud-console'), (full, name) => {
+    const ext = path.extname(name).toLowerCase();
+    if (!CODE_EXT.has(ext)) return false;
+    return statSync(full).size < 512 * 1024;
   })
 ];
 
@@ -232,7 +237,7 @@ const harvestedGlobals = new Set([
   'Node', 'Element', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLButtonElement', 'HTMLCanvasElement', 'HTMLImageElement', 'HTMLMediaElement', 'HTMLVideoElement', 'HTMLDialogElement', 'SVGElement', 'DocumentFragment', 'Range', 'Selection', 'NodeFilter',
   'DOMParser', 'XMLSerializer', 'Image', 'Audio', 'Option', 'VTTCue', 'Highlight', 'MediaRecorder', 'DOMException', 'getSelection',
   'OffscreenCanvas', 'ImageBitmap', 'createImageBitmap', 'DOMPoint', 'DOMRect', 'DOMMatrix', 'Path2D',
-  'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'BroadcastChannel', 'MessageChannel', 'Worker',
+  'MutationObserver', 'ResizeObserver', 'IntersectionObserver', 'BroadcastChannel', 'MessageChannel', 'Worker', 'EventSource',
   'TextEncoder', 'TextDecoder', 'CompressionStream', 'DecompressionStream', 'ReadableStream', 'WritableStream', 'TransformStream',
   'atob', 'btoa', 'structuredClone', 'CSS', 'getComputedStyle', 'matchMedia', 'innerWidth', 'innerHeight', 'devicePixelRatio', 'scrollTo', 'open', 'print',
   'Notification', 'webkitSpeechRecognition', 'SpeechRecognition', 'Translator', 'LanguageDetector', 'showDirectoryPicker', 'showOpenFilePicker', 'showSaveFilePicker',
@@ -335,9 +340,13 @@ const esmFiles = [
   path.join(repoRoot, 'tools/sync-site-release.mjs'),
   path.join(repoRoot, 'web/dev-server.mjs'),
   ...walkFiles(path.join(repoRoot, 'web/site/scripts'), f => f.endsWith('.js') || f.endsWith('.mjs')),
-  ...walkFiles(path.join(repoRoot, 'web/app/scripts'), f => f.endsWith('.js') || f.endsWith('.mjs'))
+  ...walkFiles(path.join(repoRoot, 'web/app/scripts'), f => f.endsWith('.js') || f.endsWith('.mjs')),
+  ...walkFiles(path.join(repoRoot, 'tools/cloud-console'), (full, name) => (name.endsWith('.mjs') || name.endsWith('.js')) && name !== 'theme-init.js')
 ];
-const swScripts = [path.join(repoRoot, 'web/app/sw-dne2.js')];
+const swScripts = [
+  path.join(repoRoot, 'web/app/sw-dne2.js'),
+  path.join(repoRoot, 'tools/cloud-console/ui/theme-init.js')
+];
 const swConfig = [{
   languageOptions: {
     ecmaVersion: 'latest',

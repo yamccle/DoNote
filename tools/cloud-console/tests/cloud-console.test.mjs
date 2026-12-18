@@ -8,12 +8,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {
+  MIN_FREE_DISK_BYTES,
+  WARN_FREE_DISK_BYTES,
   buildEnvUpdateScript,
   computeBackendSyncDiff,
+  computeEffectiveWritableBytes,
   diffMaskedEnv,
+  evaluateDiskHealth,
   extractSiteConfigIcp,
   isSafeSubpath,
+  maskSessionsForConsole,
   sanitizeContainerName,
+  selectBackupsToPrune,
   transformComposeForHttps,
   updateSiteConfigIcp,
   validateConnectionConfig
@@ -134,4 +140,47 @@ test('createWebAuthVerifier 单一真源校验: 与 computeWebAuthHash 严格匹
   assert.equal(alg, 'scrypt');
   const derived = crypto.scryptSync(hash, Buffer.from(saltHex, 'hex'), 32).toString('hex');
   assert.equal(derived, expectedHex);
+});
+
+test('evaluateDiskHealth & computeEffectiveWritableBytes: 对齐服务端 5 GiB 写入保护与 8 GiB 巡检预警', () => {
+  const GiB = 1024 ** 3;
+  assert.equal(evaluateDiskHealth(3 * GiB).status, 'error');
+  assert.equal(evaluateDiskHealth(6.5 * GiB).status, 'warn');
+  assert.equal(evaluateDiskHealth(12 * GiB).status, 'ok');
+  assert.equal(MIN_FREE_DISK_BYTES, 5 * GiB);
+  assert.equal(WARN_FREE_DISK_BYTES, 8 * GiB);
+
+  // 配额剩余 5 GiB，物理盘剩余 12 GiB（减 5 GiB 保护 = 7 GiB），实际可写取较小值 5 GiB
+  assert.equal(computeEffectiveWritableBytes(25 * GiB, 20 * GiB, 12 * GiB), 5 * GiB);
+  // 配额剩余 10 GiB，物理盘仅剩 6 GiB（减 5 GiB 保护 = 1 GiB），实际可写仅 1 GiB
+  assert.equal(computeEffectiveWritableBytes(25 * GiB, 15 * GiB, 6 * GiB), 1 * GiB);
+  // 低于 5 GiB 保护线时可写为 0
+  assert.equal(computeEffectiveWritableBytes(25 * GiB, 15 * GiB, 4 * GiB), 0);
+});
+
+test('maskSessionsForConsole: 过滤过期会话并严格脱敏 tokenHash', () => {
+  const now = 1_800_000_000_000;
+  const fullHash = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  const list = maskSessionsForConsole({
+    sessions: [
+      { tokenHash: fullHash, username: 'alice', clientType: 'web', deviceName: 'Chrome', createdAt: now - 1000, lastSeenAt: now - 500, expiresAt: now + 60_000 },
+      { tokenHash: 'ffffffffffffffffffffffffffffffff', username: 'old', clientType: 'desktop', deviceName: 'Expired', createdAt: now - 9000, lastSeenAt: now - 5000, expiresAt: now - 10 }
+    ]
+  }, now);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, '0123456789ab');
+  assert.equal('tokenHash' in list[0], false, '绝不可暴露完整 tokenHash');
+  assert.equal(list[0].deviceName, 'Chrome');
+});
+
+test('selectBackupsToPrune: 按时间降序保留最新 N 份回滚备份', () => {
+  const baks = [
+    { name: '.env.bak.1', mtime: '2026-12-15T00:00:00Z' },
+    { name: '.env.bak.4', mtime: '2026-12-18T00:00:00Z' },
+    { name: '.env.bak.2', mtime: '2026-12-16T00:00:00Z' },
+    { name: '.env.bak.5', mtime: '2026-12-18T12:00:00Z' },
+    { name: '.env.bak.3', mtime: '2026-12-17T00:00:00Z' }
+  ];
+  const pruned = selectBackupsToPrune(baks, 3);
+  assert.deepEqual(pruned.map((x) => x.name), ['.env.bak.2', '.env.bak.1']);
 });

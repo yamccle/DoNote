@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 import { $, esc, fmtBytes, fmtLocalTime, state } from '../state.js';
-import { api, showToast, withButtonBusy } from '../api.js';
+import { CONSOLE_TOKEN, api, showToast, withButtonBusy } from '../api.js';
 import { askConfirm, showDiffModal } from '../modal.js';
 
 function backupKey(bk) {
@@ -16,9 +16,12 @@ export function renderStorageView(d) {
   const b = d.blobs || {};
   const dne2Pct = b.total ? ((b.dne2 || 0) / b.total) * 100 : 0;
   const backups = d.backups || [];
+  const sqliteBackups = d.maintenance?.sqliteBackups || [];
   const totalBakBytes = backups.reduce((sum, it) => sum + (Number(it.size) || 0), 0);
+  const totalSqBakBytes = sqliteBackups.reduce((sum, it) => sum + (Number(it.size) || 0), 0);
   const selectedItems = backups.filter((bk) => state.selectedBackups.has(backupKey(bk)));
   const selectedBytes = selectedItems.reduce((sum, it) => sum + (Number(it.size) || 0), 0);
+  const pruneSafeCount = Math.max(0, backups.length - 3);
   const largeDne1 = Number(b.dne1LargeCount) || 0;
 
   return `
@@ -72,12 +75,38 @@ export function renderStorageView(d) {
       <div class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">历史备份治理（${backups.length} 份 · 共 ${fmtBytes(totalBakBytes)}）</h2>
-            <p class="card-sub">支持单条勾选清理、脱敏预览 <code class="mono">.env.bak.*</code> 差异与一键回滚配置</p>
+            <h2 class="card-title">SQLite 自动定时快照（${sqliteBackups.length} / 28 份 · 共 ${fmtBytes(totalSqBakBytes)}）</h2>
+            <p class="card-sub">目录 <code class="mono">${esc(d.connection.remoteDir)}/backups/sqlite/</code> · 每 6 小时经 <code class="mono">PRAGMA quick_check</code> 与全量附件存在性校验后自动轮转</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" id="storageRunMaintBtn" class="btn btn-secondary btn-sm">立即触发巡检备份</button>
+            ${sqliteBackups.length ? `<a class="btn btn-primary btn-sm" href="/api/snapshot/sqlite?token=${encodeURIComponent(CONSOLE_TOKEN)}">下载最新 .sqlite</a>` : ''}
+          </div>
+        </div>
+        <div class="row-list">
+          ${sqliteBackups.slice(0, 8).map((sb) => `
+            <div class="row-item row-item-compact">
+              <div>
+                <strong class="mono">${esc(sb.name)}</strong>
+                <small>${fmtBytes(sb.size)} · ${esc(fmtLocalTime(sb.mtime, true))}</small>
+              </div>
+              <a class="btn btn-secondary btn-sm" href="/api/snapshot/sqlite?name=${encodeURIComponent(sb.name)}&token=${encodeURIComponent(CONSOLE_TOKEN)}">下载副本</a>
+            </div>`).join('') || '<div class="stat-sub">暂无自动 SQLite 备份，点击右上角可立即生成并校验。</div>'}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">历史配置备份治理（${backups.length} 份 · 共 ${fmtBytes(totalBakBytes)}）</h2>
+            <p class="card-sub">支持单条勾选清理、保留最近 3 份安全清理、脱敏预览 <code class="mono">.env.bak.*</code> 差异与一键回滚配置</p>
           </div>
           <div class="row-actions">
             <button type="button" id="cleanSelectedBaksBtn" class="btn btn-secondary btn-sm" ${selectedItems.length ? '' : 'disabled'}>
               清理已选（${selectedItems.length} 份 · ${fmtBytes(selectedBytes)}）
+            </button>
+            <button type="button" id="pruneKeep3Btn" class="btn btn-secondary btn-sm" ${pruneSafeCount ? '' : 'disabled'}>
+              安全清理（留最新 3 份）
             </button>
             <button type="button" id="cleanAllBaksBtn" class="btn btn-danger btn-sm" ${backups.length ? '' : 'disabled'}>
               一键清理全部
@@ -138,6 +167,24 @@ export function wireStorageView(ctx) {
   $('cleanSelectedBaksBtn')?.addEventListener('click', () => {
     const items = (state.data?.backups || []).filter((bk) => state.selectedBackups.has(backupKey(bk)));
     runCleanup($('cleanSelectedBaksBtn'), items, items.map((i) => i.name).join('\n'));
+  });
+
+  $('pruneKeep3Btn')?.addEventListener('click', () => {
+    const sorted = [...(state.data?.backups || [])].sort((a, b) => String(b.mtime || '').localeCompare(String(a.mtime || '')));
+    const older = sorted.slice(3);
+    runCleanup($('pruneKeep3Btn'), older, `保留最新 3 份可回滚备份，清理更早的 ${older.length} 份：\n` + older.map((i) => i.name).join('\n'));
+  });
+
+  $('storageRunMaintBtn')?.addEventListener('click', async () => {
+    await withButtonBusy($('storageRunMaintBtn'), '巡检备份中…', async () => {
+      try {
+        const res = await api('/api/maintenance/run', { method: 'POST', body: '{}' });
+        showToast(res.output ? `巡检完成：${res.output.split('\n').slice(-2).join(' · ')}` : 'SQLite 巡检与备份校验通过');
+        await ctx.refreshOverview({ force: true });
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
   });
 
   $('cleanAllBaksBtn')?.addEventListener('click', () => {

@@ -178,6 +178,11 @@ const inspHtml = viewsMod.renderInspectorHtml(webRec, {
 assert.ok(inspHtml.includes('已隐藏 1 张网页/文档内嵌配图'), 'webRole=asset image must fold into hidden companion block');
 assert.ok(inspHtml.includes('ENOB = (SINAD - 1.76) / 6.02'), 'webAnnotations must display in synced annotations panel');
 
+const part = viewsMod.partitionRecordAttachments(webRec);
+assert.equal(part.primaryEntries.length, 2, 'article and snapshot must stay in primaryEntries');
+assert.equal(part.companionEntries.length, 1, 'webRole=asset must be partitioned into companionEntries');
+assert.equal(viewsMod.countRecordAnnotations(webRec, { annotations: new Map(), mdAnnotations: new Map() }), 1);
+
 const assetKeys = mdResMod.collectWebAssetKeys('<p><img data-web-asset="0123456789abcdef"><img data-web-asset="fedcba9876543210"><img data-web-asset="0123456789abcdef"></p>');
 assert.deepEqual(assetKeys, ['0123456789abcdef', 'fedcba9876543210']);
 

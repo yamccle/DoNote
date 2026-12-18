@@ -627,9 +627,55 @@ export function filterDashRecords(state) {
     .slice(0, 15);
 }
 
+export function partitionRecordAttachments(rec) {
+  const atts = rec?.attachments || [];
+  const isDocHost = (a) => /\.(md|markdown|pptx?)$/i.test(a?.name || '') || /markdown|presentation|powerpoint/i.test(a?.mime || '');
+  const isImgAtt = (a) => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(a?.name || '');
+  const docHosts = atts.filter(isDocHost);
+  const docIds = new Set(docHosts.map((a) => a.id));
+  const bodyHaystack = String(rec?.bodyHtml || '') + '\n' + String(rec?.body || '');
+  const primaryEntries = [];
+  const companionEntries = [];
+  atts.forEach((att, idx) => {
+    const entry = { att, idx };
+    if (att?.webRole === 'asset') { companionEntries.push(entry); return; }
+    if (!isImgAtt(att)) { primaryEntries.push(entry); return; }
+    if (att.inlineImage === true || (att.companionOf && docIds.has(att.companionOf))) { companionEntries.push(entry); return; }
+    if (docHosts.length > 0) {
+      const nameLower = String(att.name || '').toLowerCase();
+      if ((att.id && bodyHaystack.includes(att.id)) || (nameLower && bodyHaystack.toLowerCase().includes(nameLower)) || att.sourcePath) {
+        companionEntries.push(entry);
+        return;
+      }
+    }
+    primaryEntries.push(entry);
+  });
+  return { atts, primaryEntries, companionEntries };
+}
+
+export function countRecordAnnotations(rec, state) {
+  if (!rec) return 0;
+  let total = 0;
+  for (const att of rec.attachments || []) {
+    const mdBundle = state?.mdAnnotations?.get(att.id);
+    if (Array.isArray(mdBundle?.marks)) total += mdBundle.marks.length;
+    const pdfBundle = state?.annotations?.get(att.id);
+    if (Array.isArray(pdfBundle?.marks)) {
+      for (const m of pdfBundle.marks) {
+        if (m?.kind === 'pen' && !String(m.note || '').trim()) continue;
+        total++;
+      }
+    }
+  }
+  for (const wa of rec.webAnnotations || []) {
+    if (wa && (wa.quote || wa.note)) total++;
+  }
+  return total;
+}
+
 export function renderInspectorHtml(rec, state) {
   if (!rec) return '';
-  const atts = rec.attachments || [];
+  const { atts, primaryEntries, companionEntries } = partitionRecordAttachments(rec);
   const imgAtts = atts.filter((a) => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(a?.name || ''));
   const unlockedImages = imgAtts.filter((a) => state.unlockedAttKeys?.has(String(a.id || a.sha256 || a.e2eeBlob?.cipherSha256 || a.name || ''))).length;
 
@@ -640,29 +686,6 @@ export function renderInspectorHtml(rec, state) {
         </button>
       </div>`
     : '';
-
-  const isDocHost = (a) => /\.(md|markdown|pptx?)$/i.test(a?.name || '') || /markdown|presentation|powerpoint/i.test(a?.mime || '');
-  const isImgAtt = (a) => /^image\//i.test(a?.mime || '') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(a?.name || '');
-  const docHosts = atts.filter(isDocHost);
-  const docIds = new Set(docHosts.map((a) => a.id));
-  const bodyHaystack = String(rec.bodyHtml || '') + '\n' + String(rec.body || '');
-  const indexed = atts.map((att, idx) => ({ att, idx }));
-  const primaryEntries = [];
-  const companionEntries = [];
-  for (const entry of indexed) {
-    const { att } = entry;
-    if (att?.webRole === 'asset') { companionEntries.push(entry); continue; }
-    if (!isImgAtt(att)) { primaryEntries.push(entry); continue; }
-    if (att.inlineImage === true || (att.companionOf && docIds.has(att.companionOf))) { companionEntries.push(entry); continue; }
-    if (docHosts.length > 0) {
-      const nameLower = String(att.name || '').toLowerCase();
-      if ((att.id && bodyHaystack.includes(att.id)) || (nameLower && bodyHaystack.toLowerCase().includes(nameLower)) || att.sourcePath) {
-        companionEntries.push(entry);
-        continue;
-      }
-    }
-    primaryEntries.push(entry);
-  }
   const renderAttMini = ({ att, idx }) => {
     const key = String(att.id || att.sha256 || att.e2eeBlob?.cipherSha256 || att.name || '');
     const isActive = state.activeAttKey === key;

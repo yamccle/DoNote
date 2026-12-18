@@ -378,7 +378,8 @@ const docCtrl = createDocumentController({
   destroyActivePdfReader,
   setActivePdfReader: (r) => { activePdfReader = r; },
   setSidebarCollapsed,
-  setInspectorOpen
+  setInspectorOpen,
+  toggleInspector: () => setInspectorOpen(!state.inspectorOpen)
 });
 
 function renderAll() {
@@ -389,6 +390,12 @@ function renderAll() {
   const activeRec = isDocTab ? state.records.find((r) => r.id === state.activeTabId) : null;
 
   $('toggleInspectorBtn').hidden = !activeRec;
+  const badgeEl = $('inspectorBadge');
+  if (badgeEl) {
+    const attCount = activeRec?.attachments?.length || 0;
+    badgeEl.hidden = !activeRec || attCount === 0;
+    badgeEl.textContent = String(attCount > 99 ? '99+' : attCount);
+  }
   syncInspectorDom();
 
   if (activeRec) {

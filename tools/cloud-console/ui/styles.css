@@ -161,7 +161,7 @@ button { cursor: pointer; background: none; border: 0; }
 
 .pill {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
-  font-size: 0.74rem; font-weight: 620; background: var(--surface-soft); color: var(--ink-2); white-space: nowrap;
+  font-size: 0.75rem; font-weight: 620; background: var(--surface-soft); color: var(--ink-2); white-space: nowrap;
 }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
@@ -251,7 +251,13 @@ button { cursor: pointer; background: none; border: 0; }
 .diff-table th, .diff-table td, .audit-table th, .audit-table td {
   text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top;
 }
-.diff-table th, .audit-table th { font-size: 0.74rem; color: var(--muted); font-weight: 600; background: var(--paper); }
+.diff-table th, .audit-table th { font-size: 0.75rem; color: var(--muted); font-weight: 600; background: var(--paper); }
+.repo-badge {
+  margin-top: 6px; padding: 5px 9px; border-radius: 8px;
+  font-size: 0.75rem; font-family: var(--font-mono); color: var(--muted);
+  background: var(--surface-soft); border: 1px solid var(--line);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .diff-row-changed { background: var(--warn-soft); }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 

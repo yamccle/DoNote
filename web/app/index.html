@@ -48,7 +48,7 @@
         <div class="field">
           <label for="passwordInput">密码（即 E2EE 加密口令）</label>
           <input id="passwordInput" name="password" class="input" type="password" required placeholder="输入同步加密口令" autocomplete="current-password" />
-          <div class="field-hint">连续输错 5 次将锁定来源 IP 30 分钟；登录后 60 分钟内刷新页面免重复验证，点击「锁定」或关闭标签页立即清空密钥。</div>
+          <div class="field-hint">连续输错 5 次将锁定来源 IP 30 分钟；登录后 3 小时内刷新页面免重复验证，点击「锁定」或关闭标签页立即清空密钥。</div>
         </div>
 
         <details class="advanced-box">
@@ -161,8 +161,9 @@
           <span class="kbd">Ctrl+K</span>
         </button>
 
-        <button id="toggleInspectorBtn" class="icon-btn" type="button" title="批注与附件侧栏" hidden>
+        <button id="toggleInspectorBtn" class="icon-btn inspector-toggle-btn" type="button" title="批注与附件侧栏" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M15 3v18"></path></svg>
+          <span id="inspectorBadge" class="icon-badge" hidden>0</span>
         </button>
 
         <button id="colorModeBtn" class="color-mode-btn" type="button" title="切换三档语义色彩强度（克制 / 清晰 / 鲜明）">色度：清晰</button>

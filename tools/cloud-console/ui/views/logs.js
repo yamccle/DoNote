@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 import { $, esc, fmtLocalTime, state } from '../state.js';
-import { CONSOLE_TOKEN } from '../api.js';
+import { CONSOLE_TOKEN, api, showToast, withButtonBusy } from '../api.js';
 
 export function closeLogStream() {
   if (state.logEs) {
@@ -21,7 +21,7 @@ export function renderLogLines() {
   const q = state.logFilter.trim().toLowerCase();
   const filtered = q ? state.logLines.filter((l) => l.toLowerCase().includes(q)) : state.logLines;
   term.textContent = filtered.length ? filtered.join('\n') : '（暂无匹配日志）';
-  term.scrollTop = term.scrollHeight;
+  if (state.logAutoScroll) term.scrollTop = term.scrollHeight;
 }
 
 export function connectLogStream() {
@@ -68,6 +68,7 @@ export function renderLogsView(d) {
           <div class="logs-toolbar-group">
             <div class="tab-bar" role="tablist">
               <button type="button" class="tab-btn ${state.logTab === 'stream' ? 'active' : ''}" data-log-tab="stream">实时容器日志</button>
+              <button type="button" class="tab-btn ${state.logTab === 'maintenance' ? 'active' : ''}" data-log-tab="maintenance">巡检与备份日志</button>
               <button type="button" class="tab-btn ${state.logTab === 'audit' ? 'active' : ''}" data-log-tab="audit">同步审计记录（${audit.length}）</button>
             </div>
             ${state.logTab === 'stream' ? `
@@ -75,15 +76,23 @@ export function renderLogsView(d) {
                 <option value="donote-sync" ${state.logContainer === 'donote-sync' ? 'selected' : ''}>donote-sync（同步主服务）</option>
                 <option value="donote-caddy" ${state.logContainer === 'donote-caddy' ? 'selected' : ''}>donote-caddy（HTTPS 网关）</option>
               </select>
-              <input id="logFilterInput" class="input" type="search" value="${esc(state.logFilter)}" placeholder="关键词过滤（如 401 / 429 / login）…" style="width:220px" />
-              <button type="button" id="reconnectLogBtn" class="btn btn-secondary">重新拉取日志</button>
-            ` : ''}
+              <input id="logFilterInput" class="input" type="search" value="${esc(state.logFilter)}" placeholder="关键词过滤（如 401 / 429 / login）…" style="width:200px" />
+              <label class="auto-refresh-toggle" title="新日志到达时自动滚到底部"><input id="logAutoScrollChk" type="checkbox" ${state.logAutoScroll ? 'checked' : ''} /><span>自动滚底</span></label>
+              <button type="button" id="clearLogBtn" class="btn btn-secondary btn-sm">清空</button>
+              <button type="button" id="exportLogBtn" class="btn btn-secondary btn-sm">导出 .log</button>
+              <button type="button" id="reconnectLogBtn" class="btn btn-secondary btn-sm">重连</button>
+            ` : (state.logTab === 'maintenance' ? '<button type="button" id="refreshMaintLogsBtn" class="btn btn-secondary btn-sm">刷新巡检日志</button>' : '')}
           </div>
-          <a id="downloadStateLink" class="btn btn-primary" href="/api/snapshot/state?token=${encodeURIComponent(CONSOLE_TOKEN)}">下载 state.json 索引快照</a>
+          <div class="row-actions">
+            <a id="downloadSqliteLink" class="btn btn-secondary" href="/api/snapshot/sqlite?token=${encodeURIComponent(CONSOLE_TOKEN)}">下载最新 state.sqlite</a>
+            <a id="downloadStateLink" class="btn btn-primary" href="/api/snapshot/state?token=${encodeURIComponent(CONSOLE_TOKEN)}">下载 state.json 索引</a>
+          </div>
         </div>
 
         ${state.logTab === 'stream' ? `
           <pre id="logTerminal" class="terminal">正在连接实时日志流…</pre>
+        ` : (state.logTab === 'maintenance' ? `
+          <pre id="maintLogTerminal" class="terminal">${esc(state.maintLogs || (state.maintLoading ? '正在拉取 donote-maintenance.service 巡检与备份日志…' : '（暂无巡检日志）'))}</pre>
         ` : `
           <div class="table-wrap">
             <table class="audit-table">
@@ -99,12 +108,30 @@ export function renderLogsView(d) {
               </tbody>
             </table>
           </div>
-        `}
+        `)}
       </div>
     </div>`;
 }
 
 export function wireLogsView(ctx) {
+  const loadMaintLogs = async (btn = null) => {
+    const run = async () => {
+      state.maintLoading = true;
+      try {
+        const res = await api('/api/maintenance/logs?lines=100');
+        state.maintLogs = res.logs || '（暂无巡检日志）';
+      } catch (err) {
+        state.maintLogs = `[拉取失败] ${err.message}`;
+      } finally {
+        state.maintLoading = false;
+        const term = $('maintLogTerminal');
+        if (term) term.textContent = state.maintLogs;
+      }
+    };
+    if (btn) await withButtonBusy(btn, '刷新中…', run);
+    else await run();
+  };
+
   document.querySelectorAll('[data-log-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.logTab = btn.dataset.logTab;
@@ -122,7 +149,32 @@ export function wireLogsView(ctx) {
       state.logFilter = e.target.value;
       renderLogLines();
     });
+    $('logAutoScrollChk')?.addEventListener('change', (e) => {
+      state.logAutoScroll = !!e.target.checked;
+      if (state.logAutoScroll) renderLogLines();
+    });
+    $('clearLogBtn')?.addEventListener('click', () => {
+      state.logLines = [];
+      renderLogLines();
+    });
+    $('exportLogBtn')?.addEventListener('click', () => {
+      const q = state.logFilter.trim().toLowerCase();
+      const lines = q ? state.logLines.filter((l) => l.toLowerCase().includes(q)) : state.logLines;
+      const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = u;
+      a.download = `${state.logContainer}-${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)}.log`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(u); } catch {} }, 30000);
+      showToast(`已导出 ${lines.length} 行日志`);
+    });
     $('reconnectLogBtn')?.addEventListener('click', connectLogStream);
     connectLogStream();
+  } else if (state.logTab === 'maintenance') {
+    $('refreshMaintLogsBtn')?.addEventListener('click', () => loadMaintLogs($('refreshMaintLogsBtn')));
+    loadMaintLogs();
   }
 }

@@ -223,14 +223,14 @@ export function syncLocalDirOverSsh(conn, localDir, remoteTargetDir, { timeoutMs
       return reject(new Error('远端目标目录路径不合法。'));
     }
 
-    const tar = spawn('tar', ['-cf', '-', '-C', localDir, '.'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const tar = spawn('tar', ['-czf', '-', '--exclude=AGENTS.md', '-C', localDir, '.'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const remoteCmd = [
       'set -euo pipefail',
       `INCOMING=${shellSingleQuote(safeDir + '.incoming')}`,
       `PREV=${shellSingleQuote(safeDir + '.prev')}`,
       `TARGET=${shellSingleQuote(safeDir)}`,
       'rm -rf "$INCOMING" && mkdir -p "$INCOMING"',
-      'tar -xf - -C "$INCOMING"',
+      'tar -xzf - -C "$INCOMING"',
       'chmod -R a+rX "$INCOMING"',
       'rm -rf "$PREV"',
       'if [ -d "$TARGET" ]; then mv "$TARGET" "$PREV"; fi',

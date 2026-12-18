@@ -23,6 +23,7 @@ import {
   validateConnectionConfig
 } from './config-utils.mjs';
 import { fetchOverview, runDeployPreflight } from './ops-probe.mjs';
+import { handleMaintenanceApi } from './ops-maintenance.mjs';
 import {
   DEFAULT_CONNECTION,
   loadConnectionConfig,
@@ -600,6 +601,9 @@ docker ps --filter name=donote- --format "{{.Names}} {{.Status}}"
     const { stdout } = await runSshScript(conn, `docker logs --tail ${tail} ${container} 2>&1 || echo "容器 ${container} 尚未启动"`, { timeoutMs: 15000 });
     return { ok: true, container, logs: stdout };
   }
+
+  const maintResult = await handleMaintenanceApi(req, res, url, readJsonBody, { conn, withRemoteWriteLock });
+  if (maintResult !== undefined) return maintResult;
 
   throw Object.assign(new Error('接口不存在'), { status: 404 });
 }

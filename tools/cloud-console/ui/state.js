@@ -24,12 +24,16 @@ export const state = {
   preflight: null,
   preflightLoading: false,
   selectedBackups: new Set(),
-  logTab: 'stream', // 'stream' | 'audit'
+  logTab: 'stream', // 'stream' | 'audit' | 'maintenance'
   logContainer: 'donote-sync',
   logFilter: '',
   logLines: [],
+  logAutoScroll: true,
   logEs: null,
   logClosedIntentionally: false,
+  maintLogs: '',
+  maintLoading: false,
+  dlChecksums: {},
   activeUploadJob: null,
   autoRefresh: false
 };

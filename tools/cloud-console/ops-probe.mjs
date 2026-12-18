@@ -11,9 +11,13 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
+  MIN_FREE_DISK_BYTES,
   SYNC_SERVER_MANAGED_FILES,
   computeBackendSyncDiff,
+  computeEffectiveWritableBytes,
+  evaluateDiskHealth,
   extractSiteConfigIcp,
+  maskSessionsForConsole,
   shellSingleQuote
 } from './config-utils.mjs';
 import { runSshScript } from './ssh-runner.mjs';
@@ -42,6 +46,22 @@ export async function readLocalSiteIcp(repoRoot) {
   }
 }
 
+export async function readLocalWebMeta(repoRoot) {
+  let siteTag = '';
+  let siteVersion = '';
+  let appIndexHash = '';
+  try {
+    const rel = JSON.parse(await fsp.readFile(path.join(repoRoot, 'web', 'site', 'releases.json'), 'utf8'));
+    siteTag = String(rel?.latestTag || '');
+    siteVersion = String(rel?.latestVersion || '');
+  } catch {}
+  try {
+    const raw = (await fsp.readFile(path.join(repoRoot, 'web', 'app', 'index.html'), 'utf8')).replace(/\r\n/g, '\n');
+    appIndexHash = crypto.createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 12);
+  } catch {}
+  return { siteTag, siteVersion, appIndexHash };
+}
+
 export async function fetchOverview(conn, { repoRoot, activeJobs = [] }) {
   const t0 = Date.now();
   const dir = conn.remoteDir;
@@ -54,6 +74,17 @@ const LARGE_THRESHOLD = 8 * 1024 * 1024;
 (async () => {
 const out = {
   configuredQuota: Number(process.env.DONOTE_SYNC_ACCOUNT_QUOTA_BYTES) || 0,
+  configuredMinFree: Number(process.env.DONOTE_MIN_FREE_BYTES) || 0,
+  sqlite: {
+    engine: 'json',
+    requireSqlite: process.env.DONOTE_REQUIRE_SQLITE === '1',
+    hasMarker: false,
+    dbSizeBytes: 0,
+    quickCheck: '',
+    conflictsCount: 0,
+    conflictsBytes: 0
+  },
+  sessionsRaw: [],
   spaces: [],
   audit: [],
   blobs: {
@@ -65,8 +96,34 @@ const out = {
   backups: [],
   downloads: []
 };
+const sqlitePath = path.join(dataDir, 'state.sqlite');
+out.sqlite.hasMarker = fs.existsSync(path.join(dataDir, '.sqlite-required'));
+if (fs.existsSync(sqlitePath)) {
+  out.sqlite.engine = 'sqlite';
+  try { out.sqlite.dbSizeBytes = fs.statSync(sqlitePath).size; } catch {}
+  try {
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(sqlitePath, { readOnly: true });
+    try {
+      const qc = db.prepare('PRAGMA quick_check').get();
+      out.sqlite.quickCheck = String(qc?.quick_check || '');
+      const cf = db.prepare('SELECT count(*) AS cnt, coalesce(sum(length(CAST(payload AS BLOB))),0) AS bytes FROM conflicts').get();
+      out.sqlite.conflictsCount = Number(cf?.cnt || 0);
+      out.sqlite.conflictsBytes = Number(cf?.bytes || 0);
+    } finally { db.close(); }
+  } catch (e) {
+    out.sqlite.quickCheck = 'error: ' + String(e?.message || 'probe failed').slice(0, 80);
+  }
+}
 try {
-  const st = fs.existsSync(path.join(dataDir,'state.sqlite')) && fs.existsSync('/app/state-store.mjs')
+  const sessFile = path.join(dataDir, 'sessions.json');
+  if (fs.existsSync(sessFile)) {
+    const parsedSess = JSON.parse(fs.readFileSync(sessFile, 'utf8'));
+    out.sessionsRaw = Array.isArray(parsedSess?.sessions) ? parsedSess.sessions : [];
+  }
+} catch {}
+try {
+  const st = fs.existsSync(sqlitePath) && fs.existsSync('/app/state-store.mjs')
     ? await (await import('/app/state-store.mjs')).exportState(dataDir)
     : JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
   for (const [id, sp] of Object.entries(st.syncSpaces || {})) {
@@ -176,8 +233,23 @@ SITE_EXISTS=0
 [ -f "$DIR/site/index.html" ] && SITE_EXISTS=1 || true
 WEBAPP_EXISTS=0
 [ -f "$DIR/web-app/index.html" ] && WEBAPP_EXISTS=1 || true
+REMOTE_SITE_TAG=""
+REMOTE_SITE_VER=""
+if [ -f "$DIR/site/releases.json" ]; then
+  REMOTE_SITE_TAG=$(grep -oE '"latestTag"[[:space:]]*:[[:space:]]*"[^"]*"' "$DIR/site/releases.json" | head -n 1 | cut -d'"' -f4 || true)
+  REMOTE_SITE_VER=$(grep -oE '"latestVersion"[[:space:]]*:[[:space:]]*"[^"]*"' "$DIR/site/releases.json" | head -n 1 | cut -d'"' -f4 || true)
+fi
+REMOTE_APP_HASH=""
+if [ -f "$DIR/web-app/index.html" ]; then
+  REMOTE_APP_HASH=$(tr -d '\\r' < "$DIR/web-app/index.html" | sha256sum | awk '{print substr($1,1,12)}' || true)
+fi
 CADDY_IMAGE_READY=0
 docker image inspect caddy:2-alpine >/dev/null 2>&1 && CADDY_IMAGE_READY=1 || true
+TIMER_ACTIVE=$(systemctl is-active donote-maintenance.timer 2>/dev/null || echo "inactive")
+TIMER_NEXT=$(systemctl show donote-maintenance.timer -p NextElapseUSecRealtime --value 2>/dev/null || true)
+TIMER_LAST=$(systemctl show donote-maintenance.timer -p LastTriggerUSec --value 2>/dev/null || true)
+SQLITE_BAKS=$(stat -c '%n|%s|%Y' "$DIR"/backups/sqlite/donote-*.sqlite 2>/dev/null || true)
+MIN_FREE_ENV=$(grep -E '^DONOTE_MIN_FREE_BYTES=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
 
 PROBE_CODE=$(echo ${shellSingleQuote(probeB64)} | base64 -d)
 if docker ps --filter "name=^donote-sync$" --filter "status=running" --format '{{.Names}}' | grep -q '^donote-sync$'; then
@@ -217,6 +289,13 @@ echo "CADDY_ENABLED=$CADDY_ENABLED"
 echo "CADDY_IMAGE_READY=$CADDY_IMAGE_READY"
 echo "SITE_EXISTS=$SITE_EXISTS"
 echo "WEBAPP_EXISTS=$WEBAPP_EXISTS"
+echo "REMOTE_SITE_TAG=$REMOTE_SITE_TAG"
+echo "REMOTE_SITE_VER=$REMOTE_SITE_VER"
+echo "REMOTE_APP_HASH=$REMOTE_APP_HASH"
+echo "TIMER_ACTIVE=$TIMER_ACTIVE"
+echo "TIMER_NEXT=$TIMER_NEXT"
+echo "TIMER_LAST=$TIMER_LAST"
+echo "MIN_FREE_ENV=$MIN_FREE_ENV"
 echo '<<<DOCKER>>>'
 printf '%s\\n' "$DOCKER_PS"
 echo '<<<HEALTH>>>'
@@ -225,14 +304,17 @@ echo '<<<DATA>>>'
 printf '%s\\n' "$DATA_JSON"
 echo '<<<ENVBAKS>>>'
 printf '%s\\n' "$ENV_BAKS"
+echo '<<<SQLITEBAKS>>>'
+printf '%s\\n' "$SQLITE_BAKS"
 echo '<<<HASHES>>>'
 printf '%s' "$REMOTE_HASHES"
 `;
 
-  const [{ stdout }, localHashes, localIcp] = await Promise.all([
+  const [{ stdout }, localHashes, localIcp, localWeb] = await Promise.all([
     runSshScript(conn, script, { timeoutMs: 30000 }),
     computeLocalSyncHashes(repoRoot),
-    readLocalSiteIcp(repoRoot)
+    readLocalSiteIcp(repoRoot),
+    readLocalWebMeta(repoRoot)
   ]);
   const latencyMs = Date.now() - t0;
 
@@ -267,7 +349,7 @@ printf '%s' "$REMOTE_HASHES"
   let data = { spaces: [], audit: [], blobs: {}, backups: [], downloads: [] };
   try { data = JSON.parse(section('DATA', 'ENVBAKS') || '{}'); } catch {}
 
-  const envBackups = section('ENVBAKS', 'HASHES').split('\n').filter(Boolean).map((line) => {
+  const envBackups = section('ENVBAKS', 'SQLITEBAKS').split('\n').filter(Boolean).map((line) => {
     const [full, sz, epochSec] = line.split('|');
     const sec = Number(epochSec) || 0;
     return {
@@ -277,6 +359,16 @@ printf '%s' "$REMOTE_HASHES"
       mtime: sec ? new Date(sec * 1000).toISOString() : ''
     };
   });
+
+  const sqliteBackups = section('SQLITEBAKS', 'HASHES').split('\n').filter(Boolean).map((line) => {
+    const [full, sz, epochSec] = line.split('|');
+    const sec = Number(epochSec) || 0;
+    return {
+      name: path.posix.basename(full || ''),
+      size: Number(sz) || 0,
+      mtime: sec ? new Date(sec * 1000).toISOString() : ''
+    };
+  }).sort((a, b) => String(b.mtime || '').localeCompare(String(a.mtime || '')));
 
   const remoteHashes = {};
   for (const line of section('HASHES', null).split('\n').filter(Boolean)) {
@@ -288,11 +380,20 @@ printf '%s' "$REMOTE_HASHES"
   const envPass = (meta.ENV_PASSCODE || '').trim();
   const effectivePasscode = filePass || envPass;
   const passcodeSource = filePass ? 'file' : (envPass ? 'env' : 'none');
+  const quotaBytes = Number(data.configuredQuota) || Number(meta.QUOTA_BYTES) || 26843545600;
+  const minFreeBytes = Number(data.configuredMinFree) || Number(meta.MIN_FREE_ENV) || MIN_FREE_DISK_BYTES;
+  const diskAvailNum = Number(diskAvail) || 0;
+  const totalBlobBytes = Number(data.blobs?.totalBytes) || 0;
+  const diskHealth = evaluateDiskHealth(diskAvailNum, minFreeBytes);
+  const effectiveWritableBytes = computeEffectiveWritableBytes(quotaBytes, totalBlobBytes, diskAvailNum, minFreeBytes);
+  const sessions = maskSessionsForConsole(data.sessionsRaw || []);
 
   return {
     ok: true,
     checkedAt: new Date().toISOString(),
     latencyMs,
+    localRepoRoot: repoRoot,
+    isGitRepo: fs.existsSync(path.join(repoRoot, '.git')),
     connection: { host: conn.host, user: conn.user, port: conn.port, remoteDir: conn.remoteDir },
     host: {
       uptimeSec: Number(meta.HOST_UPTIME) || 0,
@@ -303,17 +404,42 @@ printf '%s' "$REMOTE_HASHES"
       disk: {
         total: Number(diskTotal) || 0,
         used: Number(diskUsed) || 0,
-        avail: Number(diskAvail) || 0,
-        pct: parseInt(diskPctStr || '0', 10) || 0
-      }
+        avail: diskAvailNum,
+        pct: parseInt(diskPctStr || '0', 10) || 0,
+        status: diskHealth.status,
+        statusLabel: diskHealth.label,
+        statusDetail: diskHealth.detail
+      },
+      minFreeBytes,
+      effectiveWritableBytes
     },
     containers,
     health,
+    sqlite: data.sqlite || { engine: 'json', requireSqlite: false, hasMarker: false, dbSizeBytes: 0, quickCheck: '', conflictsCount: 0, conflictsBytes: 0 },
+    maintenance: {
+      timerActive: meta.TIMER_ACTIVE === 'active',
+      timerState: meta.TIMER_ACTIVE || 'unknown',
+      timerNext: meta.TIMER_NEXT || '',
+      timerLast: meta.TIMER_LAST || '',
+      sqliteBackups
+    },
+    sessions,
+    webSync: {
+      localSiteTag: localWeb.siteTag,
+      localSiteVersion: localWeb.siteVersion,
+      remoteSiteTag: meta.REMOTE_SITE_TAG || '',
+      remoteSiteVersion: meta.REMOTE_SITE_VER || '',
+      siteInSync: Boolean(localWeb.siteTag && meta.REMOTE_SITE_TAG === localWeb.siteTag && meta.REMOTE_SITE_VER === localWeb.siteVersion),
+      localAppHash: localWeb.appIndexHash,
+      remoteAppHash: meta.REMOTE_APP_HASH || '',
+      appInSync: Boolean(localWeb.appIndexHash && meta.REMOTE_APP_HASH === localWeb.appIndexHash)
+    },
     config: {
       webUser: meta.WEB_USER || '',
       hasVerifier: meta.HAS_VERIFIER === '1',
       corsOrigins: meta.CORS_ORIGINS || 'https://app.donote.top',
-      quotaBytes: Number(data.configuredQuota) || Number(meta.QUOTA_BYTES) || 26843545600,
+      quotaBytes,
+      minFreeBytes,
       tokenMask: meta.TOKEN_MASK || '',
       passcode: effectivePasscode,
       passcodeSource,
@@ -346,11 +472,18 @@ PORT80=$(ss -tlnp 2>/dev/null | grep -E ':80\\b' | head -n 1 || true)
 PORT443=$(ss -tlnp 2>/dev/null | grep -E ':443\\b' | head -n 1 || true)
 CORS=$(grep -E '^DONOTE_SYNC_CORS_ORIGINS=' "$DIR/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
 DISK_AVAIL=$(df -B1 "$DIR" 2>/dev/null | tail -n 1 | awk '{print $4}' || echo 0)
+MIN_FREE=$(grep -E '^DONOTE_MIN_FREE_BYTES=' "$DIR/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\\r' || true)
+SQLITE_OK="missing"
+if [ -f "$DIR/data/state.sqlite" ]; then
+  SQLITE_OK=$(docker exec donote-sync node --input-type=module -e "import {DatabaseSync} from 'node:sqlite';const d=new DatabaseSync('/data/state.sqlite',{readOnly:true});console.log(d.prepare('PRAGMA quick_check').get()?.quick_check||'err');d.close();" 2>/dev/null || echo "err")
+fi
 echo "CADDY_IMG=$CADDY_IMG"
 echo "PORT80=$PORT80"
 echo "PORT443=$PORT443"
 echo "CORS=$CORS"
 echo "DISK_AVAIL=$DISK_AVAIL"
+echo "MIN_FREE=$MIN_FREE"
+echo "SQLITE_OK=$SQLITE_OK"
 echo "<<<DNS>>>"
 ${dnsBash}
 `;
@@ -388,15 +521,28 @@ ${dnsBash}
   const cors = kv.CORS || '';
   const hasDevCors = /(127\.0\.0\.1|localhost)/i.test(cors);
   const diskAvail = Number(kv.DISK_AVAIL) || 0;
+  const minFree = Number(kv.MIN_FREE) || MIN_FREE_DISK_BYTES;
+  const diskCheck = evaluateDiskHealth(diskAvail, minFree);
   const caddyReady = kv.CADDY_IMG === '1';
+  const sqliteOk = String(kv.SQLITE_OK || '').trim();
 
   const checks = [
     ...dnsResults.map((d) => ({
       id: `dns-${d.domain}`,
       label: `DNS A 记录：${d.domain}`,
       status: d.matched ? 'ok' : 'error',
-      detail: d.matched ? `指向 ${conn.host}` : (d.ips.length ? `当前解析为 ${d.ips.join(', ')}（期望 ${conn.host}）` : `未解析（${d.error || 'NXDOMAIN'}）`)
+      detail: d.matched
+        ? `指向 ${conn.host}`
+        : (d.ips.length
+          ? `当前解析为 ${d.ips.join(', ')}（期望 ${conn.host}）`
+          : `未解析（NXDOMAIN）· 请在阿里云 DNS 添加 ${d.domain === 'donote.top' ? '@' : d.domain.split('.')[0]} 的 A 记录指向 ${conn.host}`)
     })),
+    {
+      id: 'sqlite-health',
+      label: 'SQLite 生产索引完整性检查',
+      status: sqliteOk === 'ok' ? 'ok' : (sqliteOk === 'missing' ? 'warn' : 'error'),
+      detail: sqliteOk === 'ok' ? 'state.sqlite PRAGMA quick_check = ok' : (sqliteOk === 'missing' ? '未检测到 state.sqlite（仍为 JSON 模式）' : `完整性异常（${sqliteOk}）`)
+    },
     {
       id: 'caddy-image',
       label: '远端 Caddy 镜像（caddy:2-alpine）',
@@ -417,9 +563,9 @@ ${dnsBash}
     },
     {
       id: 'disk-space',
-      label: '服务器可用磁盘空间',
-      status: diskAvail >= 2 * 1024 * 1024 * 1024 ? 'ok' : 'warn',
-      detail: `剩余 ${(diskAvail / 1073741824).toFixed(2)} GB`
+      label: '服务器可用磁盘空间（5 GiB 写入保护 / 8 GiB 告警）',
+      status: diskCheck.status,
+      detail: diskCheck.detail
     }
   ];
 

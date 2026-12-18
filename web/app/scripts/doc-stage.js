@@ -5,6 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
+  attCacheKey,
   decryptAllRecordImages,
   getDecryptedAttachment,
   hydrateMarkdownResources,
@@ -14,12 +15,17 @@ import {
 } from './att-preview.js';
 import { formatSyncError } from './session-store.js';
 import {
+  countRecordAnnotations,
+  detectAttachmentFileTone,
   detectRecordFileTone,
   escapeHtml,
   extractSafeHtmlText,
   FILE_TONE_LABELS,
+  formatBytes,
+  formatFriendlyMime,
   formatShortDate,
   getFolderTrail,
+  partitionRecordAttachments,
   renderFolderOptionsHtml,
   renderInspectorHtml,
   renderMarkdownInto,
@@ -45,8 +51,95 @@ export function createDocumentController(ctx) {
     destroyActivePdfReader,
     setActivePdfReader,
     setSidebarCollapsed,
-    setInspectorOpen
+    setInspectorOpen,
+    toggleInspector
   } = ctx;
+
+  function renderInlineAttachmentSection(rec, hasBodyContent) {
+    const { primaryEntries, companionEntries } = partitionRecordAttachments(rec);
+    if (!primaryEntries.length && !companionEntries.length) return '';
+
+    if (!hasBodyContent && primaryEntries.length > 0) {
+      const cards = primaryEntries.map(({ att, idx }) => {
+        const key = attCacheKey(att);
+        const tone = detectAttachmentFileTone(att);
+        const isActive = state.activeAttKey === key;
+        const isUnlocked = state.unlockedAttKeys?.has(key);
+        const encTag = att.e2eeBlob?.cipherSha256
+          ? (att.e2eeBlob?.format === 'DNE2' || att.e2eeBlob?.v === 2 ? 'DNE2 秒开' : 'E2EE')
+          : '';
+        const btnText = isActive ? '正在预览 · 定位' : (isUnlocked ? '已解锁 · 立即查看' : '立即解密阅读');
+        return `
+          <div class="doc-att-hero-card ${isActive ? 'is-active' : ''}" data-file-tone="${tone}">
+            <div class="doc-att-hero-top">
+              <span class="file-badge" data-file-tone="${tone}">${FILE_TONE_LABELS[tone] || 'FILE'}</span>
+              ${encTag ? `<span class="pill ok">${encTag}</span>` : ''}
+              ${isUnlocked ? '<span class="pill accent">已解锁</span>' : ''}
+            </div>
+            <div class="doc-att-hero-name" title="${escapeHtml(att.name || '')}">${escapeHtml(att.name || '未命名附件')}</div>
+            <div class="doc-att-hero-meta">${escapeHtml(formatFriendlyMime(att))} · ${formatBytes(att.size)}</div>
+            <button type="button" class="btn ${isActive ? 'btn-secondary' : 'btn-primary'}" data-doc-open-att="${idx}">${btnText}</button>
+          </div>`;
+      }).join('');
+      const compNote = companionEntries.length
+        ? `<button type="button" class="btn btn-ghost doc-comp-hint" data-open-drawer>另有 ${companionEntries.length} 张内嵌配图（打开右侧抽屉查看）</button>`
+        : '';
+      return `<section class="doc-att-section doc-att-hero-wrap" aria-label="文档关联附件"><div class="doc-att-hero-grid">${cards}</div>${compNote}</section>`;
+    }
+
+    const chips = primaryEntries.map(({ att, idx }) => {
+      const key = attCacheKey(att);
+      const tone = detectAttachmentFileTone(att);
+      const isActive = state.activeAttKey === key;
+      const isUnlocked = state.unlockedAttKeys?.has(key);
+      return `
+        <button type="button" class="doc-att-chip ${isActive ? 'is-active' : ''} ${isUnlocked ? 'is-unlocked' : ''}" data-doc-open-att="${idx}" data-file-tone="${tone}" title="点击解密预览：${escapeHtml(att.name || '')}">
+          <span class="file-badge" data-file-tone="${tone}">${FILE_TONE_LABELS[tone] || 'FILE'}</span>
+          <span class="doc-att-chip-name">${escapeHtml(att.name || '未命名附件')}</span>
+          <span class="doc-att-chip-size">${formatBytes(att.size)}</span>
+        </button>`;
+    }).join('');
+    const compChip = companionEntries.length
+      ? `<button type="button" class="doc-att-chip doc-att-chip-muted" data-open-drawer>内嵌配图 ${companionEntries.length} 张</button>`
+      : '';
+    return `<section class="doc-att-section" aria-label="文档关联附件"><div class="doc-att-strip">${chips}${compChip}</div></section>`;
+  }
+
+  function wireInlineAttachmentButtons(rec) {
+    document.querySelectorAll('[data-doc-open-att]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const att = rec.attachments?.[Number(btn.dataset.docOpenAtt)];
+        if (!att) return;
+        openAttachmentIntoSlot({
+          rec, att, slot: $('attViewerSlot'), triggerBtn: btn, state,
+          destroyActivePdfReader, setActivePdfReader,
+          onToggleFullscreen: () => {
+            const next = !state.sidebarCollapsed;
+            setSidebarCollapsed(next);
+            setInspectorOpen(!next);
+          },
+          onInspectorRefresh: () => {
+            refreshInspector(rec);
+            syncInlineAttStates(rec);
+          },
+          onNavigateMd: (targetRec, targetAtt) => navigateToLinkedMd(targetRec, targetAtt),
+          showToast
+        });
+      });
+    });
+    document.querySelectorAll('[data-open-drawer]').forEach((btn) => {
+      btn.addEventListener('click', () => setInspectorOpen(true));
+    });
+  }
+
+  function syncInlineAttStates(rec) {
+    const mount = $('docAttStripMount');
+    if (!mount || state.activeTabId !== rec.id || state.editingId === rec.id) return;
+    const hasWebV2 = Boolean(rec.webArticle && (rec.attachments || []).some((a) => a?.webRole === 'article'));
+    const hasBody = hasWebV2 || Boolean(rec.body && rec.body.trim()) || Boolean(rec.bodyHtml);
+    mount.innerHTML = renderInlineAttachmentSection(rec, hasBody);
+    wireInlineAttachmentButtons(rec);
+  }
 
   function navigateToLinkedMd(targetRec, targetAtt) {
     if (!targetRec) return;
@@ -367,9 +460,14 @@ export function createDocumentController(ctx) {
     const meta = TYPE_META[rec.type] || { short: rec.type, color: 'var(--muted)' };
     const tone = detectRecordFileTone(rec);
     const folderTrail = rec.folderId ? getFolderTrail(state.folders, rec.folderId) : [];
+    const { atts, primaryEntries } = partitionRecordAttachments(rec);
+    const annCount = countRecordAnnotations(rec, state);
+    const hasWebV2Article = Boolean(rec.webArticle && (rec.attachments || []).some((a) => a?.webRole === 'article'));
+    const hasBodyContent = hasWebV2Article || Boolean(rec.body && rec.body.trim()) || Boolean(rec.bodyHtml);
+
     $('stageScroll').innerHTML = `
-      <div class="stage-inner">
-        <div class="doc-toolbar">
+      <div class="doc-shell">
+        <div class="doc-toolbar doc-toolbar-sticky">
           <div class="doc-toolbar-left">
             <span class="pill" data-cat-tone="${escapeHtml(rec.type || 'resource')}" style="display:inline-flex;align-items:center;gap:6px"><i class="type-dot" style="background:var(--cat, ${meta.color})"></i>${escapeHtml(meta.short)}</span>
             <span class="file-badge" data-file-tone="${tone}">${FILE_TONE_LABELS[tone] || 'NOTE'}</span>
@@ -380,12 +478,13 @@ export function createDocumentController(ctx) {
             <select id="quickFolderSelect" class="select" aria-label="快捷切换目录">${folderOptions}</select>
           </div>
           <div class="doc-toolbar-right">
+            <button id="docDrawerToggleBtn" type="button" class="btn btn-secondary" title="展开/收起右侧附件与批注抽屉">附件 (${atts.length}) · 批注 (${annCount})</button>
             <button id="enterEditBtn" type="button" class="btn btn-primary">分屏编辑</button>
             <button id="deleteRecBtn" type="button" class="btn btn-danger">删除</button>
           </div>
         </div>
 
-        <article class="doc-read-wrap">
+        <div class="doc-header-wrap">
           <h1 class="doc-title">${escapeHtml(rec.title)}</h1>
           <div id="docMetaBar" class="doc-meta">
             <span>更新：${escapeHtml(formatShortDate(rec.updatedAt || rec.date))}</span>
@@ -393,13 +492,19 @@ export function createDocumentController(ctx) {
             ${folderTrail.length ? `<span>目录：${escapeHtml(folderTrail.map((f) => f.name).join(' › '))}</span>` : ''}
             ${(rec.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join('')}
           </div>
+        </div>
+
+        <div id="docAttStripMount">${renderInlineAttachmentSection(rec, hasBodyContent)}</div>
+        <div id="attViewerSlot" class="doc-viewer-stage"></div>
+        <article class="doc-body-col">
           <div id="mdRenderTarget" class="md-body"></div>
-          <div id="attViewerSlot"></div>
         </article>
       </div>`;
 
+    wireInlineAttachmentButtons(rec);
+    $('docDrawerToggleBtn')?.addEventListener('click', () => toggleInspector?.());
+
     const mdTarget = $('mdRenderTarget');
-    const hasWebV2Article = Boolean(rec.webArticle && (rec.attachments || []).some((a) => a?.webRole === 'article'));
     const firstMdAtt = (rec.attachments || []).find((a) => /\.(md|markdown)$/i.test(a?.name || '') || /markdown/i.test(a?.mime || ''));
     if (hasWebV2Article) {
       mountWebArticleReader(rec, mdTarget);
@@ -411,14 +516,15 @@ export function createDocumentController(ctx) {
         state,
         onUnlocked: (n) => {
           refreshInspector(rec);
+          syncInlineAttStates(rec);
           showToast(`已自动联动解锁正文内 ${n} 张嵌套配图`);
         },
         onNavigateMd: (targetRec, targetAtt) => navigateToLinkedMd(targetRec, targetAtt)
       });
     } else if (rec.bodyHtml) {
       renderMarkdownInto(mdTarget, extractSafeHtmlText(rec.bodyHtml));
-    } else {
-      mdTarget.innerHTML = '<p style="color:var(--muted)">（暂无文字正文，可点击右上角「分屏编辑」补充，或在右侧抽屉按需解密预览附件。）</p>';
+    } else if (!primaryEntries.length) {
+      mdTarget.innerHTML = '<p style="color:var(--muted)">（暂无文字正文，可点击右上角「分屏编辑」补充内容。）</p>';
     }
 
     const getLatestRec = () => state.records.find((r) => r.id === rec.id) || rec;

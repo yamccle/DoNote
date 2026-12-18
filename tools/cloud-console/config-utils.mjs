@@ -10,6 +10,9 @@ import path from 'node:path';
 export const ALLOWED_CONTAINERS = ['donote-sync', 'donote-caddy'];
 export const ALLOWED_SERVICES = ['donote-sync', 'caddy'];
 
+export const MIN_FREE_DISK_BYTES = 5 * 1024 * 1024 * 1024;  // 5 GiB：服务端 507 写入保护硬线
+export const WARN_FREE_DISK_BYTES = 8 * 1024 * 1024 * 1024; // 8 GiB：maintenance.py 巡检告警线
+
 export const SYNC_SERVER_MANAGED_FILES = [
   'server.mjs',
   'state-store.mjs',
@@ -299,4 +302,63 @@ export function computeBackendSyncDiff(localHashes, remoteHashes) {
     inSync: diffs.length === 0,
     diffs
   };
+}
+
+/**
+ * 与服务端 DONOTE_MIN_FREE_BYTES (5 GiB) 及 maintenance.py (8 GiB) 严格统一的磁盘健康判定。
+ */
+export function evaluateDiskHealth(availBytes, minFreeBytes = MIN_FREE_DISK_BYTES, warnFreeBytes = WARN_FREE_DISK_BYTES) {
+  const avail = Math.max(0, Number(availBytes) || 0);
+  const gib = (avail / 1073741824).toFixed(2);
+  const minGib = (minFreeBytes / 1073741824).toFixed(0);
+  const warnGib = (warnFreeBytes / 1073741824).toFixed(0);
+  if (avail < minFreeBytes) {
+    return { status: 'error', label: '触发 507 保护', detail: `剩余 ${gib} GiB（低于 ${minGib} GiB 写入保护阈值，服务端将返回 507 拒写）` };
+  }
+  if (avail < warnFreeBytes) {
+    return { status: 'warn', label: '空间预警', detail: `剩余 ${gib} GiB（低于 ${warnGib} GiB 巡检预警线，距 507 保护仅余 ${((avail - minFreeBytes) / 1073741824).toFixed(2)} GiB）` };
+  }
+  return { status: 'ok', label: '充裕', detail: `剩余 ${gib} GiB（安全高于 ${warnGib} GiB 预警线与 ${minGib} GiB 保护线）` };
+}
+
+/**
+ * 计算账号配额与物理磁盘 5 GiB 写入保护共同约束下的真实可写余量。
+ */
+export function computeEffectiveWritableBytes(quotaBytes, usedBlobBytes, diskAvailBytes, minFreeBytes = MIN_FREE_DISK_BYTES) {
+  const quotaRemain = Math.max(0, (Number(quotaBytes) || 0) - (Number(usedBlobBytes) || 0));
+  const diskWritable = Math.max(0, (Number(diskAvailBytes) || 0) - (Number(minFreeBytes) || MIN_FREE_DISK_BYTES));
+  return Math.min(quotaRemain, diskWritable);
+}
+
+/**
+ * 对 sessions.json 做严格脱敏（绝不暴露完整 tokenHash），仅返回未过期的活跃会话列表。
+ */
+export function maskSessionsForConsole(rawTextOrObj, now = Date.now()) {
+  let parsed = rawTextOrObj;
+  if (typeof rawTextOrObj === 'string') {
+    try { parsed = JSON.parse(rawTextOrObj); } catch { return []; }
+  }
+  const list = Array.isArray(parsed?.sessions) ? parsed.sessions : (Array.isArray(parsed) ? parsed : []);
+  return list
+    .filter((s) => s && typeof s.tokenHash === 'string' && s.tokenHash.length >= 12 && Number(s.expiresAt || 0) > now)
+    .map((s) => ({
+      id: s.tokenHash.slice(0, 12),
+      username: String(s.username || ''),
+      clientType: String(s.clientType || 'unknown'),
+      deviceId: String(s.deviceId || ''),
+      deviceName: String(s.deviceName || s.deviceId || '未命名设备'),
+      createdAt: Number(s.createdAt || 0),
+      expiresAt: Number(s.expiresAt || 0),
+      lastSeenAt: Number(s.lastSeenAt || s.createdAt || 0)
+    }))
+    .sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+}
+
+/**
+ * 安全清理选出需删除的旧配置备份（按时间降序保留最新 keepLatest 份，防误删全部回滚点）。
+ */
+export function selectBackupsToPrune(backups, keepLatest = 3) {
+  const keep = Math.max(1, Number(keepLatest) || 3);
+  const sorted = [...(backups || [])].sort((a, b) => String(b.mtime || '').localeCompare(String(a.mtime || '')));
+  return sorted.slice(keep);
 }

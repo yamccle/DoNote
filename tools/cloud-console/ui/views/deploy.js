@@ -10,9 +10,18 @@ import { askConfirm } from '../modal.js';
 
 export function renderDeployView(d) {
   const bSync = d.backendSync || { inSync: true, diffs: [] };
+  const wSync = d.webSync || {};
   const icp = d.config.localIcp || {};
   const pf = state.preflight;
   const hasDevCors = /(127\.0\.0\.1|localhost)/i.test(d.config.corsOrigins || '');
+  const siteStatusText = !d.config.siteExists
+    ? '官网：未上传'
+    : (wSync.siteInSync
+      ? `官网：已对齐 (${wSync.localSiteTag})`
+      : `官网：远端 ${wSync.remoteSiteTag || '未知'} → 本地 ${wSync.localSiteTag || '未知'}`);
+  const appStatusText = !d.config.webAppExists
+    ? '网页端：未上传'
+    : (wSync.appInSync ? '网页端：已对齐' : '网页端：有更新待发');
 
   return `
     <div class="stage-inner">
@@ -21,13 +30,14 @@ export function renderDeployView(d) {
           <div class="card-head">
             <div>
               <h2 class="card-title">前端官网与私人网页端发布</h2>
-              <p class="card-sub">原子打包同步至 <code class="mono">${esc(d.connection.remoteDir)}/site</code> 与 <code class="mono">/web-app</code>（与 Caddyfile 路径严格对齐）</p>
+              <p class="card-sub">采用 gzip 压缩管道原子同步至 <code class="mono">${esc(d.connection.remoteDir)}/site</code> 与 <code class="mono">/web-app</code>（当前源码：<code class="mono">${esc(d.localRepoRoot || '')}</code>）</p>
             </div>
             <div class="row-actions">
-              <span class="pill ${d.config.siteExists ? 'ok' : ''}">官网：${d.config.siteExists ? '已上传' : '未上传'}</span>
-              <span class="pill ${d.config.webAppExists ? 'ok' : ''}">网页端：${d.config.webAppExists ? '已上传' : '未上传'}</span>
+              <span class="pill ${wSync.siteInSync ? 'ok' : 'warn'}">${esc(siteStatusText)}</span>
+              <span class="pill ${wSync.appInSync ? 'ok' : 'warn'}">${esc(appStatusText)}</span>
             </div>
           </div>
+          ${!d.isGitRepo ? '<div class="notice warn" style="margin-bottom:10px">当前运行在便携盘镜像目录（非 Git 仓）；若通过下方写入备案号，记得同步回主 Git 仓。</div>' : ''}
           <div class="row-actions">
             <button type="button" class="btn btn-primary" data-deploy="both">一键发布官网 + 网页端</button>
             <button type="button" class="btn btn-secondary" data-deploy="site">仅发官网</button>
