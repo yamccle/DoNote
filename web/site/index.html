@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>读咯学习笔记 · DoNote — 读懂每一份资料，沉淀你的研究</title>
-  <meta name="description" content="读咯学习笔记（DoNote）是本地优先的多模态知识工作台。将 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机资料库，离线可用，零知识私有云多端接力。" />
-  <meta property="og:title" content="读咯学习笔记 · DoNote — 读懂每一份资料，沉淀你的研究" />
-  <meta property="og:description" content="本地优先的学术精读与课题研究工作台：公式保真翻译、实证 AI 问答、视频双语字幕与零知识私有云同步。" />
+  <title>读咯学习笔记 · 个人开源学习笔记工具（DoNote）</title>
+  <meta name="description" content="读咯学习笔记（DoNote）是个人开发的开源非商业本地学习笔记工具，将 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机资料库离线整理。本站仅作个人项目记录与开源说明，不提供在线注册、社区评论或在线交互服务。" />
+  <meta property="og:title" content="读咯学习笔记 · 个人开源学习笔记工具（DoNote）" />
+  <meta property="og:description" content="个人非商业本地学习笔记与文献整理工具：PDF 单栏精读、Markdown 批注、视频离线字幕与本机优先归档。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://donote.top" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand-icon-32.png" />
@@ -36,10 +36,10 @@
       </a>
 
       <nav class="nav-links" aria-label="主导航">
-        <a href="#reading">精读与 AI</a>
-        <a href="#workflows">研究场景</a>
-        <a href="#privacy">隐私与同步</a>
-        <button type="button" data-open-download>下载</button>
+        <a href="#reading">精读与整理</a>
+        <a href="#workflows">学习场景</a>
+        <a href="#privacy">本地与隐私</a>
+        <button type="button" data-open-download>开源获取</button>
       </nav>
 
       <div class="nav-actions">
@@ -52,8 +52,7 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
-        <a class="btn btn-outline nav-desktop-only" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间</a>
-        <button class="btn btn-primary" type="button" data-open-download>免费下载</button>
+        <button class="btn btn-primary" type="button" data-open-download>获取桌面版</button>
         <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="展开导航菜单" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M4 7h16M4 12h16M4 17h16"></path>
@@ -64,22 +63,22 @@
   </header>
 
   <nav id="mobileDrawer" class="mobile-drawer" aria-label="移动端导航">
-    <a href="#reading">精读与 AI</a>
-    <a href="#workflows">研究场景</a>
-    <a href="#privacy">隐私与同步</a>
-    <button type="button" data-open-download>下载 Windows 版（GitHub / 提取码）</button>
-    <a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间（网页工作台）</a>
+    <a href="#reading">精读与整理</a>
+    <a href="#workflows">学习场景</a>
+    <a href="#privacy">本地与隐私</a>
+    <button type="button" data-open-download>获取 Windows 桌面版（GitHub）</button>
     <a data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码仓库</a>
   </nav>
 
   <main id="top">
-    <!-- ── 1. Hero 首屏：极致纯净 + 1 秒直达下载 + 大画幅产品舞台 ── -->
+    <!-- ── 1. Hero 首屏：个人开源学习笔记项目定性 + 界面展示 ── -->
     <section class="hero">
       <div class="container">
         <div class="hero-copy">
-          <h1>读懂每一份资料，<br />沉淀你的研究。</h1>
+          <div class="hero-kicker">个人开源学习项目 · 非商业免费分享 · 纯本机桌面软件</div>
+          <h1>读咯学习笔记，<br />静心沉淀每一份资料。</h1>
           <p class="hero-sub">
-            DoNote 是本地优先的知识工作台。把 PDF 论文、Markdown 笔记、视频课与讲义合而为一，离线可用，私有云端到端加密接力。
+            个人维护的本地优先学习笔记工具（DoNote）。把 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机硬盘离线整理；本站仅作静态项目说明与开源记录，不提供公开注册或社区交互。
           </p>
           <div class="hero-cta">
             <button class="btn btn-primary btn-lg" type="button" data-open-download>
@@ -88,13 +87,12 @@
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              <span id="heroDlBtnText">下载 Windows 版</span>
+              <span id="heroDlBtnText">获取 Windows 桌面版</span>
             </button>
-            <a class="btn btn-outline btn-lg" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间 →</a>
             <a class="btn btn-warm btn-lg" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">查看 GitHub 源码</a>
           </div>
           <p id="heroFootnote" class="hero-footnote">
-            Windows 10 / 11 x64 · 最新版本 r190 · 支持 GitHub 官方下载与服务器提取码直连
+            Windows 10 / 11 x64 · 个人非商业开源项目 · 当前版本 r190 · 代码与发行包托管于 GitHub
           </p>
         </div>
 
@@ -159,7 +157,7 @@
             </div>
             <ul class="editorial-points">
               <li>双栏论文智能单栏重排，支持 1 GB 以上超长文献流畅翻阅</li>
-              <li>保留数学公式结构的双语对照翻译，可选本地离线模型或云端引擎</li>
+              <li>保留数学公式结构的双语对照查阅，支持本机离线词典与本地引擎</li>
               <li>划词摘录与课题笔记双向绑定，随时一键回到原页高亮位置</li>
             </ul>
           </div>
@@ -170,29 +168,29 @@
       </div>
     </section>
 
-    <!-- ── 3. Chapter 2：AI 研究工坊 × 视频多模态（双栏大画幅）── -->
+    <!-- ── 3. Chapter 2：本地课题整理 × 视频多模态（双栏大画幅）── -->
     <section class="editorial-section">
       <div class="container">
         <div class="twin-grid">
           <article class="twin-canvas reveal">
             <div class="twin-copy">
-              <span class="kicker">实证 AI · 课题研究工坊</span>
-              <h3>向你的全部资料提问，句句有出处。</h3>
-              <p>先提问题，工作台自动从全库筛出原始文献。答案自带三态引文核验，点击编号直达原文高亮，告别凭空捏造。</p>
+              <span class="kicker">本地文献检索 · 课题研究工坊</span>
+              <h3>围绕课题整理本机资料，每条笔记可溯源。</h3>
+              <p>从本机资料库快速检索相关原始文献与摘录卡片，自带三态引文核验，点击编号直达原文高亮位置，方便学习复盘与综述整理。</p>
             </div>
             <div class="bleed-shot" data-zoomable>
-              <img src="./assets/shots/research-studio.webp" width="1366" height="840" loading="lazy" decoding="async" alt="课题研究工坊：自动找源与三态引文核验" />
+              <img src="./assets/shots/research-studio.webp" width="1366" height="840" loading="lazy" decoding="async" alt="课题研究工坊：本地文献检索与三态引文核验" />
             </div>
           </article>
 
           <article class="twin-canvas reveal">
             <div class="twin-copy">
               <span class="kicker">多模态视频学习</span>
-              <h3>学术视频课，边看边出双语字幕。</h3>
-              <p>离线语音识别同步生成中英双语字幕；遇到难懂推导随时暂停提问，AI 助教结合当前画面帧给出公式解析与跳播时间码。</p>
+              <h3>本地学术视频课，离线生成双语字幕。</h3>
+              <p>使用本机离线语音转写生成中英双语字幕；遇到难懂推导随时截图记录并附带跳播时间码，完全在本地电脑完成学习归档。</p>
             </div>
             <div class="bleed-shot" data-zoomable>
-              <img src="./assets/shots/video-ai-qa.webp" width="1440" height="900" loading="lazy" decoding="async" alt="视频双语字幕与画面帧 AI 助教问答" />
+              <img src="./assets/shots/video-ai-qa.webp" width="1440" height="900" loading="lazy" decoding="async" alt="视频离线双语字幕与时间码笔记整理" />
             </div>
           </article>
         </div>
@@ -262,16 +260,16 @@
 
           <div class="obsidian-foot">
             <div>
-              <p><strong>开箱即用的个人私有云方案：</strong>一套极简 Docker 容器即可部署在你自己的云主机上，支持 4 MB 分片续传与自动 HTTPS。</p>
+              <p><strong>可选的个人自建同步方案：</strong>开源容器配置可在个人自有主机部署，仅用于个人多设备端到端加密备份，本站不提供公有云托管服务。</p>
               <div class="obsidian-platforms">
-                <span><i class="dot-live"></i>Windows 桌面端 · v26.1214.001 已发布</span>
-                <span><i class="dot-beta"></i>私有云同步 v2 · 确定性 E2EE</span>
-                <span><i class="dot-soon"></i>Android / iOS · KMP 推进中</span>
+                <span><i class="dot-live"></i>Windows 桌面端 · v26.1218.005 (r190)</span>
+                <span><i class="dot-beta"></i>个人自建同步协议 v2 · 确定性 E2EE</span>
+                <span><i class="dot-soon"></i>开源架构 · 本机优先无账号绑定</span>
               </div>
             </div>
             <div class="obsidian-actions">
-              <button class="btn-obsidian" type="button" data-open-download>下载 Windows 版</button>
-              <a class="btn-obsidian-ghost" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 仓库 →</a>
+              <button class="btn-obsidian" type="button" data-open-download>获取 Windows 桌面版</button>
+              <a class="btn-obsidian-ghost" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码 →</a>
             </div>
           </div>
         </div>
@@ -297,17 +295,17 @@
         </div>
 
         <div class="footer-col">
-          <h4>产品</h4>
+          <h4>项目说明</h4>
           <ul>
-            <li><a href="#reading">PDF 精读与翻译</a></li>
-            <li><a href="#workflows">一站式研究场景</a></li>
-            <li><a href="#privacy">零知识私有云同步</a></li>
-            <li><a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间（网页端）→</a></li>
+            <li><a href="#reading">PDF 精读与笔记</a></li>
+            <li><a href="#workflows">日常学习场景</a></li>
+            <li><a href="#privacy">本机优先与隐私</a></li>
+            <li><a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">站长个人空间（仅本人私有访问）</a></li>
           </ul>
         </div>
 
         <div class="footer-col">
-          <h4>下载与校验</h4>
+          <h4>开源获取与校验</h4>
           <ul>
             <li><button type="button" data-open-download>Windows 安装向导 / 便携包</button></li>
             <li><a id="footerPatchLink" href="https://github.com/yamccle/DoNote/releases/tag/r190" target="_blank" rel="noopener noreferrer">r190 增量更新补丁</a></li>
@@ -328,21 +326,21 @@
       </div>
 
       <div class="footer-bottom">
-        <div>© <span id="copyrightYear">2026</span> 读咯学习笔记 · DoNote · 个人非商业独立项目，免费分享仅供学习与学术研究使用 · 按“现状（AS-IS）”提供，用户须自行遵守所导入文献与网页之版权规定并做好本地备份</div>
+        <div>© <span id="copyrightYear">2026</span> 读咯学习笔记（DoNote）· 个人非商业开源学习项目 · 本站仅为静态项目展示，不提供公开注册、评论留言或在线交互服务；软件按“现状（AS-IS）”免费分享，仅供学习研究使用</div>
         <div id="complianceLinks" class="compliance-links"></div>
       </div>
     </div>
   </footer>
 
-  <!-- ── 统一双通道下载中心弹窗（GitHub 公开 + 国内服务器临时提取码直连）── -->
-  <div id="downloadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="下载 DoNote Windows 客户端">
+  <!-- ── 开源发行包获取弹窗（纯静态 GitHub Releases 链接，无表单交互）── -->
+  <div id="downloadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="获取 DoNote Windows 桌面版">
     <div class="dl-modal-card">
       <div class="dl-modal-head">
         <div>
-          <h3>下载 DoNote for Windows</h3>
+          <h3>获取读咯学习笔记（DoNote）Windows 版</h3>
           <p id="dlModalSub" class="dl-modal-sub">DoNote-Setup-x64-r172.exe · 1.01 GB（安装后软件内一键升级至 v26.1218.005）</p>
         </div>
-        <button id="dlModalClose" class="icon-btn" type="button" aria-label="关闭下载窗口">
+        <button id="dlModalClose" class="icon-btn" type="button" aria-label="关闭窗口">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
         </button>
       </div>
@@ -352,32 +350,16 @@
         <button class="pkg-seg-btn" type="button" role="tab" data-pkg="portable" aria-selected="false">绿色便携包 (.zip · 移动硬盘)</button>
       </div>
 
-      <div id="dlServerStatus" class="dl-status" hidden></div>
-
-      <div class="channel-grid">
+      <div class="channel-grid single">
         <div class="channel-card">
           <div>
             <div class="channel-title">
-              <strong>GitHub 官方通道</strong>
-              <span class="channel-tag">公开免费</span>
+              <strong>GitHub 开源发行通道</strong>
+              <span class="channel-tag">个人非商业 · 公开免费</span>
             </div>
-            <p id="dlPkgNotes">直连 GitHub Releases 官方发行资产，免管理员权限安装，无损保留原有 Data/ 与 models/。</p>
+            <p id="dlPkgNotes">直连 GitHub Releases 公开源码发行资产，免管理员权限安装，无损保留原有 Data/ 与 models/。</p>
           </div>
-          <a id="dlGithubLink" class="btn btn-primary" href="https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe" target="_blank" rel="noopener noreferrer">从 GitHub 下载</a>
-        </div>
-
-        <div class="channel-card">
-          <div>
-            <div class="channel-title">
-              <strong>国内服务器直连</strong>
-              <span class="channel-tag">需临时提取码</span>
-            </div>
-            <p>面向受邀用户开放的私有高速通道，支持浏览器断点续传；输入站长提供的临时提取码即可下载。</p>
-          </div>
-          <form id="dlPasscodeForm" class="passcode-row">
-            <input id="dlPasscodeInput" class="passcode-input" type="password" required placeholder="输入临时提取码" autocomplete="off" />
-            <button id="dlPasscodeSubmit" class="btn btn-outline" type="submit" style="width:auto;padding:8px 14px">下载</button>
-          </form>
+          <a id="dlGithubLink" class="btn btn-primary" href="https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe" target="_blank" rel="noopener noreferrer">前往 GitHub Releases 获取</a>
         </div>
       </div>
 

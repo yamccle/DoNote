@@ -53,15 +53,15 @@ const USECASES = [
     desc: '遇到好文章一键抓取正文与配图离线永久保存，摘录后可从研究笔记直跳原句；课程 PPTX 原生内联呈现，支持内嵌音视频播放、逐页批注与双栏讲义导出。',
     points: [
       '公开网页极速离线归档，不再担心原链接失效',
-      'PPTX 逐页选字缩放与 AI 精读侧栏',
+      'PPTX 逐页选字缩放与精读批注侧栏',
       '所有格式统一纳入 Ctrl+K 全文聚光灯检索'
     ],
     src: './assets/shots/web-excerpt.webp',
     alt: '网页离线收藏与原文摘录回跳'
   },
   {
-    title: '成就殿宇陪伴与本机 MCP 开放连接',
-    desc: '10 张 3D 翻面典藏里程碑卡牌默默记录你的长期研究足迹；同时内置细粒度权限的本机 MCP 网关，让你安全地把个人资料库授权给外部 AI 助手只读检索。',
+    title: '学习里程碑与本机开放接口',
+    desc: '10 张典藏里程碑卡牌记录长期学习与精读足迹；内置细粒度权限控制与本机只读索引接口，所有数据始终归属个人本地电脑。',
     points: [
       '成就殿宇致敬科研初心，记录每一次深度精读',
       '8 项细粒度权限掌控，证据只读不泄密',
@@ -370,7 +370,7 @@ async function hydrateReleases(dlModal) {
     const data = await res.json();
     releaseData = { ...releaseData, ...data };
     const foot = document.getElementById('heroFootnote');
-    if (foot) foot.textContent = `Windows 10 / 11 x64 · 最新版本 ${data.latestTag} (${data.latestVersion}) · 支持 GitHub 与提取码直连`;
+    if (foot) foot.textContent = `Windows 10 / 11 x64 · 个人非商业开源项目 · 当前版本 ${data.latestTag} (${data.latestVersion}) · 代码托管于 GitHub`;
     const patchLinks = [document.getElementById('dlPatchLink'), document.getElementById('footerPatchLink')];
     for (const a of patchLinks) {
       if (a && data.latestReleaseUrl) a.href = data.latestReleaseUrl;

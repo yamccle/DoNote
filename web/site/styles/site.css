@@ -85,8 +85,14 @@ button { cursor: pointer; background: none; border: 0; }
 .btn-outline:hover { background: var(--warm); }
 
 /* ── 2. Hero 首屏（Notion 级纯净高留白 + 直出主画面）── */
-.hero { padding: 76px 0 88px; }
+.hero { padding: 72px 0 88px; }
 .hero-copy { max-width: 760px; margin: 0 auto 48px; text-align: center; }
+.hero-kicker {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 14px; margin-bottom: 18px; border-radius: 999px;
+  background: var(--warm); border: 1px solid var(--line);
+  font-size: 0.8125rem; font-weight: 560; color: var(--muted);
+}
 .hero h1 {
   margin: 0 0 20px;
   font-size: clamp(2.375rem, 5vw, 4rem);
@@ -334,6 +340,7 @@ button { cursor: pointer; background: none; border: 0; }
 }
 
 .channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+.channel-grid.single { grid-template-columns: 1fr; }
 .channel-card {
   padding: 20px; border-radius: 16px; background: var(--warm);
   border: 1px solid var(--line); display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
