@@ -148,21 +148,20 @@
       const note = byId.get(card.dataset.id);
       if (!note) continue;
       const file = note.attachments?.[0];
-      const kindTone = note.webArticle ? 'web'
-        : file && fileIsPresentation(file) ? 'ppt'
-        : file && fileIsVideo(file) ? 'video'
-        : file && fileIsPdf(file) ? 'pdf' : 'note';
-      card.dataset.mediaTone = kindTone;
+      const ft = typeof resolveFileTone === 'function'
+        ? resolveFileTone(file, note)
+        : {
+          tone: note.webArticle ? 'web' : file && fileIsPresentation(file) ? 'ppt' : file && fileIsVideo(file) ? 'video' : file && fileIsPdf(file) ? 'pdf' : 'note',
+          label: note.webArticle ? 'WEB' : file && fileIsPresentation(file) ? 'PPTX' : file && fileIsVideo(file) ? 'VIDEO' : file && fileIsPdf(file) ? 'PDF' : file?.name?.split('.').pop()?.toUpperCase() || 'NOTE'
+        };
+      card.dataset.mediaTone = ft.tone;
+      card.dataset.fileTone = ft.tone;
       const cover = card.querySelector('.library-cover');
       if (cover && !cover.querySelector('.cover-format-pill')) {
-        const formatLabel = note.webArticle ? 'WEB'
-          : file && fileIsPresentation(file) ? 'PPTX'
-          : file && fileIsVideo(file) ? 'VIDEO'
-          : file && fileIsPdf(file) ? 'PDF'
-          : file?.name?.split('.').pop()?.toUpperCase() || 'NOTE';
         const badge = document.createElement('span');
         badge.className = 'cover-format-pill';
-        badge.textContent = formatLabel;
+        badge.dataset.fileTone = ft.tone;
+        badge.textContent = ft.label;
         cover.append(badge);
       }
     }
@@ -227,6 +226,7 @@
           const card = document.createElement('article');
           card.className = 'card kanban-card';
           card.dataset.id = r.id;
+          card.dataset.catTone = typeof resolveCategoryTone === 'function' ? resolveCategoryTone(r.type) : r.type;
           card.tabIndex = 0;
           card.draggable = true;
           card.style.setProperty('--stagger-i', String(Math.min(idx, 10)));

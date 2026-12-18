@@ -58,6 +58,9 @@ export function validateThemePackDir(dirPath, folderName) {
     if (/#workspaceRail\s*\{[^}]*position\s*:\s*(?:relative|static)/i.test(css)) {
       errors.push(`禁止覆写 #workspaceRail 的 fixed 定位: ${cssRel}`);
     }
+    if (/\[data-(?:file|cat)-tone[^\]]*\][^{]*\{[^}]*(?:color|background)\s*:[^;]*!important/i.test(css)) {
+      errors.push(`禁止用 !important 强行覆盖语义文件/栏目色标属性: ${cssRel}`);
+    }
   }
 
   for (const jsRel of manifest.scripts || []) {
@@ -104,6 +107,8 @@ assert.ok(schema.properties.preview.pattern.includes('gif'), 'schema preview pat
 const themeSdkDoc = readFileSync(path.join(repoRoot, 'docs', 'THEME-SDK.md'), 'utf8');
 assert.ok(themeSdkDoc.includes('设置 → 外观与阅读'), 'THEME-SDK.md must point to 外观与阅读 (not outdated 通用)');
 assert.ok(!themeSdkDoc.includes('设置 → 通用 → 外置皮肤包'), 'THEME-SDK.md must not retain stale 通用 path');
+assert.ok(themeSdkDoc.includes('data-color-coding'), 'THEME-SDK.md must document data-color-coding attribute');
+assert.ok(themeSdkDoc.includes('--ft-pdf') && themeSdkDoc.includes('--cat-issue'), 'THEME-SDK.md must document --ft-* and --cat-* semantic tokens');
 
 // 2. 验证仓库 themes/ 下所有官方皮肤包
 assert.ok(existsSync(themesDir), 'themes/ directory must exist');

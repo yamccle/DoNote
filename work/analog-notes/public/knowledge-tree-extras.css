@@ -12,58 +12,31 @@
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 #workspaceRail .rail-notes-btn {
-  color: #b45309;
-  background: color-mix(in srgb, #d97706 7%, transparent);
-  border-color: color-mix(in srgb, #d97706 14%, transparent);
+  color: var(--cat-notes-fg, #b45309);
+  background: color-mix(in srgb, var(--cat-notes, #d97706) 8%, transparent);
+  border-color: color-mix(in srgb, var(--cat-notes, #d97706) 16%, transparent);
 }
 #workspaceRail .rail-notes-btn:hover {
-  background: color-mix(in srgb, #d97706 14%, transparent);
-  border-color: color-mix(in srgb, #d97706 26%, transparent);
+  background: color-mix(in srgb, var(--cat-notes, #d97706) 15%, transparent);
+  border-color: color-mix(in srgb, var(--cat-notes, #d97706) 28%, transparent);
 }
 #workspaceRail .rail-studio-btn {
-  color: #6d28d9;
-  background: color-mix(in srgb, #7c3aed 7%, transparent);
-  border-color: color-mix(in srgb, #7c3aed 14%, transparent);
+  color: var(--cat-studio-fg, #6d28d9);
+  background: color-mix(in srgb, var(--cat-studio, #7c3aed) 8%, transparent);
+  border-color: color-mix(in srgb, var(--cat-studio, #7c3aed) 16%, transparent);
 }
 #workspaceRail .rail-studio-btn:hover {
-  background: color-mix(in srgb, #7c3aed 14%, transparent);
-  border-color: color-mix(in srgb, #7c3aed 26%, transparent);
+  background: color-mix(in srgb, var(--cat-studio, #7c3aed) 15%, transparent);
+  border-color: color-mix(in srgb, var(--cat-studio, #7c3aed) 28%, transparent);
 }
 #workspaceRail .rail-tree-btn {
-  color: #0f766e;
-  background: color-mix(in srgb, #0d9488 7%, transparent);
-  border-color: color-mix(in srgb, #0d9488 14%, transparent);
+  color: var(--cat-tree-fg, #0f766e);
+  background: color-mix(in srgb, var(--cat-tree, #0d9488) 8%, transparent);
+  border-color: color-mix(in srgb, var(--cat-tree, #0d9488) 16%, transparent);
 }
 #workspaceRail .rail-tree-btn:hover {
-  background: color-mix(in srgb, #0d9488 14%, transparent);
-  border-color: color-mix(in srgb, #0d9488 26%, transparent);
-}
-:root[data-theme="dark"] #workspaceRail .rail-notes-btn {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.1);
-  border-color: rgba(251, 191, 36, 0.18);
-}
-:root[data-theme="dark"] #workspaceRail .rail-notes-btn:hover {
-  background: rgba(251, 191, 36, 0.18);
-  border-color: rgba(251, 191, 36, 0.3);
-}
-:root[data-theme="dark"] #workspaceRail .rail-studio-btn {
-  color: #a78bfa;
-  background: rgba(167, 139, 250, 0.11);
-  border-color: rgba(167, 139, 250, 0.2);
-}
-:root[data-theme="dark"] #workspaceRail .rail-studio-btn:hover {
-  background: rgba(167, 139, 250, 0.19);
-  border-color: rgba(167, 139, 250, 0.32);
-}
-:root[data-theme="dark"] #workspaceRail .rail-tree-btn {
-  color: #2dd4bf;
-  background: rgba(45, 212, 191, 0.1);
-  border-color: rgba(45, 212, 191, 0.18);
-}
-:root[data-theme="dark"] #workspaceRail .rail-tree-btn:hover {
-  background: rgba(45, 212, 191, 0.18);
-  border-color: rgba(45, 212, 191, 0.3);
+  background: color-mix(in srgb, var(--cat-tree, #0d9488) 15%, transparent);
+  border-color: color-mix(in srgb, var(--cat-tree, #0d9488) 28%, transparent);
 }
 
 .kt-pill.kt-pill-studio {

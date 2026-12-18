@@ -55,6 +55,7 @@
     for (const [type, count] of typeCounts(sources)) {
       const chip = document.createElement('span');
       chip.className = `studio-type-chip is-${type}`;
+      chip.dataset.fileTone = type === 'note' ? 'md' : type;
       chip.textContent = `${TYPE_LABELS[type] || type} ${count}`;
       host.append(chip);
     }

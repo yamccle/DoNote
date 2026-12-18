@@ -251,6 +251,7 @@
       top.className = 'studio-source-top';
       const chip = document.createElement('span');
       chip.className = `studio-type-chip is-${src.sourceType}`;
+      chip.dataset.fileTone = src.sourceType === 'note' ? 'md' : src.sourceType;
       chip.textContent = TYPE_LABELS[src.sourceType] || src.sourceType;
       const title = document.createElement('strong');
       title.textContent = src.title;

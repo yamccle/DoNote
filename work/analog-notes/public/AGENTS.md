@@ -11,7 +11,7 @@
 - `workspace-toolbar.js` 重用搜索、栏目筛选和 `···` 紧凑分组菜单动作，并在搜索框内置全库全文直达入口。
 - `workspace-toolbar.css` 布置统一 34px 高度的苹果风幽灵工具栏、紧凑分组毛玻璃菜单与资料库文件夹栏降噪样式。
 - `workspace-layout.css` 布置标题、左侧导航栏、统计条、主页侧栏、全站记录卡片及资料库列表。
-- `categories.js` 为导航和编辑器同步当前工作台的栏目与类型名称。
+- `categories.js` 为导航和编辑器同步当前工作台的栏目、类型名称与自定义栏目识别色（支持 8 组学术色点挑选与新建栏目自动哈希分配）。
 - `record-editor.js` 提供免选类型直接开写、顶部类型胶囊切换、无标题正文首行推导与 1.5 秒防抖自动保存落库。
 - `plans.js` 提供计划日期和周期字段，切换类型时由编辑器决定是否初始化日期。
 - `rich-text.js` 清洗安全富文本（放行安全站内记录链接与待补齐占位链接）、同步正文纯文本，并提供单行图标工具栏、Markdown 行首即时触发、`/` 斜杠快捷插入菜单与可勾选待办清单。
@@ -32,7 +32,8 @@
 - `trash.js` 为文件夹和单条记录暂存回收站变化。
 - `workspace-dialogs.js` 按浮窗实例恢复当前草稿并保留滚动位置，并对深度工作/脏编辑 `<dialog>` 执行精细化 `Esc` 保护（瞬时/只读弹窗支持 `Esc` 关闭）。
 - `workspace-windows.css`、`record-inspector-drawer.js`、`scratchpad-window.js`、`synthesis-stage.js`、`companion-reader.js`、`window-tray.js` 提供全站新一代非模态交互窗口体系（W2 右侧记录检视与快编抽屉、W3 跨阅读器悬浮随手研读笔记板、W4 宽画布研究产出与 HITL 统一审批台、W5 支持一键折叠/自由拖拽定位/双击复位的底部悬浮托盘、W6 原生/同源可分离伴随阅读器跨窗联动）。
-- `design-system.css` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/五套内置色板/外置皮肤包 (`ext:*`)/密度切换；原「新一代空间工作台」已彻底移除，旧 `spatial` / `atelier-glass` 偏好自动平滑回退 `classic`。
+- `design-system.css` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/五套内置色板/外置皮肤包 (`ext:*`)/密度/三档语义色标强度（`subtle`/`balanced`/`vivid`）与栏目/文件着色开关切换；原「新一代空间工作台」已彻底移除，旧 `spatial` / `atelier-glass` 偏好自动平滑回退 `classic`。
+- `semantic-colors.css` 与 `semantic-tones.js` 构成全站唯一语义色彩真源层：定义 8 类文件格式令牌（`--ft-pdf`..`--ft-web`）与 7 大栏目 + 8 组自定义栏目令牌（`--cat-*`），以 `resolveFileTone` / `resolveCategoryTone` 贯通资料库、总览、侧栏、文件夹、阅读器多标签、写作台、研究工坊、知识脉络与记录附件，采用低权重 `:where(...)` 选择器保持对外置皮肤包 SDK v1.2 零冲突覆写。
 - `i18n.js`、`i18n-dict.js`、`i18n-dict-settings.js` 和 `i18n-dict-workspace.js` 组成中/英双语国际化引擎与分域词典（核心工作台 / 六栏设置与外置皮肤及私有云同步 / 编辑器与写作台等业务弹窗），支持零闪烁即时切换、空白归一化匹配、动态属性变更追踪、页面标题与宿主顶栏语言同步及可逆复原，同时严格跳过用户正文、代码与公式区。
 - `scholar-progress.js` 提供主程序公共成长引擎 `window.DoNoteScholar`，将 6 维真实经验等级与进度条原生融入侧栏左下角统一身份成长卡 `.rail-profile-dock`，并向 `DoNoteThemeSDK` 暴露声明式插槽 `setProfileCardSkin` / `clearProfileCardSkin`。
 - `theme-packs.js` 与 `theme-packs.css` 声明 `@layer donote.base, donote.theme-pack, donote.sanctuary` 级联保护，提供外置热更新皮肤包引擎 `window.DoNoteThemePacks` 与创作者生命周期接口 `window.DoNoteThemeSDK`：支持拖拽文件夹 / `.zip` / `.dntheme` 安装、双缓冲无闪烁 CSS 热重载、Style Settings 四类富参数（`toggle`/`select`/`range`/`color` 自动映射 `--tp-opt-*`）与一键恢复默认、脚本 `scriptsSha256` 哈希级信任、私有云同步、静态索引安装及 `Ctrl+Shift+Alt+0` 应急回退（示范包位于 `themes/pixel-guild/`，脚手架 `tools/create-theme-pack.mjs`，规范 `docs/THEME-SDK.md`）。

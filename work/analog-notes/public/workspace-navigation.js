@@ -23,7 +23,7 @@ $('navForward').onclick=()=>moveWorkspaceView(1);
 function renderWorkspaceRail(items){
  const rail=$('workspaceRail'),focused=document.activeElement?.dataset.railView;
  const profile=activeProfile(),label=profile?.name||'我的工作台';
- const signature=JSON.stringify([label,profile?.role,items.map(([id,icon,count,badge])=>[id,icon,count,badge||0,names[id]])]);
+ const signature=JSON.stringify([label,profile?.role,items.map(([id,icon,count,badge])=>[id,icon,count,badge||0,names[id],typeof resolveCategoryTone==='function'?resolveCategoryTone(id):id])]);
  if(rail.dataset.signature!==signature){
   hideWorkspaceRailTip();rail.replaceChildren();rail.dataset.signature=signature;
   for(const [id,icon,count,badge] of items){
@@ -32,6 +32,7 @@ function renderWorkspaceRail(items){
     const sectionCap=document.createElement('span');sectionCap.className='rail-section-label';sectionCap.setAttribute('aria-hidden','true');sectionCap.textContent='资料与典藏';rail.append(sectionCap);
    }
    const button=document.createElement('button');button.type='button';button.className='icon-button';button.dataset.railView=id;button.dataset.nav=id;
+   button.dataset.catTone=typeof resolveCategoryTone==='function'?resolveCategoryTone(id):id;
    button.setAttribute('aria-label',names[id]);
    if(badge>0)button.dataset.railBadge=String(badge>999?'999+':badge);
    bindWorkspaceRailTip(button,id,count);

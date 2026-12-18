@@ -269,7 +269,12 @@
       const title = document.createElement('span'); title.className = 'ns-note-item-title';
       title.textContent = (rec.pinned ? '📌 ' : '') + (rec.title || '未命名笔记');
       const meta = document.createElement('span'); meta.className = 'ns-note-item-meta';
-      const badge = document.createElement('span'); badge.textContent = host().findPrimaryMarkdownAttachment(rec) ? 'MD 笔记' : ((typeof names !== 'undefined' && names[rec.type]) || '记录');
+      const isMdNote = !!host().findPrimaryMarkdownAttachment(rec);
+      const badge = document.createElement('span');
+      badge.className = 'ns-note-type';
+      if (isMdNote) badge.dataset.fileTone = 'md';
+      else badge.dataset.catTone = typeof resolveCategoryTone === 'function' ? resolveCategoryTone(rec.type) : rec.type;
+      badge.textContent = isMdNote ? 'MD 笔记' : ((typeof names !== 'undefined' && names[rec.type]) || '记录');
       const date = document.createElement('span'); date.textContent = rec.date || String(rec.updatedAt || '').slice(0, 10);
       meta.append(badge, date); btn.append(title, meta);
       btn.onclick = () => void selectRecord(rec.id);

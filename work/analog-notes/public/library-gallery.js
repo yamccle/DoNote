@@ -167,11 +167,14 @@ function renderLibraryGallery(list,allIds){
   }
  },{rootMargin:'150px'});
  for(const card of $('records').querySelectorAll('.card')){
-  const n=byId.get(card.dataset.id),file=n.attachments?.[0],web=!!n.webArticle,video=file&&fileIsVideo(file),format=web?'网页':video?'视频':file&&fileIsPdf(file)?'PDF':file?.name.split('.').pop().toUpperCase()||(n.type==='paper'?'阅读笔记':'资料'),progress=galleryProgress(n);
+  const n=byId.get(card.dataset.id),file=n.attachments?.[0],web=!!n.webArticle,progress=galleryProgress(n);
+  const ft=typeof resolveFileTone==='function'?resolveFileTone(file,n):{tone:web?'web':file&&fileIsVideo(file)?'video':file&&fileIsPdf(file)?'pdf':'note',displayLabel:web?'网页':file&&fileIsVideo(file)?'视频':file&&fileIsPdf(file)?'PDF':file?.name.split('.').pop().toUpperCase()||(n.type==='paper'?'阅读笔记':'资料'),icon:svg(web?'navLibrary':'book')};
   const source=web?webCaptureUrl(n.webArticle.url)?.hostname:'';
   const author=n.author||(n.literature?.needsReview?'作者待确认':'');
-  const metadata=[format,author,source].filter(Boolean).map(value=>'<span>'+esc(value)+'</span>').join('');
-  const preview='<div class="cover-placeholder" aria-hidden="true">'+svg(web?'navLibrary':'book')+'</div>';
+  const formatSpan='<span class="library-format-badge" data-file-tone="'+esc(ft.tone)+'">'+esc(ft.displayLabel)+'</span>';
+  const metadata=[formatSpan,...[author,source].filter(Boolean).map(value=>'<span>'+esc(value)+'</span>')].join('');
+  const preview='<div class="cover-placeholder" aria-hidden="true">'+ft.icon+'</div>';
+  card.dataset.mediaTone=ft.tone;card.dataset.fileTone=ft.tone;
   card.classList.toggle('web-resource-card',web);
   const progressBar=progress>0?'<div class="cover-progress" role="progressbar" aria-label="阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+progress+'"><i style="width:'+progress+'%"></i></div>':'';
   const tags=n.tags.slice(0,3).map(tag=>'<span>'+esc(tag)+'</span>').join('');

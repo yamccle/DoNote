@@ -280,6 +280,7 @@ function render(options) {
   clearTimeout(searchDebounceTimer);
   const listOnly = Boolean(options && typeof options === 'object' && !(options instanceof Event) && options.listOnly);
   document.querySelector('main').dataset.view = view;
+  if (typeof syncMainSectionTone === 'function') syncMainSectionTone(view);
   let folderFilter;
   if (!listOnly) {
     renderCategoryNavigation();
@@ -408,42 +409,53 @@ function render(options) {
   $('records').innerHTML = page.items.length
     ? page.items
         .map(
-          r =>
-            '<article class="card" role="button" tabindex="0" data-id="' +
-            esc(r.id) +
-            '" aria-label="查看 ' +
-            esc(r.title) +
-            '"><div class="card-meta"><span class="kind ' +
-            r.type +
-            '">' +
-            svg(r.type === 'paper' ? 'book' : r.type === 'issue' ? 'circuit' : 'pen') +
-            names[r.type] +
-            '</span>' +
-            journalBadge(r) +
-            planBadge(r) +
-            issueTrackBadge(r) +
-            (r.pinned ? '<span class="pin">★ 已置顶</span>' : '') +
-            (partitionRecordAttachments(r).primaryFiles.length ? '<span class="tiny"> · ' + partitionRecordAttachments(r).primaryFiles.length + ' 个附件</span>' : '') +
-            (r.type === 'plan' ? '' : '<time class="card-date">' + esc(r.date.replaceAll('-', '.')) + '</time>') +
-            '</div><h3>' +
-            esc(r.title) +
-            '</h3>' +
-            (r.author ? '<p class="tiny" style="margin:0 0 10px">作者 / 主讲人：' + esc(r.author) + '</p>' : '') +
-            '<p class="card-excerpt">' +
-            (legacyPptxExcerpt(r) ? '' : esc(r.body.slice(0, 100) + (r.body.length > 100 ? '…' : ''))) +
-            '</p><div class="card-bottom"><div class="tags">' +
-            r.tags
-              .slice(0, 4)
-              .map(t => '<span class="tag">' + esc(t) + '</span>')
-              .join('') +
-            '</div><span class="status ' +
-            (['已读', '已解决', '已记录'].includes(r.status) ? 'done' : '') +
-            '" data-status="' +
-            esc(r.status) +
-            '">' +
-            esc(r.status) +
-            (r.readerProgress ? ' · ' + esc(progressLabel(r.readerProgress)) : '') +
-            '</span></div></article>'
+          r => {
+            const catTone = typeof resolveCategoryTone === 'function' ? resolveCategoryTone(r.type) : r.type;
+            const pFiles = partitionRecordAttachments(r).primaryFiles;
+            const fMeta = pFiles.length && typeof resolveFileTone === 'function' ? resolveFileTone(pFiles[0], r) : null;
+            const fileBadge = fMeta
+              ? '<span class="card-file-chip" data-file-tone="' + esc(fMeta.tone) + '">' + esc(fMeta.shortLabel) + (pFiles.length > 1 ? ' ×' + pFiles.length : '') + '</span>'
+              : (pFiles.length ? '<span class="tiny"> · ' + pFiles.length + ' 个附件</span>' : '');
+            return '<article class="card" role="button" tabindex="0" data-id="' +
+              esc(r.id) +
+              '" data-cat-tone="' +
+              esc(catTone) +
+              '" aria-label="查看 ' +
+              esc(r.title) +
+              '"><div class="card-meta"><span class="kind ' +
+              r.type +
+              '" data-cat-tone="' +
+              esc(catTone) +
+              '">' +
+              svg(r.type === 'paper' ? 'book' : r.type === 'issue' ? 'circuit' : 'pen') +
+              names[r.type] +
+              '</span>' +
+              fileBadge +
+              journalBadge(r) +
+              planBadge(r) +
+              issueTrackBadge(r) +
+              (r.pinned ? '<span class="pin">★ 已置顶</span>' : '') +
+              (r.type === 'plan' ? '' : '<time class="card-date">' + esc(r.date.replaceAll('-', '.')) + '</time>') +
+              '</div><h3>' +
+              esc(r.title) +
+              '</h3>' +
+              (r.author ? '<p class="tiny" style="margin:0 0 10px">作者 / 主讲人：' + esc(r.author) + '</p>' : '') +
+              '<p class="card-excerpt">' +
+              (legacyPptxExcerpt(r) ? '' : esc(r.body.slice(0, 100) + (r.body.length > 100 ? '…' : ''))) +
+              '</p><div class="card-bottom"><div class="tags">' +
+              r.tags
+                .slice(0, 4)
+                .map(t => '<span class="tag">' + esc(t) + '</span>')
+                .join('') +
+              '</div><span class="status ' +
+              (['已读', '已解决', '已记录'].includes(r.status) ? 'done' : '') +
+              '" data-status="' +
+              esc(r.status) +
+              '">' +
+              esc(r.status) +
+              (r.readerProgress ? ' · ' + esc(progressLabel(r.readerProgress)) : '') +
+              '</span></div></article>';
+          }
         )
         .join('')
     : '<div class="empty"><h3>' +
@@ -614,9 +626,12 @@ function showDetail(id, anchor = '') {
   $('detailDeleteError').textContent = '';
   current = id;
   $('deleteBtn').textContent = n.type === 'resource' ? '删除资料' : '删除记录';
+  const detailCatTone = typeof resolveCategoryTone === 'function' ? resolveCategoryTone(n.type) : n.type;
   $('detailContent').innerHTML =
     '<div class="card-meta"><span class="kind ' +
     n.type +
+    '" data-cat-tone="' +
+    esc(detailCatTone) +
     '">' +
     esc(names[n.type]) +
     '</span>' +

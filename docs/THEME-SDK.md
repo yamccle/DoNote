@@ -1,6 +1,6 @@
-# DoNote 外置皮肤包开发与热更新规范（Theme Pack SDK v1）
+# DoNote 外置皮肤包开发与热更新规范（Theme Pack SDK v1.2）
 
-> 本文档为 DoNote 外置皮肤生态的长期契约（`schemaVersion: 1`）。任何开发者或用户均可基于本规范创建、热调试并分享自己的 DoNote 皮肤包，**无需修改或重新编译主程序**。
+> 本文档为 DoNote 外置皮肤生态的长期契约（`schemaVersion: 1`，SDK v1.2 向后完全兼容所有既有 v1.0 / v1.1 皮肤包）。任何开发者或用户均可基于本规范创建、热调试并分享自己的 DoNote 皮肤包，**无需修改或重新编译主程序**。
 
 ---
 
@@ -105,6 +105,9 @@
 - `data-theme="light" | "dark"`
 - `data-ui-style="classic"`
 - `data-density="comfortable" | "compact"`
+- `data-color-coding="subtle" | "balanced" | "vivid"`（用户语义色标强度：克制微光 / 清晰直觉 / 高辨识色条）
+- `data-section-color="on" | "off"`（栏目与文件夹身份着色开关）
+- `data-file-color="on" | "off"`（文件格式与阅读标签着色开关）
 
 **强制约定**：所有样式规则必须以 `:root[data-theme-pack="<id>"]` 开头（夜间覆盖使用 `:root[data-theme="dark"][data-theme-pack="<id>"]`），确保与其他皮肤、内置主题及日夜切换完全隔离、零残留卸载。
 
@@ -126,10 +129,22 @@
 | `--shadow-card` / `--shadow-float` | 卡片与弹窗阴影 | `--dn-chrome-bg` | 标题栏底色兜底 |
 | `#desktopSettings` 内 `--st-*` | 设置中心侧栏/主区/卡片/分割线令牌 | `--heat-1` / `--heat-2` / `--heat-3` | 活跃热力图三级阶梯 |
 
+### 语义文件格式与栏目身份令牌表（SDK v1.2 新增，可选覆写）
+
+主程序通过 `semantic-colors.css` 统一提供文件类型与栏目身份语义色，默认通过 `color-mix(..., var(--surface))` 自动吸附外置皮肤纸面。皮肤作者可**按需在日/夜 `tokens.css` 中覆写以下令牌**以贴合皮肤气质（例如水墨皮肤改用矿物朱砂/石绿/群青），无需重写业务选择器：
+
+| 令牌组 | 标准变量名（成对定义：主体色 + `-fg` 高对比文字色） | 适用范围 |
+|---|---|---|
+| **8 类文件格式** | `--ft-pdf` / `--ft-ppt` / `--ft-md` / `--ft-doc` / `--ft-video` / `--ft-audio` / `--ft-image` / `--ft-web`（及各自 `-fg`） | 资料库画廊与列表格式标/占位封面、总览继续阅读、阅读器多开标签、写作台、研究工坊来源芯片、知识脉络与记录附件行 |
+| **7 大栏目 + 创作三台** | `--cat-all` / `--cat-issue` / `--cat-journal` / `--cat-study` / `--cat-plan` / `--cat-resource` / `--cat-pinned` / `--cat-notes` / `--cat-studio` / `--cat-tree`（及 `-fg`） | 左侧主导航栏、栏目页顶栏色标、文件夹图标继承、记录卡片 `.kind` 与看板卡片 |
+| **8 组自定义栏目槽** | `--cat-custom-0` ~ `--cat-custom-7`（及各自 `-fg`） | 用户新建自定义栏目的自动哈希色与手动自选识别色 |
+| **语义混色强度** | `--sc-tint-mix`（浅 11% / 深 16%）· `--sc-border-mix`（浅 24% / 深 30%）· `--sc-cover-mix`（浅 9% / 深 14%） | 统一调节徽章淡底、描边与占位封面渐变融合比例 |
+
 ### 稳定关键 DOM 槽位与防破坏红线
 1. **布局红线**：导航侧栏 `#workspaceRail` **严禁覆盖 `position: fixed`**（禁止改为 `relative` 或 `static`），否则会破坏全站主区流式排版。
 2. **阅读净土红线**：PDF 页面（`.pdf-page` / `.textLayer`）、Markdown 预览（`.md-preview-body`）、Milkdown 编辑器（`.milkdown`）、KaTeX 公式（`.katex`）与代码块（`pre` / `code`）必须保留清晰可读的常规字体与 `>= 4.5:1` 对比度。
 3. **无障碍红线**：正文字号与控件标签 **严禁小于 `12px`**，所有可交互控件点击热区应 **`>= 24px × 24px`**，禁止使用 `<button>` / `<a>` 之外不可聚焦的 `div` 充当按钮。
+4. **语义色标协同红线（SDK v1.2）**：严禁对 `[data-file-tone]`、`[data-cat-tone]` 或 `.cover-format-pill` 使用 `!important` 暴力涂成单色，以免破坏用户的 `data-color-coding`（A/B/C 三档）与 `data-file-color` / `data-section-color` 开关；若覆写 `--ft-*` / `--cat-*`，必须同时提供浅色与深色两套值且文字对比度 `>= 4.5:1`。
 
 ---
 

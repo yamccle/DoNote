@@ -1,0 +1,381 @@
+/**
+ * [INPUT]: 依赖 design-system.css 表面色板、html[data-theme|data-color-coding|data-section-color|data-file-color] 及各视图的 data-file-tone / data-cat-tone 属性。
+ * [OUTPUT]: 定义 8 类文件格式令牌（--ft-*）、7 大栏目与 8 组自定义栏目令牌（--cat-*）、A/B/C 三档语义色彩强度（subtle / balanced / vivid）及侧栏/文件夹/文件着色独立开关。
+ * [POS]: 全站唯一语义色彩真源层，位于业务样式之后、theme-packs.css 之前，满足亮暗双模式 WCAG AA (>=4.5:1) 且保持低选择器权重以兼容外置皮肤包零冲突覆写。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+
+/* ==========================================================================
+   1. 全站语义色令牌（Light / Dark 独立校准，全部通过 WCAG AA >= 4.5:1）
+   ========================================================================== */
+:root {
+  --sc-tint-mix: 11%;
+  --sc-border-mix: 24%;
+  --sc-cover-mix: 9%;
+
+  /* 8 大文件类型语义色（对标 Microsoft Fluent 2 / Google Drive / Adobe 直觉） */
+  --ft-pdf: #dc3545;       --ft-pdf-fg: #b92b3a;
+  --ft-ppt: #e06222;       --ft-ppt-fg: #b84a14;
+  --ft-md: #4f62d4;        --ft-md-fg: #3949ab;
+  --ft-doc: #2b70de;       --ft-doc-fg: #1d5bbf;
+  --ft-video: #824ed4;     --ft-video-fg: #6b38b5;
+  --ft-audio: #cc3f88;     --ft-audio-fg: #a62c6b;
+  --ft-image: #228b61;     --ft-image-fg: #186d4b;
+  --ft-web: #14889e;       --ft-web-fg: #0d6b7d;
+  --ft-note: #52627a;      --ft-note-fg: #3f4e64;
+
+  /* 7 大核心栏目 + 创作三台 + 8 组自定义栏目扩展色槽 */
+  --cat-all: var(--accent);     --cat-all-fg: var(--accent);
+  --cat-issue: #d45240;         --cat-issue-fg: #b53f2f;
+  --cat-journal: #238a66;       --cat-journal-fg: #1a6e51;
+  --cat-study: #7756c7;         --cat-study-fg: #5e3fa8;
+  --cat-plan: #c27816;          --cat-plan-fg: #9a5b0c;
+  --cat-resource: #1e7fa3;      --cat-resource-fg: #166380;
+  --cat-pinned: #bd8212;        --cat-pinned-fg: #946308;
+  --cat-notes: #d97706;         --cat-notes-fg: #b45309;
+  --cat-studio: #7c3aed;        --cat-studio-fg: #6d28d9;
+  --cat-tree: #0d9488;          --cat-tree-fg: #0f766e;
+
+  --cat-custom-0: #d45240;      --cat-custom-0-fg: #b53f2f;
+  --cat-custom-1: #c27816;      --cat-custom-1-fg: #9a5b0c;
+  --cat-custom-2: #238a66;      --cat-custom-2-fg: #1a6e51;
+  --cat-custom-3: #14889e;      --cat-custom-3-fg: #0d6b7d;
+  --cat-custom-4: #2b70de;      --cat-custom-4-fg: #1d5bbf;
+  --cat-custom-5: #4f62d4;      --cat-custom-5-fg: #3949ab;
+  --cat-custom-6: #7756c7;      --cat-custom-6-fg: #5e3fa8;
+  --cat-custom-7: #cc3f88;      --cat-custom-7-fg: #a62c6b;
+}
+
+:root[data-theme="dark"] {
+  --sc-tint-mix: 16%;
+  --sc-border-mix: 30%;
+  --sc-cover-mix: 14%;
+
+  --ft-pdf: #f26b7a;       --ft-pdf-fg: #f68692;
+  --ft-ppt: #f08d43;       --ft-ppt-fg: #f5a467;
+  --ft-md: #7d96ff;        --ft-md-fg: #9cb0ff;
+  --ft-doc: #5b9eff;       --ft-doc-fg: #7db4ff;
+  --ft-video: #ab7dff;     --ft-video-fg: #c39eff;
+  --ft-audio: #e66aa9;     --ft-audio-fg: #f38bc0;
+  --ft-image: #43c48f;     --ft-image-fg: #62d6a6;
+  --ft-web: #38bdd1;       --ft-web-fg: #59d2e3;
+  --ft-note: #94a3b8;      --ft-note-fg: #cbd5e1;
+
+  --cat-all: var(--accent);     --cat-all-fg: var(--accent);
+  --cat-issue: #e87666;         --cat-issue-fg: #f29285;
+  --cat-journal: #48bd91;       --cat-journal-fg: #66cfa8;
+  --cat-study: #a283f0;         --cat-study-fg: #bba2f7;
+  --cat-plan: #e0a243;          --cat-plan-fg: #ebb865;
+  --cat-resource: #4bb3d9;      --cat-resource-fg: #6bc7e8;
+  --cat-pinned: #e3b544;        --cat-pinned-fg: #f0ca67;
+  --cat-notes: #fbbf24;         --cat-notes-fg: #fbbf24;
+  --cat-studio: #a78bfa;        --cat-studio-fg: #a78bfa;
+  --cat-tree: #2dd4bf;          --cat-tree-fg: #2dd4bf;
+
+  --cat-custom-0: #e87666;      --cat-custom-0-fg: #f29285;
+  --cat-custom-1: #e0a243;      --cat-custom-1-fg: #ebb865;
+  --cat-custom-2: #48bd91;      --cat-custom-2-fg: #66cfa8;
+  --cat-custom-3: #38bdd1;      --cat-custom-3-fg: #59d2e3;
+  --cat-custom-4: #5b9eff;      --cat-custom-4-fg: #7db4ff;
+  --cat-custom-5: #7d96ff;      --cat-custom-5-fg: #9cb0ff;
+  --cat-custom-6: #a283f0;      --cat-custom-6-fg: #bba2f7;
+  --cat-custom-7: #e66aa9;      --cat-custom-7-fg: #f38bc0;
+}
+
+/* ==========================================================================
+   2. 语义属性映射（--sc-tone / --sc-cat，供任意组件复用）
+   ========================================================================== */
+[data-file-tone="pdf"], [data-media-tone="pdf"] { --sc-tone: var(--ft-pdf); --sc-tone-fg: var(--ft-pdf-fg); }
+[data-file-tone="ppt"], [data-media-tone="ppt"] { --sc-tone: var(--ft-ppt); --sc-tone-fg: var(--ft-ppt-fg); }
+[data-file-tone="md"], [data-media-tone="md"] { --sc-tone: var(--ft-md); --sc-tone-fg: var(--ft-md-fg); }
+[data-file-tone="doc"], [data-media-tone="doc"] { --sc-tone: var(--ft-doc); --sc-tone-fg: var(--ft-doc-fg); }
+[data-file-tone="video"], [data-media-tone="video"] { --sc-tone: var(--ft-video); --sc-tone-fg: var(--ft-video-fg); }
+[data-file-tone="audio"], [data-media-tone="audio"] { --sc-tone: var(--ft-audio); --sc-tone-fg: var(--ft-audio-fg); }
+[data-file-tone="image"], [data-media-tone="image"] { --sc-tone: var(--ft-image); --sc-tone-fg: var(--ft-image-fg); }
+[data-file-tone="web"], [data-media-tone="web"] { --sc-tone: var(--ft-web); --sc-tone-fg: var(--ft-web-fg); }
+[data-file-tone="note"], [data-media-tone="note"] { --sc-tone: var(--ft-note); --sc-tone-fg: var(--ft-note-fg); }
+
+[data-cat-tone="all"] { --sc-cat: var(--cat-all); --sc-cat-fg: var(--cat-all-fg); }
+[data-cat-tone="issue"] { --sc-cat: var(--cat-issue); --sc-cat-fg: var(--cat-issue-fg); }
+[data-cat-tone="journal"] { --sc-cat: var(--cat-journal); --sc-cat-fg: var(--cat-journal-fg); }
+[data-cat-tone="study"] { --sc-cat: var(--cat-study); --sc-cat-fg: var(--cat-study-fg); }
+[data-cat-tone="plan"] { --sc-cat: var(--cat-plan); --sc-cat-fg: var(--cat-plan-fg); }
+[data-cat-tone="resource"], [data-cat-tone="paper"] { --sc-cat: var(--cat-resource); --sc-cat-fg: var(--cat-resource-fg); }
+[data-cat-tone="pinned"] { --sc-cat: var(--cat-pinned); --sc-cat-fg: var(--cat-pinned-fg); }
+[data-cat-tone="notes"] { --sc-cat: var(--cat-notes); --sc-cat-fg: var(--cat-notes-fg); }
+[data-cat-tone="studio"] { --sc-cat: var(--cat-studio); --sc-cat-fg: var(--cat-studio-fg); }
+[data-cat-tone="tree"] { --sc-cat: var(--cat-tree); --sc-cat-fg: var(--cat-tree-fg); }
+[data-cat-tone="custom-0"] { --sc-cat: var(--cat-custom-0); --sc-cat-fg: var(--cat-custom-0-fg); }
+[data-cat-tone="custom-1"] { --sc-cat: var(--cat-custom-1); --sc-cat-fg: var(--cat-custom-1-fg); }
+[data-cat-tone="custom-2"] { --sc-cat: var(--cat-custom-2); --sc-cat-fg: var(--cat-custom-2-fg); }
+[data-cat-tone="custom-3"] { --sc-cat: var(--cat-custom-3); --sc-cat-fg: var(--cat-custom-3-fg); }
+[data-cat-tone="custom-4"] { --sc-cat: var(--cat-custom-4); --sc-cat-fg: var(--cat-custom-4-fg); }
+[data-cat-tone="custom-5"] { --sc-cat: var(--cat-custom-5); --sc-cat-fg: var(--cat-custom-5-fg); }
+[data-cat-tone="custom-6"] { --sc-cat: var(--cat-custom-6); --sc-cat-fg: var(--cat-custom-6-fg); }
+[data-cat-tone="custom-7"] { --sc-cat: var(--cat-custom-7); --sc-cat-fg: var(--cat-custom-7-fg); }
+
+/* ==========================================================================
+   3. 通用格式微徽章与状态微圆点（视觉语法正交：格式方角6px / 栏目全圆 / 状态微点）
+   ========================================================================== */
+:where(:root:not([data-file-color="off"])) :is(
+  .cover-format-pill[data-file-tone],
+  .library-item-meta .library-format-badge[data-file-tone],
+  .card-file-chip[data-file-tone],
+  .file-type-chip[data-file-tone],
+  .reader-tab-type[data-file-tone],
+  .ns-note-type[data-file-tone],
+  .studio-type-chip[data-file-tone]
+) {
+  color: var(--sc-tone-fg);
+  background: color-mix(in srgb, var(--sc-tone) var(--sc-tint-mix), var(--surface));
+  border-color: color-mix(in srgb, var(--sc-tone) var(--sc-border-mix), transparent);
+}
+
+.card-file-chip,
+.file-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.file-type-chip { margin-inline-end: 6px; vertical-align: middle; }
+
+/* 卡片栏目胶囊统一消费 --sc-cat（自动支持自定义栏目与用户自选色） */
+:where(.card, #detailContent) .kind[data-cat-tone] {
+  color: var(--sc-cat-fg);
+  background: color-mix(in srgb, var(--sc-cat) var(--sc-tint-mix), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--sc-cat) var(--sc-border-mix), transparent);
+  font-weight: 600;
+}
+
+/* 记录与资料库状态胶囊：统一 7px 实心圆点，减少与格式色的视觉竞争 */
+#records .card .status::before,
+.library-card-foot [data-status]::before {
+  content: "";
+  display: inline-block;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  margin-inline-end: 5px;
+  background: currentColor;
+  flex: none;
+}
+
+/* ==========================================================================
+   4. 文献与媒体库（画廊 + 列表）：占位封面、悬停微色边框与格式徽章
+   ========================================================================== */
+:where(:root:not([data-file-color="off"])) #records.library-gallery .card[data-media-tone]:hover {
+  border-color: color-mix(in srgb, var(--sc-tone) 44%, var(--line));
+}
+:where(:root:not([data-file-color="off"])) #records.library-gallery .cover-format-pill[data-file-tone] {
+  background: color-mix(in srgb, var(--sc-tone) 14%, color-mix(in srgb, var(--surface) 92%, transparent));
+  border-color: color-mix(in srgb, var(--sc-tone) 32%, var(--line));
+}
+:where(:root:not([data-file-color="off"]):not([data-color-coding="subtle"])) #records.library-gallery .card[data-media-tone] .library-cover {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--sc-tone) var(--sc-cover-mix), var(--surface)),
+    color-mix(in srgb, var(--sc-tone) calc(var(--sc-cover-mix) * 1.45), var(--surface-soft))
+  );
+  border-color: color-mix(in srgb, var(--sc-tone) 18%, var(--line));
+}
+:where(:root:not([data-file-color="off"]):not([data-color-coding="subtle"])) #records.library-gallery .card[data-media-tone] .cover-placeholder {
+  color: var(--sc-tone-fg);
+}
+:where(:root:not([data-file-color="off"]):not([data-color-coding="subtle"])) #records.library-gallery .card[data-media-tone] .cover-placeholder svg {
+  color: var(--sc-tone-fg);
+  opacity: 0.92;
+}
+:where(:root:not([data-file-color="off"]):not([data-color-coding="subtle"])) #records.library-gallery .card[data-media-tone] .cover-progress i {
+  background: var(--sc-tone);
+}
+
+/* ==========================================================================
+   5. 左侧主导航栏、栏目顶栏标识与文件夹栏目色继承（受 data-section-color 控制）
+   ========================================================================== */
+:where(:root:not([data-section-color="off"])) #workspaceRail button[data-rail-view][data-cat-tone][aria-current] {
+  background: color-mix(in srgb, var(--sc-cat) var(--sc-tint-mix), var(--surface));
+  color: var(--sc-cat-fg);
+}
+:where(:root:not([data-section-color="off"])) #workspaceRail button[data-rail-view][data-cat-tone][aria-current]::before {
+  background: var(--sc-cat);
+}
+:where(:root:not([data-section-color="off"])) #workspaceRail button[data-rail-view][data-cat-tone][aria-current="page"][data-rail-badge]::after {
+  color: var(--sc-cat-fg);
+  background: color-mix(in srgb, var(--sc-cat) 14%, transparent);
+}
+:where(:root:not([data-section-color="off"]):not([data-color-coding="subtle"])) #workspaceRail button[data-rail-view][data-cat-tone]:not([aria-current]) > svg {
+  color: var(--sc-cat-fg);
+  opacity: 0.86;
+}
+:where(:root:not([data-section-color="off"]):not([data-color-coding="subtle"])) #workspaceRail button[data-rail-view][data-cat-tone]:hover:not([aria-current]) > svg {
+  opacity: 1;
+}
+
+/* 栏目页标题区（非总览）左侧微竖线身份色标 */
+:where(:root:not([data-section-color="off"]):not([data-color-coding="subtle"])) main[data-view]:not([data-view="all"])[data-cat-tone] #workspaceIntro {
+  padding-inline-start: 14px;
+  border-inline-start: 3.5px solid var(--sc-cat);
+}
+
+/* 文件夹图标自动继承当前所属栏目身份色 */
+:where(:root:not([data-section-color="off"]):not([data-color-coding="subtle"])) main[data-cat-tone] .library-folder-card .folder-glyph {
+  background: color-mix(in srgb, var(--sc-cat) var(--sc-tint-mix), var(--surface));
+  color: var(--sc-cat-fg);
+  border: 1px solid color-mix(in srgb, var(--sc-cat) 20%, transparent);
+}
+:where(:root:not([data-section-color="off"]):not([data-color-coding="subtle"])) main[data-cat-tone] .library-folder-card:hover {
+  border-color: color-mix(in srgb, var(--sc-cat) 44%, var(--line));
+  background: color-mix(in srgb, var(--sc-cat) 4%, var(--surface));
+}
+
+/* 卡片悬停柔和吸附栏目色 */
+:where(:root:not([data-section-color="off"]):not([data-color-coding="subtle"])) main[data-view] #records:not(.library-gallery, .achievement-display) .card[data-cat-tone]:hover {
+  border-color: color-mix(in srgb, var(--sc-cat) 42%, var(--line));
+}
+
+/* ==========================================================================
+   6. 方案 C · 高辨识色条模式（data-color-coding="vivid"）
+   ========================================================================== */
+:where(:root[data-color-coding="vivid"]:not([data-file-color="off"])) #records.library-gallery .card[data-media-tone] {
+  border-inline-start: 3.5px solid var(--sc-tone);
+}
+:where(:root[data-color-coding="vivid"]:not([data-file-color="off"])) #records.library-gallery .card[data-media-tone]:hover {
+  border-inline-start-color: var(--sc-tone);
+}
+:where(:root[data-color-coding="vivid"]:not([data-section-color="off"])) main[data-view] #records:not(.library-gallery, .achievement-display) .card[data-cat-tone] {
+  border-inline-start: 3.5px solid var(--sc-cat);
+}
+:where(:root[data-color-coding="vivid"]:not([data-section-color="off"])) main[data-view] #records:not(.library-gallery, .achievement-display) .card[data-cat-tone]:hover {
+  border-inline-start-color: var(--sc-cat);
+}
+:where(:root[data-color-coding="vivid"]:not([data-section-color="off"])) main[data-view]:not([data-view="all"])[data-cat-tone] #workspaceIntro {
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--sc-cat) 24%, var(--line));
+  border-inline-start: 4px solid var(--sc-cat);
+  border-radius: var(--radius-card);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sc-cat) 9%, var(--surface)),
+    var(--surface) 58%
+  );
+}
+
+/* ==========================================================================
+   7. 阅读器多开标签、写作台列表与栏目管理器色点选择器
+   ========================================================================== */
+.reader-tab-type {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+:where(:root:not([data-file-color="off"])) .reader-tab.active[data-file-tone] {
+  border-color: color-mix(in srgb, var(--sc-tone) 44%, var(--line));
+  background: color-mix(in srgb, var(--sc-tone) var(--sc-tint-mix), var(--surface));
+  color: var(--ink);
+}
+.reader-tab-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.reader-tab-row-top > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 写作台左侧文档列表类型微胶囊 */
+.ns-note-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+:where(:root:not([data-section-color="off"])) .ns-note-type[data-cat-tone]:not([data-file-tone]) {
+  color: var(--sc-cat-fg);
+  background: color-mix(in srgb, var(--sc-cat) var(--sc-tint-mix), var(--surface));
+  border-color: color-mix(in srgb, var(--sc-cat) var(--sc-border-mix), transparent);
+}
+
+/* 栏目管理器：栏目色点 + 8色选择面板 */
+.category-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--sc-cat, var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sc-cat, var(--accent)) 20%, transparent);
+}
+.category-color-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.category-color-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.category-color-option:hover {
+  background: var(--surface-soft);
+  border-color: var(--field-border);
+}
+.category-color-option[aria-pressed="true"] {
+  border-color: var(--sc-cat, var(--accent));
+  background: color-mix(in srgb, var(--sc-cat, var(--accent)) 12%, var(--surface));
+  color: var(--sc-cat-fg, var(--accent));
+  font-weight: 650;
+}
+.category-color-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc-cat, var(--accent));
+  flex: none;
+}
+
+/* 同步开关：关闭文件格式着色时的中性降级 */
+:root[data-file-color="off"] .bento-study-card {
+  --resume-tint: var(--accent) !important;
+}
+:root[data-file-color="off"] .kt-node:is(.kt-kind-doc, .kt-kind-literature, .kt-kind-media, .kt-kind-web) {
+  border-left-color: var(--accent);
+}
+:root[data-file-color="off"] .kt-type-badge:is(.kt-b-doc, .kt-b-literature, .kt-b-media, .kt-b-web) {
+  background: var(--surface-soft);
+  color: var(--text-soft);
+}

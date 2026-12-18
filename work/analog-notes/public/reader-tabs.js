@@ -19,7 +19,10 @@ readerTabNav.addEventListener('click',event=>{
 });
 function renderReaderTabStrip(){
  readerTabNav.hidden=readerTabs.length===0;
- readerTabList.innerHTML=readerTabs.map(tab=>'<span class="reader-tab'+(tab.id===activeReaderTab?' active':'')+'" data-reader-tab="'+esc(tab.id)+'" role="tab" tabindex="0" aria-selected="'+(tab.id===activeReaderTab)+'" title="'+esc(tab.name)+'"><span class="reader-tab-name">'+esc(tab.name)+'</span><span class="reader-tab-close" data-reader-tab-close="'+esc(tab.id)+'" role="button" aria-label="关闭 '+esc(tab.name)+'" title="关闭">×</span></span>').join('');
+ readerTabList.innerHTML=readerTabs.map(tab=>{
+  const ft=typeof resolveFileTone==='function'?resolveFileTone(tab.file):{tone:'pdf',shortLabel:'PDF'};
+  return '<span class="reader-tab'+(tab.id===activeReaderTab?' active':'')+'" data-reader-tab="'+esc(tab.id)+'" data-file-tone="'+esc(ft.tone)+'" role="tab" tabindex="0" aria-selected="'+(tab.id===activeReaderTab)+'" title="'+esc(tab.name)+'"><span class="reader-tab-type" data-file-tone="'+esc(ft.tone)+'">'+esc(ft.shortLabel)+'</span><span class="reader-tab-name">'+esc(tab.name)+'</span><span class="reader-tab-close" data-reader-tab-close="'+esc(tab.id)+'" role="button" aria-label="关闭 '+esc(tab.name)+'" title="关闭">×</span></span>';
+ }).join('');
 }
 function registerReaderTab(file,blob){
  if(!file||!file.id)return;
@@ -77,7 +80,10 @@ function renderReaderTabPicker(){
   if(q&&!(note.title+' '+file.name).toLowerCase().includes(q))continue;
   rows.push({note,file});
  }
- host.innerHTML=rows.length?rows.slice(0,100).map(({note,file})=>'<button type="button" class="reader-tab-row" data-tab-open="'+esc(file.id)+'"><span>'+esc(note.title)+'</span><small>'+esc(file.name)+'</small></button>').join(''):'<p class="section-note">没有可多开的 PDF、PPT、Markdown 或视频文档。</p>';
+ host.innerHTML=rows.length?rows.slice(0,100).map(({note,file})=>{
+  const ft=typeof resolveFileTone==='function'?resolveFileTone(file,note):{tone:'pdf',shortLabel:'PDF'};
+  return '<button type="button" class="reader-tab-row" data-tab-open="'+esc(file.id)+'"><span class="reader-tab-row-top"><span class="reader-tab-type" data-file-tone="'+esc(ft.tone)+'">'+esc(ft.shortLabel)+'</span><span>'+esc(note.title)+'</span></span><small>'+esc(file.name)+'</small></button>';
+ }).join(''):'<p class="section-note">没有可多开的 PDF、PPT、Markdown 或视频文档。</p>';
  host.onclick=async event=>{
   const row=event.target.closest('[data-tab-open]');if(!row)return;
   const entry=rows.find(item=>item.file.id===row.dataset.tabOpen);if(!entry)return;

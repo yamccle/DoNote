@@ -284,12 +284,12 @@ dialog.kt-dialog::backdrop {
   transition: opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
-.kt-node.kt-kind-doc, .kt-node.kt-kind-folder { border-left-color: #2563eb; }
-.kt-node.kt-kind-literature { border-left-color: #7c3aed; }
-.kt-node.kt-kind-media { border-left-color: #d96b43; }
-.kt-node.kt-kind-web { border-left-color: #0d9488; }
-.kt-node.kt-kind-issue { border-left-color: #dc2626; }
-.kt-node.kt-kind-ghost { border-left-color: #94a3b8; }
+.kt-node.kt-kind-doc, .kt-node.kt-kind-folder { border-left-color: var(--ft-md, #4f62d4); }
+.kt-node.kt-kind-literature { border-left-color: var(--ft-pdf, #dc3545); }
+.kt-node.kt-kind-media { border-left-color: var(--ft-video, #824ed4); }
+.kt-node.kt-kind-web { border-left-color: var(--ft-web, #14889e); }
+.kt-node.kt-kind-issue { border-left-color: var(--cat-issue, #d45240); }
+.kt-node.kt-kind-ghost { border-left-color: var(--muted, #94a3b8); }
 
 .kt-node:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
@@ -338,12 +338,12 @@ dialog.kt-dialog::backdrop {
   line-height: 1.2;
 }
 
-.kt-b-doc, .kt-b-folder { background: rgba(37, 99, 235, 0.12); color: var(--accent); }
-.kt-b-literature { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
-.kt-b-media { background: rgba(217, 107, 67, 0.14); color: #c25934; }
-.kt-b-web { background: rgba(13, 148, 136, 0.12); color: #0f766e; }
-.kt-b-issue { background: rgba(220, 38, 38, 0.12); color: #dc2626; }
-.kt-b-ghost { background: rgba(100, 116, 139, 0.14); color: #475569; }
+.kt-b-doc, .kt-b-folder { background: color-mix(in srgb, var(--ft-md, #4f62d4) var(--sc-tint-mix, 12%), var(--surface)); color: var(--ft-md-fg, #3949ab); }
+.kt-b-literature { background: color-mix(in srgb, var(--ft-pdf, #dc3545) var(--sc-tint-mix, 12%), var(--surface)); color: var(--ft-pdf-fg, #b92b3a); }
+.kt-b-media { background: color-mix(in srgb, var(--ft-video, #824ed4) var(--sc-tint-mix, 12%), var(--surface)); color: var(--ft-video-fg, #6b38b5); }
+.kt-b-web { background: color-mix(in srgb, var(--ft-web, #14889e) var(--sc-tint-mix, 12%), var(--surface)); color: var(--ft-web-fg, #0d6b7d); }
+.kt-b-issue { background: color-mix(in srgb, var(--cat-issue, #d45240) var(--sc-tint-mix, 12%), var(--surface)); color: var(--cat-issue-fg, #b53f2f); }
+.kt-b-ghost { background: color-mix(in srgb, var(--muted, #64748b) 14%, var(--surface)); color: var(--muted, #475569); }
 
 .kt-mini-tag {
   font-size: 12px;

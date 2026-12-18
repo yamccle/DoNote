@@ -39,7 +39,8 @@ function categoryList(){return activeProfile()?.categories||categoryDefaults()}
 function defaultRecordType(){return categoryList()[0]?.id||'paper'}
 function activeCategory(id){return categoryList().find(c=>c.id===id)}
 const recordTypeName=type=>type==='resource'?'资料条目':names[type];
-function validCategories(cats){return Array.isArray(cats)&&cats.length>0&&cats.length<=30&&new Set(cats.map(c=>c.id)).size===cats.length&&cats.every(c=>c&&/^(paper|issue|journal|study|plan|custom-[a-zA-Z0-9-]{1,64})$/.test(c.id)&&typeof c.name==='string'&&c.name.trim()&&c.name.length<=30&&typeof c.template==='string'&&c.template.length<=150000&&Array.isArray(c.statuses)&&c.statuses.length>0&&c.statuses.length<=20&&c.statuses.every(s=>typeof s==='string'&&s.length>0&&s.length<=30)&&['book','circuit','pen'].includes(c.icon))}
+function validCategoryToneValue(v){return v===undefined||v===''||(typeof v==='string'&&/^(all|issue|journal|study|plan|resource|pinned|custom-[0-7])$/.test(v))}
+function validCategories(cats){return Array.isArray(cats)&&cats.length>0&&cats.length<=30&&new Set(cats.map(c=>c.id)).size===cats.length&&cats.every(c=>c&&/^(paper|issue|journal|study|plan|resource|custom-[a-zA-Z0-9-]{1,64})$/.test(c.id)&&typeof c.name==='string'&&c.name.trim()&&c.name.length<=30&&typeof c.template==='string'&&c.template.length<=150000&&Array.isArray(c.statuses)&&c.statuses.length>0&&c.statuses.length<=20&&c.statuses.every(s=>typeof s==='string'&&s.length>0&&s.length<=30)&&['book','circuit','pen'].includes(c.icon)&&validCategoryToneValue(c.colorTone))}
 function syncCategoryConfig(){
  if(!appState)return;for(const p of appState.profiles){if(!p.categories)p.categories=categoryDefaults();if(!p.reading)p.reading={};if(!p.navLabels)p.navLabels={workspace:"工作台",overview:"总览",library:"文献与媒体库",pinned:"置顶收藏"}}
  for(const key of Object.keys(names))if(!['all','pinned'].includes(key))delete names[key];for(const key of Object.keys(templates))delete templates[key];for(const key of Object.keys(statusOptions))delete statusOptions[key];
@@ -64,6 +65,10 @@ function validNavDescriptions(value){
  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length<=33
   &&Object.entries(value).every(([id,text])=>/^(all|resource|pinned|paper|issue|journal|study|plan|custom-[a-z0-9-]{1,64})$/i.test(id)
    &&typeof text==='string'&&text.length<=160);
+}
+function validNavColors(value){
+ return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length<=33
+  &&Object.entries(value).every(([id,tone])=>/^(all|resource|pinned|paper|issue|journal|study|plan|custom-[a-z0-9-]{1,64})$/i.test(id)&&validCategoryToneValue(tone));
 }
 function loadNavDescription(){
  const id=$('navDescriptionCategory').value;
@@ -135,9 +140,23 @@ function setupCategoryManager(){
 }
 async function editWorkspaceSection(id){
  const profileId=appState.activeId,name=names[id],description=activeProfile().navDescriptions?.[id]||'';
+ const presets=typeof CATEGORY_COLOR_PRESETS!=='undefined'?CATEGORY_COLOR_PRESETS:[{id:'',label:'自动默认'}];
+ const curColor=activeCategory(id)?.colorTone||activeProfile().navColors?.[id]||'';
+ let pickedColor=curColor;
+ const defaultPreviewTone=id==='paper'?'resource':['all','issue','journal','study','plan','resource','pinned'].includes(id)?id:(typeof resolveCategoryTone==='function'?resolveCategoryTone(id):'all');
+ const swatches=presets.map(p=>{
+  const toneAttr=p.id||defaultPreviewTone;
+  return '<button type="button" class="category-color-option" data-pick-tone="'+esc(p.id)+'" data-cat-tone="'+esc(toneAttr)+'" aria-pressed="'+String(p.id===pickedColor)+'"><span class="category-color-swatch" data-cat-tone="'+esc(toneAttr)+'"></span>'+esc(p.label)+'</button>';
+ }).join('');
  const dialog=document.createElement('dialog');dialog.className='compact-dialog';
- dialog.innerHTML='<form><div class="modalhead"><h2>编辑栏目</h2></div><div class="modalbody"><div class="field"><label>栏目名称<input name="sectionName" maxlength="30" required></label></div><div class="field"><label>页面说明<textarea name="sectionDescription" maxlength="160" rows="3"></textarea></label><p class="tiny">留空使用默认说明。</p></div><p class="form-message" role="alert"></p></div><div class="modalfoot"><button type="button" class="secondary" data-cancel>取消</button><button type="submit" class="primary">保存</button></div></form>';
+ dialog.innerHTML='<form><div class="modalhead"><h2>编辑栏目</h2></div><div class="modalbody"><div class="field"><label>栏目名称<input name="sectionName" maxlength="30" required></label></div><div class="field"><label>页面说明<textarea name="sectionDescription" maxlength="160" rows="3"></textarea></label><p class="tiny">留空使用默认说明。</p></div><div class="field"><label>栏目识别色</label><div class="category-color-picker" role="group" aria-label="栏目识别色">'+swatches+'</div></div><p class="form-message" role="alert"></p></div><div class="modalfoot"><button type="button" class="secondary" data-cancel>取消</button><button type="submit" class="primary">保存</button></div></form>';
  const form=dialog.querySelector('form');form.elements.sectionName.value=name;form.elements.sectionDescription.value=description;form.elements.sectionDescription.placeholder=navDescription(id);
+ dialog.querySelectorAll('[data-pick-tone]').forEach(btn=>{
+  btn.onclick=()=>{
+   pickedColor=btn.dataset.pickTone||'';
+   dialog.querySelectorAll('[data-pick-tone]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.pickTone||'')===pickedColor)));
+  };
+ });
  dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
  form.onsubmit=async event=>{
   event.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;
@@ -147,9 +166,18 @@ async function editWorkspaceSection(id){
    if(!title||title.length>30||text.length>160)throw new Error('请检查名称和说明长度。');
    if(Object.entries(names).some(([key,value])=>key!==id&&key!=='paper'&&value===title))throw new Error('已有同名栏目或入口。');
    const next=structuredClone(appState),p=next.profiles.find(p=>p.id===profileId),labelKey={all:'overview',resource:'library',pinned:'pinned'}[id];
-   if(labelKey)p.navLabels[labelKey]=title;else{const item=p.categories.find(c=>c.id===id);if(!item)throw new Error('栏目已变化。');item.name=title}
+   if(labelKey){
+    p.navLabels[labelKey]=title;
+    p.navColors??={};
+    if(pickedColor)p.navColors[id]=pickedColor;else delete p.navColors[id];
+   }else{
+    const item=p.categories.find(c=>c.id===id);if(!item)throw new Error('栏目已变化。');
+    item.name=title;
+    if(pickedColor)item.colorTone=pickedColor;else delete item.colorTone;
+    if(p.navColors)delete p.navColors[id];
+   }
    p.navDescriptions??={};if(text)p.navDescriptions[id]=text;else delete p.navDescriptions[id];
-   await commitState(next);render();renderCategoryManager();dialog.close();toast('栏目名称与说明已保存。');
+   await commitState(next);render();renderCategoryManager();dialog.close();toast('栏目名称、说明与识别色已保存。');
   }catch(error){form.querySelector('[role=alert]').textContent=error.message}finally{button.disabled=false}
  };
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
@@ -173,7 +201,7 @@ async function deleteManagedCategory(id){
  if(profileId!==appState.activeId||!activeCategory(id)||!activeCategory(chosen))throw new Error('栏目或用户已变化，请重试。');
  if(records.filter(n=>n.type===id).length!==affected.length)throw new Error('栏目记录已变化，请重试。');
  const next=structuredClone(appState),p=next.profiles.find(p=>p.id===profileId);
- p.categories=p.categories.filter(c=>c.id!==id);if(p.navDescriptions)delete p.navDescriptions[id];
+ p.categories=p.categories.filter(c=>c.id!==id);if(p.navDescriptions)delete p.navDescriptions[id];if(p.navColors)delete p.navColors[id];
  if(id!=='paper'&&p.folders)p.folders=p.folders.filter(folder=>folder.scope!==id);
  p.records=p.records.map(n=>n.type===id?{...n,type:chosen,...(chosen==='plan'?{planStart:today(),planEnd:planEndFor(today(),'week')}:{}),folderId:scopedFolderId(chosen,n.folderId,p)||undefined,status:statusOptions[chosen][0],updatedAt:new Date().toISOString()}:n);
  await commitState(next);syncCategoryConfig();if(view===id)view='all';render();renderCategoryManager();$('categoryMessage').textContent='栏目已删除'+(affected.length?'，记录已转移。':'。');
@@ -184,8 +212,10 @@ function renderCategoryManager(){
  const entries=[fixed('all'),...cats,fixed('resource'),fixed('pinned')];
  $('categoryList').innerHTML=entries.map(c=>{
   const i=cats.findIndex(item=>item.id===c.id),count=records.filter(n=>n.type===c.id||c.id==='resource'&&n.type==='paper').length;
+  const tone=typeof resolveCategoryTone==='function'?resolveCategoryTone(c.id):c.id;
   return '<div class="manager-row category-sort-row" '+(!c.fixed?'data-category-id="'+esc(c.id)+'"':'data-fixed-category="'+c.id+'"')+'>'
    +(c.fixed?'<span class="category-fixed-icon" aria-hidden="true">•</span>':'<button type="button" class="icon-button category-drag-handle" draggable="true" aria-label="拖动排序 '+esc(c.name)+'" title="拖动调整顺序">⠿</button>')
+   +'<span class="category-color-dot" data-cat-tone="'+esc(tone)+'" aria-hidden="true"></span>'
    +'<span class="category-row-name">'+esc(c.name)+'<small class="tiny">'+(c.fixed?'固定入口':count+' 条记录')+'</small></span><div class="category-row-actions">'
    +(!c.fixed?'<button type="button" class="secondary" data-category-up="'+i+'" aria-label="上移 '+esc(c.name)+'" '+(i?'':'disabled')+'>↑</button><button type="button" class="secondary" data-category-down="'+i+'" aria-label="下移 '+esc(c.name)+'" '+(i===cats.length-1?'disabled':'')+'>↓</button>':'')
    +'<button type="button" class="secondary" data-category-edit="'+c.id+'">编辑</button>'+(!c.fixed?'<button type="button" class="danger" data-category-delete="'+c.id+'">删除</button>':'')+'</div></div>';

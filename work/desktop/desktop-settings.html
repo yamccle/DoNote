@@ -125,6 +125,14 @@
         <div class="settings-palette-pills" data-seg-for="desktopPalette" role="group" aria-label="色彩方案"><button type="button" class="settings-palette-btn" data-seg-value="default"><i class="settings-swatch" style="background:#2c5e4f"></i>默认</button><button type="button" class="settings-palette-btn" data-seg-value="warm"><i class="settings-swatch" style="background:#6d665e"></i>暖灰</button><button type="button" class="settings-palette-btn" data-seg-value="mist"><i class="settings-swatch" style="background:#3b6998"></i>雾蓝</button><button type="button" class="settings-palette-btn" data-seg-value="sage"><i class="settings-swatch" style="background:#4f7a65"></i>鼠尾草</button><button type="button" class="settings-palette-btn" data-seg-value="sand"><i class="settings-swatch" style="background:#8a6b4e"></i>柔沙</button></div>
         <select id="desktopPalette" class="settings-native-sync" aria-label="色彩方案" tabindex="-1"><option value="default">默认（经典）</option><option value="warm">暖灰</option><option value="mist">雾蓝</option><option value="sage">鼠尾草绿</option><option value="sand">柔沙棕</option></select>
        </div>
+       <div class="settings-row">
+        <span class="settings-row-text"><strong>语义色标强度</strong><small>克制微光仅着色徽章，清晰直觉着色图标与占位封面，高辨识色条为卡片加左侧识别条</small></span>
+        <div class="settings-seg" data-seg-for="desktopColorCoding" role="group" aria-label="语义色标强度"><button type="button" class="settings-seg-btn" data-seg-value="subtle">克制微光</button><button type="button" class="settings-seg-btn" data-seg-value="balanced">清晰直觉</button><button type="button" class="settings-seg-btn" data-seg-value="vivid">高辨识色条</button></div>
+        <select id="desktopColorCoding" class="settings-native-sync" aria-label="语义色标强度" tabindex="-1"><option value="subtle">克制微光</option><option value="balanced">清晰直觉（默认）</option><option value="vivid">高辨识色条</option></select>
+       </div>
+       <button type="button" class="settings-row settings-switch-row" id="desktopSectionColorToggle" role="switch" aria-checked="true"><span class="settings-row-text"><strong>栏目与文件夹身份着色</strong><small>侧栏图标、栏目顶栏色标与文件夹自动继承所属栏目色，区分各工作区</small></span><span class="desktop-switch" aria-hidden="true"></span></button>
+       <button type="button" class="settings-row settings-switch-row" id="desktopFileColorToggle" role="switch" aria-checked="true"><span class="settings-row-text"><strong>文件格式与阅读标签着色</strong><small>PDF、PPT、MD、视频、音频、图片与网页跨资料库、多标签与工坊统一着色</small></span><span class="desktop-switch" aria-hidden="true"></span></button>
+       <button type="button" class="settings-row settings-link-row" id="desktopOpenCategoryColorsBtn"><span class="settings-row-text"><strong>自定义栏目识别色</strong><small>在栏目管理器中为每个栏目单独指定识别色点（新建栏目默认自动分配）</small></span><span class="settings-pill-action">配置</span></button>
       </div>
      </div>
 

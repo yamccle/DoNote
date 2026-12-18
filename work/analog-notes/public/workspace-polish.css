@@ -311,75 +311,68 @@
 .card .kind.resource,
 #detailContent .kind.paper,
 #detailContent .kind.resource {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--cat-resource-fg);
+  background: color-mix(in srgb, var(--cat-resource) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-resource) var(--sc-border-mix, 24%), transparent);
 }
 
 .card .kind.issue,
 #detailContent .kind.issue {
-  color: #b5543c;
-  background: color-mix(in srgb, #b5543c 10%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #b5543c 20%, transparent);
+  color: var(--cat-issue-fg);
+  background: color-mix(in srgb, var(--cat-issue) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-issue) var(--sc-border-mix, 24%), transparent);
 }
 
 .card .kind.journal,
 #detailContent .kind.journal {
-  color: #28785a;
-  background: color-mix(in srgb, #28785a 10%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #28785a 20%, transparent);
+  color: var(--cat-journal-fg);
+  background: color-mix(in srgb, var(--cat-journal) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-journal) var(--sc-border-mix, 24%), transparent);
 }
 
 .card .kind.study,
 #detailContent .kind.study {
-  color: #6d529e;
-  background: color-mix(in srgb, #6d529e 10%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #6d529e 20%, transparent);
+  color: var(--cat-study-fg);
+  background: color-mix(in srgb, var(--cat-study) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-study) var(--sc-border-mix, 24%), transparent);
 }
 
 .card .kind.plan,
 #detailContent .kind.plan {
-  color: #9c6828;
-  background: color-mix(in srgb, #9c6828 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #9c6828 22%, transparent);
+  color: var(--cat-plan-fg);
+  background: color-mix(in srgb, var(--cat-plan) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-plan) var(--sc-border-mix, 24%), transparent);
 }
 
-:root[data-theme="dark"] :is(.card, #detailContent) .kind.paper,
-:root[data-theme="dark"] :is(.card, #detailContent) .kind.resource { color: #8cb4e8; }
-:root[data-theme="dark"] :is(.card, #detailContent) .kind.issue { color: #eb9883; }
-:root[data-theme="dark"] :is(.card, #detailContent) .kind.journal { color: #7bc9aa; }
-:root[data-theme="dark"] :is(.card, #detailContent) .kind.study { color: #baa4e6; }
-:root[data-theme="dark"] :is(.card, #detailContent) .kind.plan { color: #e2b477; }
-
-/* 总览顶部统计卡片低饱和度语义图标色块 */
+/* 总览顶部统计卡片语义图标色块（消费统一 --cat-* / --ft-* 令牌，自动适配亮暗模式） */
 #dashboardTop .dashboard-card[data-stat-tone="pdf"] .widget-icon-box {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--cat-resource-fg);
+  background: color-mix(in srgb, var(--cat-resource) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-resource) var(--sc-border-mix, 24%), transparent);
 }
 
 #dashboardTop .dashboard-card[data-stat-tone="issue"] .widget-icon-box {
-  color: #b5543c;
-  background: color-mix(in srgb, #b5543c 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #b5543c 20%, transparent);
+  color: var(--cat-issue-fg);
+  background: color-mix(in srgb, var(--cat-issue) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-issue) var(--sc-border-mix, 24%), transparent);
 }
 
 #dashboardTop .dashboard-card[data-stat-tone="journal"] .widget-icon-box {
-  color: #28785a;
-  background: color-mix(in srgb, #28785a 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #28785a 20%, transparent);
+  color: var(--cat-journal-fg);
+  background: color-mix(in srgb, var(--cat-journal) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-journal) var(--sc-border-mix, 24%), transparent);
 }
 
 #dashboardTop .dashboard-card[data-stat-tone="study"] .widget-icon-box {
-  color: #6d529e;
-  background: color-mix(in srgb, #6d529e 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #6d529e 20%, transparent);
+  color: var(--cat-study-fg);
+  background: color-mix(in srgb, var(--cat-study) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-study) var(--sc-border-mix, 24%), transparent);
 }
 
 #dashboardTop .dashboard-card[data-stat-tone="plan"] .widget-icon-box {
-  color: #9c6828;
-  background: color-mix(in srgb, #9c6828 11%, var(--surface, #ffffff));
-  border-color: color-mix(in srgb, #9c6828 20%, transparent);
+  color: var(--cat-plan-fg);
+  background: color-mix(in srgb, var(--cat-plan) var(--sc-tint-mix, 11%), var(--surface, #ffffff));
+  border-color: color-mix(in srgb, var(--cat-plan) var(--sc-border-mix, 24%), transparent);
 }
 
 /* ==========================================================================

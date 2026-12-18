@@ -112,6 +112,57 @@
       syncVisualChoices();
     });
   }
+  const colorCoding = document.getElementById('desktopColorCoding');
+  if (colorCoding && window.DoNoteAppearance?.applyColorCoding) {
+    colorCoding.value = document.documentElement.dataset.colorCoding || 'balanced';
+    colorCoding.onchange = () => {
+      window.DoNoteAppearance.applyColorCoding(colorCoding.value, true);
+      syncVisualChoices();
+      if (typeof toast === 'function') {
+        const label = colorCoding.selectedOptions?.[0]?.textContent || colorCoding.value;
+        toast(`语义色标强度已切换为：${label}`);
+      }
+    };
+    window.addEventListener('donote-color-coding-change', () => {
+      colorCoding.value = document.documentElement.dataset.colorCoding || 'balanced';
+      syncVisualChoices();
+    });
+  }
+  const secColorToggle = document.getElementById('desktopSectionColorToggle');
+  const syncSecColorToggle = () => {
+    if (secColorToggle) secColorToggle.setAttribute('aria-checked', String(document.documentElement.dataset.sectionColor !== 'off'));
+  };
+  if (secColorToggle && window.DoNoteAppearance?.applySectionColor) {
+    syncSecColorToggle();
+    secColorToggle.addEventListener('click', event => {
+      event.stopPropagation();
+      const next = document.documentElement.dataset.sectionColor === 'off';
+      window.DoNoteAppearance.applySectionColor(next, true);
+      syncSecColorToggle();
+      if (typeof toast === 'function') toast(next ? '已开启栏目与文件夹身份着色' : '已关闭栏目与文件夹身份着色');
+    });
+    window.addEventListener('donote-section-color-change', syncSecColorToggle);
+  }
+  const fileColorToggle = document.getElementById('desktopFileColorToggle');
+  const syncFileColorToggle = () => {
+    if (fileColorToggle) fileColorToggle.setAttribute('aria-checked', String(document.documentElement.dataset.fileColor !== 'off'));
+  };
+  if (fileColorToggle && window.DoNoteAppearance?.applyFileColor) {
+    syncFileColorToggle();
+    fileColorToggle.addEventListener('click', event => {
+      event.stopPropagation();
+      const next = document.documentElement.dataset.fileColor === 'off';
+      window.DoNoteAppearance.applyFileColor(next, true);
+      syncFileColorToggle();
+      if (typeof toast === 'function') toast(next ? '已开启文件格式与阅读标签着色' : '已关闭文件格式与阅读标签着色');
+    });
+    window.addEventListener('donote-file-color-change', syncFileColorToggle);
+  }
+  document.getElementById('desktopOpenCategoryColorsBtn')?.addEventListener('click', event => {
+    event.stopPropagation();
+    if (panel.matches(':popover-open')) panel.hidePopover();
+    document.getElementById('categoriesBtn')?.click();
+  });
 
   const achToggle = document.getElementById('desktopAchievementToggle');
   const syncAchievementToggle = () => {

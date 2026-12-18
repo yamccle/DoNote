@@ -369,7 +369,9 @@ function renderDetailAttachments(note){
  const allVisibleAndHidden=[...files,...companionImages];
  const renderFileRow=a=>{
   const label=requiresExternalReader(a)?'':fileIsPresentation(a)?'预览 PPT':fileIsPdf(a)?'预览 PDF':fileIsDocx(a)?'预览 DOCX':window.DoNoteMdPreview?.isMarkdown(a)?'预览 Markdown':fileIsVideo(a)||fileIsAudio(a)?'播放':fileIsImage(a)?'查看原图':'';
-  return '<div class="file-row"><span class="file-label">📎 '+esc(a.name)+'<small>'+sizeLabel(a.size)+' · '+esc(names[note.type])+' / '+esc(note.title)+'</small></span>'+(label?'<button class="secondary" data-open-attachment="'+a.id+'">'+label+'</button>':'')+'<button class="secondary" data-download-attachment="'+a.id+'">下载</button></div>';
+  const ft=typeof resolveFileTone==='function'?resolveFileTone(a,note):null;
+  const chip=ft?'<span class="file-type-chip" data-file-tone="'+esc(ft.tone)+'">'+esc(ft.shortLabel)+'</span>':'📎 ';
+  return '<div class="file-row"><span class="file-label">'+chip+esc(a.name)+'<small>'+sizeLabel(a.size)+' · '+esc(names[note.type])+' / '+esc(note.title)+'</small></span>'+(label?'<button class="secondary" data-open-attachment="'+a.id+'">'+label+'</button>':'')+'<button class="secondary" data-download-attachment="'+a.id+'">下载</button></div>';
  };
  const node=document.createElement('section');node.id='detailFiles';
  const companionHtml=companionImages.length
@@ -541,6 +543,7 @@ function validateBackup(backup){
  if((profile.dashboardWidgets!==undefined&&!validDashboardWidgets(profile.dashboardWidgets))
   ||(profile.dashboardWidgetLayoutVersion!==undefined&&profile.dashboardWidgetLayoutVersion!==1))throw new Error('总览组件配置无效。');
  if(profile.navDescriptions!==undefined&&!validNavDescriptions(profile.navDescriptions))throw new Error('栏目说明格式无效。');
+ if(profile.navColors!==undefined&&typeof validNavColors==='function'&&!validNavColors(profile.navColors))throw new Error('栏目识别色格式无效。');
  if(profile.folders!==undefined&&!validRecordFolders(profile.folders))throw new Error('文件夹格式无效。');
  if(profile.knowledgeBoards!==undefined&&(!profile.knowledgeBoards||typeof profile.knowledgeBoards!=='object'||Array.isArray(profile.knowledgeBoards)))throw new Error('知识脉络画布配置格式无效。');
  if(profile.mindBraidStore!==undefined&&profile.mindBraidStore!==null&&(typeof profile.mindBraidStore!=='object'||Array.isArray(profile.mindBraidStore)))throw new Error('MindBraid 思维导图配置格式无效。');

@@ -86,6 +86,8 @@ const tokensCss = `/**
   --accent: var(--tp-opt-accent-color, #3b6ea5);
   --on-strong: #ffffff;
   --radius-card: var(--tp-opt-card-radius, 10px);
+  /* 可选（SDK v1.2）：按需微调文件类型与栏目语义色（须同时提供深色配对且满足 WCAG AA >= 4.5:1） */
+  /* --ft-pdf: #dc3545; --ft-pdf-fg: #b92b3a; --cat-issue: #d45240; --cat-issue-fg: #b53f2f; */
 }
 :root[data-theme="dark"][data-theme-pack="${opts.id}"] {
   --dn-chrome-bg: #141a24;
@@ -101,6 +103,7 @@ const tokensCss = `/**
   --strong: var(--tp-opt-accent-color, #79b2ec);
   --accent: var(--tp-opt-accent-color, #79b2ec);
   --on-strong: #0d141e;
+  /* --ft-pdf: #f26b7a; --ft-pdf-fg: #f68692; --cat-issue: #e87666; --cat-issue-fg: #f29285; */
 }
 `;
 
