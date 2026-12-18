@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>读咯学习笔记 · 个人开源学习笔记工具（DoNote）</title>
-  <meta name="description" content="读咯学习笔记（DoNote）是个人开发的开源非商业本地学习笔记工具，将 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机资料库离线整理。本站仅作个人项目记录与开源说明，不提供在线注册、社区评论或在线交互服务。" />
-  <meta property="og:title" content="读咯学习笔记 · 个人开源学习笔记工具（DoNote）" />
-  <meta property="og:description" content="个人非商业本地学习笔记与文献整理工具：PDF 单栏精读、Markdown 批注、视频离线字幕与本机优先归档。" />
+  <title>读咯学习笔记 · 站长个人学习记录与随笔</title>
+  <meta name="description" content="读咯学习笔记是个人维护的非商业静态学习博客，记录日常文献精读、模拟集成电路与信号链读书笔记；不提供公开注册、评论留言或在线交互服务。" />
+  <meta property="og:title" content="读咯学习笔记 · 站长个人学习记录与随笔" />
+  <meta property="og:description" content="个人学习笔记、文献精读随笔与站长个人空间入口。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://donote.top" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand-icon-32.png" />
@@ -22,27 +22,22 @@
   </script>
 </head>
 <body>
-  <!-- ── 极简顶栏 ── -->
+  <!-- ── 极简个人博客顶栏 ── -->
   <header class="site-nav">
     <div class="container nav-inner">
-      <a class="brand" href="#top" aria-label="读咯学习笔记 · DoNote 首页">
-        <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="28" height="28" />
-        <span class="brand-wordmark">
-          <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="71" height="23" />
-          <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="71" height="23" />
-        </span>
-        <span class="brand-sep" aria-hidden="true"></span>
+      <a class="brand" href="#top" aria-label="读咯学习笔记 首页">
+        <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="26" height="26" />
         <span class="brand-site-title">读咯学习笔记</span>
       </a>
 
       <nav class="nav-links" aria-label="主导航">
-        <a href="#reading">精读与整理</a>
-        <a href="#workflows">学习场景</a>
-        <a href="#privacy">本地与隐私</a>
-        <button type="button" data-open-download>开源获取</button>
+        <a href="#notes">笔记随笔</a>
+        <a href="#about">关于本站</a>
+        <a href="#tools">开源工具</a>
       </nav>
 
       <div class="nav-actions">
+        <a class="nav-space-link" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">站长个人空间 →</a>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="切换明暗主题">
           <svg data-icon="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
             <circle cx="12" cy="12" r="4"></circle>
@@ -52,7 +47,6 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
-        <button class="btn btn-primary" type="button" data-open-download>获取桌面版</button>
         <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="展开导航菜单" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M4 7h16M4 12h16M4 17h16"></path>
@@ -63,281 +57,203 @@
   </header>
 
   <nav id="mobileDrawer" class="mobile-drawer" aria-label="移动端导航">
-    <a href="#reading">精读与整理</a>
-    <a href="#workflows">学习场景</a>
-    <a href="#privacy">本地与隐私</a>
-    <button type="button" data-open-download>获取 Windows 桌面版（GitHub）</button>
-    <a data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码仓库</a>
+    <a href="#notes">笔记随笔</a>
+    <a href="#about">关于本站</a>
+    <a href="#tools">自用开源工具</a>
+    <a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入站长个人空间 →</a>
   </nav>
 
-  <main id="top">
-    <!-- ── 1. Hero 首屏：个人开源学习笔记项目定性 + 界面展示 ── -->
-    <section class="hero">
-      <div class="container">
-        <div class="hero-copy">
-          <div class="hero-kicker">个人开源学习项目 · 非商业免费分享 · 纯本机桌面软件</div>
-          <h1>读咯学习笔记，<br />静心沉淀每一份资料。</h1>
-          <p class="hero-sub">
-            个人维护的本地优先学习笔记工具（DoNote）。把 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机硬盘离线整理；本站仅作静态项目说明与开源记录，不提供公开注册或社区交互。
-          </p>
-          <div class="hero-cta">
-            <button class="btn btn-primary btn-lg" type="button" data-open-download>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span id="heroDlBtnText">获取 Windows 桌面版</span>
-            </button>
-            <a class="btn btn-warm btn-lg" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">查看 GitHub 源码</a>
-          </div>
-          <p id="heroFootnote" class="hero-footnote">
-            Windows 10 / 11 x64 · 个人非商业开源项目 · 当前版本 r190 · 代码与发行包托管于 GitHub
-          </p>
-        </div>
+  <main id="top" class="blog-main">
+    <div class="container">
+      <!-- ── 博客卷首：读咯学习笔记 ── -->
+      <section class="masthead">
+        <div class="masthead-kicker">个人学习博客 · 非商业静态记录</div>
+        <h1>读咯学习笔记</h1>
+        <p class="masthead-bio">
+          记录日常文献精读、模拟集成电路与信号链读书复盘，以及个人资料整理心得。纯静态个人站点，不设公开注册与评论区，只做安静的读书归档。
+        </p>
+      </section>
 
-        <div class="hero-stage">
-          <div class="stage-frame" data-zoomable>
-            <img id="stageImg" src="./assets/shots/workspace.webp" width="1366" height="840" fetchpriority="high" decoding="async" alt="DoNote 学术总览工作台：继续阅读进度环、近期计划与每日活跃足迹" />
-          </div>
-
-          <div class="stage-switcher" role="tablist" aria-label="产品界面切换">
-            <button class="switch-card" type="button" role="tab" aria-selected="true">
-              <div class="switch-head">
-                <span class="switch-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
-                </span>
-                <strong>总览工作台</strong>
+      <!-- ── 博客双栏主体：左栏（个人空间 + 笔记随笔） / 右栏（关于 + 靠边开源工具附栏）── -->
+      <div class="blog-layout">
+        <div class="blog-primary">
+          <!-- 核心主体之一：站长个人空间 -->
+          <section class="space-card" aria-label="站长个人空间入口">
+            <div class="space-card-body">
+              <div class="space-card-head">
+                <h2>站长个人空间</h2>
+                <span class="space-badge">仅限站长本人 · 私有空间</span>
               </div>
-              <p>一眼接续未读完的论文与视频，用 Ctrl+K 秒搜全库。</p>
-            </button>
-
-            <button class="switch-card" type="button" role="tab" aria-selected="false">
-              <div class="switch-head">
-                <span class="switch-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-                </span>
-                <strong>PDF 精读对照</strong>
-              </div>
-              <p>双栏论文单栏重排、公式保真翻译与双向选区回跳。</p>
-            </button>
-
-            <button class="switch-card" type="button" role="tab" aria-selected="false">
-              <div class="switch-head">
-                <span class="switch-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"></path></svg>
-                </span>
-                <strong>课题研究工坊</strong>
-              </div>
-              <p>自动检索原始文献，每条结论附带可核验原文出处。</p>
-            </button>
-
-            <button class="switch-card" type="button" role="tab" aria-selected="false">
-              <div class="switch-head">
-                <span class="switch-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M8 4v16"></path></svg>
-                </span>
-                <strong>多端加密同步</strong>
-              </div>
-              <p>本机优先、端到端加密增量同步，多设备资料与成长足迹一致。</p>
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── 2. Chapter 1：全宽暖纸大画幅（PDF 深度精读）── -->
-    <section id="reading" class="editorial-section">
-      <div class="container">
-        <div class="editorial-canvas reveal">
-          <div class="editorial-top">
-            <div>
-              <span class="kicker">PDF 深度精读</span>
-              <h2>再长的学术论文，<br />也能读得通透。</h2>
+              <p>
+                站长个人多端查阅与同步学习资料的加密私有工作台（<code>app.donote.top</code>）。仅限站长本人账号访问，不对外开放注册，无任何公共发布、评论或社区交互功能。
+              </p>
             </div>
-            <ul class="editorial-points">
-              <li>双栏论文智能单栏重排，支持 1 GB 以上超长文献流畅翻阅</li>
-              <li>保留数学公式结构的双语对照查阅，支持本机离线词典与本地引擎</li>
-              <li>划词摘录与课题笔记双向绑定，随时一键回到原页高亮位置</li>
+            <div class="space-card-action">
+              <a class="btn btn-primary" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入站长个人空间 →</a>
+            </div>
+          </section>
+
+          <!-- 核心主体之二：博客笔记随笔目录 -->
+          <section id="notes" class="notes-section">
+            <div class="notes-header">
+              <h2>近期学习笔记与随笔</h2>
+              <div class="cat-filters" role="tablist" aria-label="笔记分类筛选">
+                <button class="cat-chip" type="button" role="tab" data-cat="all" aria-selected="true">全部</button>
+                <button class="cat-chip" type="button" role="tab" data-cat="signal" aria-selected="false">信号链</button>
+                <button class="cat-chip" type="button" role="tab" data-cat="analog" aria-selected="false">模拟电路</button>
+                <button class="cat-chip" type="button" role="tab" data-cat="method" aria-selected="false">读书方法</button>
+              </div>
+            </div>
+
+            <div class="post-list">
+              <article class="post-item" data-cat="signal">
+                <div class="post-meta">
+                  <time datetime="2026-12-18">2026-12-18</time>
+                  <span class="post-dot" aria-hidden="true">·</span>
+                  <span class="post-cat">信号链</span>
+                </div>
+                <h3>数据手册核心动态指标复盘：SNR、SINAD、ENOB 与 SFDR</h3>
+                <p class="post-excerpt">
+                  看 ADC 数据手册时，单看标称位数很容易误判真实可用精度。把信噪比（SNR）、总谐波失真（THD）与无杂散动态范围（SFDR）放回同一个频谱图里对照，才能分清瓶颈到底来自热噪底还是非线性失真。
+                </p>
+                <details class="post-readmore">
+                  <summary>展开阅读笔记全文</summary>
+                  <div class="post-body">
+                    <p><strong>1. SNR 与 SINAD 的分水岭：</strong>SNR 只把基波与宽带噪声（不含前几次谐波）做比值；而 SINAD（Signal-to-Noise-and-Distortion）把基波功率除以「全部噪声 + 全部谐波失真」之和。因此在输入信号靠近满幅、谐波抬升时，SINAD 会明显低于 SNR。</p>
+                    <p><strong>2. 从 SINAD 推算有效位数（ENOB）：</strong>工程上常用 <code>ENOB = (SINAD - 1.76) / 6.02</code>。例如一颗标称 16-bit 的 ADC，如果实测 SINAD 为 86 dB，其真实有效精度约为 14.0 bit——剩余 2 bit 往往消耗在基准源噪声、时钟抖动与前端驱动运放的非线性里。</p>
+                    <p><strong>3. 什么场景更该盯紧 SFDR：</strong>在频谱分析、通信接收机中，哪怕宽带噪底很低，只要存在一根突出的高次杂散（Spur），就会掩盖微弱邻道信号。此时 SFDR（基波到最高杂散的 dBc 差值）比单纯的 SNR 更具决定意义。</p>
+                  </div>
+                </details>
+              </article>
+
+              <article class="post-item" data-cat="analog">
+                <div class="post-meta">
+                  <time datetime="2026-12-17">2026-12-17</time>
+                  <span class="post-dot" aria-hidden="true">·</span>
+                  <span class="post-cat">模拟电路</span>
+                </div>
+                <h3>MOSFET 工作区重新梳理：低压设计为何常落在中反型区</h3>
+                <p class="post-excerpt">
+                  传统教材习惯用「线性区 / 饱和区」一刀切，但在先进工艺与低压供电下，反型程度与夹断状态是两个正交维度。用 gm/Id 方法论看清弱反型、中反型与强反型的折中，比背平方律公式更贴近仿真结果。
+                </p>
+                <details class="post-readmore">
+                  <summary>展开阅读笔记全文</summary>
+                  <div class="post-body">
+                    <p><strong>1. 二维状态平面：</strong>「亚阈值（弱反型）」描述的是沟道载流子浓度，「饱和区」描述的是漏源电压是否使漏端夹断。弱反型内部同样分为弱反型饱和与弱反型线性，单纯看仿真器的 region 标志位容易忽略沟道调制与失配风险。</p>
+                    <p><strong>2. 为什么中反型区（Moderate Inversion）常是甜点：</strong>强反型区速度高、失配小，但跨导效率（gm/Id）偏低且需要更大过驱动电压；弱反型区跨导效率极高、静态功耗极低，但特征频率 fT 急剧下跌且晶体管尺寸偏大。低压运放输入级往往取 gm/Id 在 12~18 S/A 的中反型区取得功耗与带宽平衡。</p>
+                    <p><strong>3. 线性区并非绝对禁区：</strong>做放大管或恒流源时必须留足 Vds 裕量避开线性区；但模拟开关、采样保持开关、以及部分共模反馈检测管本身就主动工作在深线性区。</p>
+                  </div>
+                </details>
+              </article>
+
+              <article class="post-item" data-cat="method">
+                <div class="post-meta">
+                  <time datetime="2026-12-15">2026-12-15</time>
+                  <span class="post-dot" aria-hidden="true">·</span>
+                  <span class="post-cat">读书方法</span>
+                </div>
+                <h3>长篇英文论文与技术手册的本地精读归档习惯</h3>
+                <p class="post-excerpt">
+                  读完一篇三四十页的经典论文，如果只留下零散高亮，半年后再翻几乎等于重读。按「原文件目录 + 固定颜色批注语义 + 一页纸结论复盘」组织本机资料库，能把碎片阅读真正沉淀为可检索的个人笔记。
+                </p>
+                <details class="post-readmore">
+                  <summary>展开阅读笔记全文</summary>
+                  <div class="post-body">
+                    <p><strong>1. 目录按主题而不是按年份堆放：</strong>按「基础理论 / 核心器件 / 经典论文 / 工程问题复盘」四类目录归档，避免文件越来越多后只靠记忆翻找。</p>
+                    <p><strong>2. 批注颜色固定分工：</strong>例如暖黄标核心结论、浅蓝标公式与推导前提、浅红标存疑或与直觉相反的边界条件。后续复盘时只扫一遍红色和黄色摘录，几分钟就能回忆起整篇文献的骨架。</p>
+                    <p><strong>3. 每篇长文配一小段「反问式总结」：</strong>用自己的话回答三个问题——这篇文献解决了什么旧痛点？它的前提假设在什么边界会失效？跟我当前做的课题哪一节直接相关？</p>
+                  </div>
+                </details>
+              </article>
+
+              <article class="post-item" data-cat="method">
+                <div class="post-meta">
+                  <time datetime="2026-12-14">2026-12-14</time>
+                  <span class="post-dot" aria-hidden="true">·</span>
+                  <span class="post-cat">读书方法</span>
+                </div>
+                <h3>把学习笔记留在本地硬盘：关于长期保存与自用工具的小记</h3>
+                <p class="post-excerpt">
+                  过去踩过笔记平台停止维护、网页收藏链接失效的坑，后来干脆把所有 PDF、Markdown 与网页快照都以开放格式留在自己硬盘里，并顺手写了一套本地桌面整理工具自用。
+                </p>
+                <details class="post-readmore">
+                  <summary>展开阅读笔记全文</summary>
+                  <div class="post-body">
+                    <p><strong>1. 本地文件优先于任何云服务：</strong>Markdown 纯文本、原始 PDF 与本地图片目录哪怕过十年也能被任何系统直接打开，不会被单一软件或订阅服务锁死。</p>
+                    <p><strong>2. 网页收藏一定要落盘快照与配图：</strong>很多优质技术长文过一两年就会 404 或图床失效，收藏时同步将正文与图片缓存到本地目录，断网复习也踏实。</p>
+                    <p><strong>3. 顺手开源自用桌面工具：</strong>为了配合自己的阅读和批注习惯，业余时间用 Electron 写了一套本地桌面整理工具（DoNote），源码与发行包都公开放在 GitHub，有兴趣的朋友可从右侧「自用开源工具」栏查看，仅作免费学习交流。</p>
+                  </div>
+                </details>
+              </article>
+            </div>
+          </section>
+        </div>
+
+        <!-- ── 右侧次要栏（关于本站 + 靠边放置的自用开源工具附栏）── -->
+        <aside class="blog-sidebar" aria-label="博客侧栏信息">
+          <section id="about" class="side-box">
+            <h3>关于读咯学习笔记</h3>
+            <p>
+              个人非商业静态学习博客，用于整理日常读书摘要、电路与工程笔记及文献阅读方法。
+            </p>
+            <ul class="side-meta-list">
+              <li><span>站点性质</span><strong>个人非经营性静态博客</strong></li>
+              <li><span>交互说明</span><strong>无公开注册 / 无评论留言</strong></li>
+              <li><span>笔记归属</span><strong>本机硬盘优先 · 开放格式</strong></li>
             </ul>
-          </div>
-          <div class="bleed-shot" data-zoomable>
-            <img src="./assets/shots/pdf-reflow.webp" width="1440" height="911" loading="lazy" decoding="async" alt="DoNote PDF 智能单栏重排与公式保真双语对照翻译" />
-          </div>
-        </div>
+          </section>
+
+          <section id="tools" class="side-box side-box-muted">
+            <div class="side-box-head">
+              <h3>附：自用开源工具</h3>
+              <span class="side-tag">DoNote</span>
+            </div>
+            <p>
+              站长业余开发的本地桌面学习整理工具（Windows 开源免费，无广告、不收集数据），源码托管于 GitHub。
+            </p>
+            <p id="heroFootnote" class="side-version">
+              Windows 10/11 x64 · 最新开源版 r190 (v26.1218.005)
+            </p>
+            <div class="side-actions">
+              <button class="side-link-btn" type="button" data-open-download>获取开源安装包（GitHub）</button>
+              <a class="side-link" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码仓库 →</a>
+              <a class="side-link" id="footerPatchLink" href="https://github.com/yamccle/DoNote/releases/tag/r190" target="_blank" rel="noopener noreferrer">r190 增量更新补丁</a>
+              <a class="side-link" data-models-link href="https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23" target="_blank" rel="noopener noreferrer">离线语音 / 翻译词典包</a>
+            </div>
+          </section>
+
+          <section class="side-box side-box-muted">
+            <h3>开源致谢</h3>
+            <p class="side-small">
+              自用桌面工具基于
+              <a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener noreferrer">PDF.js</a>、
+              <a href="https://katex.org/" target="_blank" rel="noopener noreferrer">KaTeX</a>、
+              <a href="https://milkdown.dev/" target="_blank" rel="noopener noreferrer">Milkdown</a>
+              等优秀开源项目构建。
+            </p>
+            <a class="side-link" href="https://github.com/yamccle/DoNote#开源致谢与许可证声明" target="_blank" rel="noopener noreferrer">完整开源致谢与许可证（32 项）→</a>
+          </section>
+        </aside>
       </div>
-    </section>
-
-    <!-- ── 3. Chapter 2：本地课题整理 × 视频多模态（双栏大画幅）── -->
-    <section class="editorial-section">
-      <div class="container">
-        <div class="twin-grid">
-          <article class="twin-canvas reveal">
-            <div class="twin-copy">
-              <span class="kicker">本地文献检索 · 课题研究工坊</span>
-              <h3>围绕课题整理本机资料，每条笔记可溯源。</h3>
-              <p>从本机资料库快速检索相关原始文献与摘录卡片，自带三态引文核验，点击编号直达原文高亮位置，方便学习复盘与综述整理。</p>
-            </div>
-            <div class="bleed-shot" data-zoomable>
-              <img src="./assets/shots/research-studio.webp" width="1366" height="840" loading="lazy" decoding="async" alt="课题研究工坊：本地文献检索与三态引文核验" />
-            </div>
-          </article>
-
-          <article class="twin-canvas reveal">
-            <div class="twin-copy">
-              <span class="kicker">多模态视频学习</span>
-              <h3>本地学术视频课，离线生成双语字幕。</h3>
-              <p>使用本机离线语音转写生成中英双语字幕；遇到难懂推导随时截图记录并附带跳播时间码，完全在本地电脑完成学习归档。</p>
-            </div>
-            <div class="bleed-shot" data-zoomable>
-              <img src="./assets/shots/video-ai-qa.webp" width="1440" height="900" loading="lazy" decoding="async" alt="视频离线双语字幕与时间码笔记整理" />
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── 4. Chapter 3：Notion 经典场景用法切换 ── -->
-    <section id="workflows" class="usecase-section">
-      <div class="container">
-        <div class="usecase-head reveal">
-          <div>
-            <span class="kicker">一站式研究闭环</span>
-            <h2 class="section-title">一套工作台，覆盖每种研究日常</h2>
-          </div>
-          <div class="pill-tabs" role="tablist" aria-label="研究场景切换">
-            <button class="pill-tab" type="button" role="tab" aria-selected="true">批注与写作</button>
-            <button class="pill-tab" type="button" role="tab" aria-selected="false">资料归档</button>
-            <button class="pill-tab" type="button" role="tab" aria-selected="false">网页与讲义</button>
-            <button class="pill-tab" type="button" role="tab" aria-selected="false">长期陪伴</button>
-          </div>
-        </div>
-
-        <div class="usecase-stage reveal">
-          <div class="usecase-info">
-            <h3 id="ucTitle">6 色划词批注、长文写作与双向思维导图</h3>
-            <p id="ucDesc">在 Markdown 文献中划选段落即刻弹出 6 色批注条，编辑原文也不会丢失锚点；随时切入离线所见即所得写作台或双向思维导图，用双链直达 PDF 页码与视频时间点。</p>
-            <ul id="ucPoints" class="editorial-points">
-              <li>上下文指纹防重锚定，批注按色汇总导出</li>
-              <li>内置离线 Milkdown 写作台与 MindBraid 8 布局导图</li>
-              <li>支持 KaTeX 数学公式、代码块与本地配图</li>
-            </ul>
-          </div>
-          <div class="usecase-shot" data-zoomable>
-            <img id="ucImg" src="./assets/shots/md-annotations.webp" width="1440" height="900" loading="lazy" decoding="async" alt="Markdown 6 色高亮浮动条与批注侧栏" />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ── 5. Chapter 4：唯一深墨黑高反差隐私与私有云区块 ── -->
-    <section id="privacy" class="privacy-wrap">
-      <div class="container">
-        <div class="obsidian-band reveal">
-          <div class="obsidian-head">
-            <span class="obsidian-eyebrow">Local-First &amp; Zero-Knowledge</span>
-            <h2>你的知识，只属于你。</h2>
-            <p>所有文献与笔记默认保存在你的本地硬盘，断网照常工作。接入自建私有云进行多端同步时，每一份文件在离开设备前即完成 AES-256-GCM 端到端加密。</p>
-          </div>
-
-          <div class="pillars-grid">
-            <div class="pillar">
-              <div class="pillar-num">01 / LOCAL OWNERSHIP</div>
-              <h3>本地优先，永不锁死</h3>
-              <p>不绑架账号、不依赖订阅云。支持不限容量流式备份到移动硬盘或 NAS，并附带应急「离线阅读.html」。</p>
-            </div>
-            <div class="pillar">
-              <div class="pillar-num">02 / DETERMINISTIC E2EE</div>
-              <h3>确定性端到端加密同步</h3>
-              <p>服务器仅托管不可读的两级哈希密文块；支持 4 MB 断点续传与跨设备同文件自动去重，大文件可按需拉取。</p>
-            </div>
-            <div class="pillar">
-              <div class="pillar-num">03 / VERIFIABLE SECURITY</div>
-              <h3>系统级凭据隔离与签名更新</h3>
-              <p>桌面端由 Windows DPAPI 保护同步凭据；所有在线增量补丁强制校验 RSA-2048 签名，升级绝不覆盖你的资料。</p>
-            </div>
-          </div>
-
-          <div class="obsidian-foot">
-            <div>
-              <p><strong>可选的个人自建同步方案：</strong>开源容器配置可在个人自有主机部署，仅用于个人多设备端到端加密备份，本站不提供公有云托管服务。</p>
-              <div class="obsidian-platforms">
-                <span><i class="dot-live"></i>Windows 桌面端 · v26.1218.005 (r190)</span>
-                <span><i class="dot-beta"></i>个人自建同步协议 v2 · 确定性 E2EE</span>
-                <span><i class="dot-soon"></i>开源架构 · 本机优先无账号绑定</span>
-              </div>
-            </div>
-            <div class="obsidian-actions">
-              <button class="btn-obsidian" type="button" data-open-download>获取 Windows 桌面版</button>
-              <a class="btn-obsidian-ghost" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码 →</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+    </div>
   </main>
 
   <!-- ── 极简合规页脚 ── -->
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-grid">
-        <div class="footer-brand">
-          <a class="brand" href="#top" aria-label="读咯学习笔记 · DoNote 首页">
-            <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="26" height="26" />
-            <span class="brand-wordmark" style="height:21px">
-              <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="65" height="21" />
-              <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="65" height="21" />
-            </span>
-            <span class="brand-sep" aria-hidden="true"></span>
-            <span class="brand-site-title">读咯学习笔记</span>
-          </a>
-          <p>本地优先的多模态知识精读与课题研究工作台。让每一篇文献与每一次推导都长久归你所有。</p>
-        </div>
-
-        <div class="footer-col">
-          <h4>项目说明</h4>
-          <ul>
-            <li><a href="#reading">PDF 精读与笔记</a></li>
-            <li><a href="#workflows">日常学习场景</a></li>
-            <li><a href="#privacy">本机优先与隐私</a></li>
-            <li><a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">站长个人空间（仅本人私有访问）</a></li>
-          </ul>
-        </div>
-
-        <div class="footer-col">
-          <h4>开源获取与校验</h4>
-          <ul>
-            <li><button type="button" data-open-download>Windows 安装向导 / 便携包</button></li>
-            <li><a id="footerPatchLink" href="https://github.com/yamccle/DoNote/releases/tag/r190" target="_blank" rel="noopener noreferrer">r190 增量更新补丁</a></li>
-            <li><a data-models-link href="https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23" target="_blank" rel="noopener noreferrer">离线语音 / 翻译模型包</a></li>
-            <li><a data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码与发布日志</a></li>
-          </ul>
-        </div>
-
-        <div class="footer-col">
-          <h4>开源致谢与合规</h4>
-          <ul>
-            <li><a href="https://mozilla.github.io/pdf.js/" target="_blank" rel="noopener noreferrer">PDF.js &amp; KaTeX</a></li>
-            <li><a href="https://milkdown.dev/" target="_blank" rel="noopener noreferrer">Milkdown &amp; faster-whisper</a></li>
-            <li><a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener noreferrer">llama.cpp &amp; MinerU</a></li>
-            <li><a href="https://github.com/yamccle/DoNote#开源致谢与许可证声明" target="_blank" rel="noopener noreferrer">完整开源致谢与许可证声明（32 项）→</a></li>
-          </ul>
-        </div>
-      </div>
-
       <div class="footer-bottom">
-        <div>© <span id="copyrightYear">2026</span> 读咯学习笔记（DoNote）· 个人非商业开源学习项目 · 本站仅为静态项目展示，不提供公开注册、评论留言或在线交互服务；软件按“现状（AS-IS）”免费分享，仅供学习研究使用</div>
+        <div>© <span id="copyrightYear">2026</span> 读咯学习笔记 · 个人非商业静态学习博客 · 不提供公开注册、评论留言或在线交互服务</div>
         <div id="complianceLinks" class="compliance-links"></div>
       </div>
     </div>
   </footer>
 
   <!-- ── 开源发行包获取弹窗（纯静态 GitHub Releases 链接，无表单交互）── -->
-  <div id="downloadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="获取 DoNote Windows 桌面版">
+  <div id="downloadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="获取开源桌面整理工具">
     <div class="dl-modal-card">
       <div class="dl-modal-head">
         <div>
-          <h3>获取读咯学习笔记（DoNote）Windows 版</h3>
+          <h3>获取自用开源工具（DoNote Windows 版）</h3>
           <p id="dlModalSub" class="dl-modal-sub">DoNote-Setup-x64-r172.exe · 1.01 GB（安装后软件内一键升级至 v26.1218.005）</p>
         </div>
         <button id="dlModalClose" class="icon-btn" type="button" aria-label="关闭窗口">
@@ -364,30 +280,19 @@
       </div>
 
       <details class="verify-details">
-        <summary>校验 SHA-256 指纹、SmartScreen 说明与离线模型包</summary>
+        <summary>校验 SHA-256 指纹与版本说明</summary>
         <div class="verify-body">
           <div class="sha-pill">
             <code id="dlShaCode">96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000</code>
             <button id="dlShaCopy" class="copy-mini" type="button">复制校验命令</button>
           </div>
-          <div>首次运行如遇 Windows SmartScreen 拦截（个人非商业免费学习研究项目，未购置商业代码签名证书；软件免费无广告、不收集个人数据），核对上方 SHA-256 一致后点击「更多信息 → 仍要运行」即可。</div>
+          <div>个人非商业免费学习研究工具，未购置商业代码签名证书；如遇 Windows SmartScreen 提示，核对上方 SHA-256 一致后点击「更多信息 → 仍要运行」即可。</div>
           <div class="verify-links">
             <a id="dlPatchLink" href="https://github.com/yamccle/DoNote/releases/tag/r190" target="_blank" rel="noopener noreferrer">查看 r190（v26.1218.005）增量补丁 →</a>
-            <a data-models-link href="https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23" target="_blank" rel="noopener noreferrer">按需下载离线语音 / 翻译模型包 →</a>
+            <a data-models-link href="https://github.com/yamccle/DoNote/releases/tag/models-2026-11-23" target="_blank" rel="noopener noreferrer">按需下载离线语音 / 词典包 →</a>
           </div>
         </div>
       </details>
-    </div>
-  </div>
-
-  <!-- ── Lightbox 截图放大弹窗 ── -->
-  <div id="lightbox" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true" aria-label="界面大图预览">
-    <div class="lightbox-inner">
-      <div class="lightbox-bar">
-        <span id="lightboxCaption"></span>
-        <button id="lightboxClose" class="lightbox-close" type="button">关闭 (ESC)</button>
-      </div>
-      <img id="lightboxImg" alt="界面大图预览" />
     </div>
   </div>
 
