@@ -262,11 +262,16 @@ function offerLegacyWebUpgrade(note){
  button.className='primary';button.textContent='升级为离线 WEB';
  button.onclick=async()=>{
   button.disabled=true;
+  window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:'升级离线网页',detail:'正在升级为离线 WEB…',percent:10,state:'running'});
   try{
    const profileId=appState.activeId,page=await captureWebArticle(link);
    const saved=await storeWebPage(page,profileId,canonicalWebArticleUrl(page.url),note);
+   window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:'升级离线网页',detail:'已升级：'+(saved?.title||note.title),percent:100,state:'done',onOpen:saved?()=>openSavedWebpage(saved):null});
    $('detail').close();render();openSavedWebpage(saved);
-  }catch(error){toast(error.message)}
+  }catch(error){
+   window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:'升级离线网页',detail:error.message||'升级失败',percent:null,state:'error',onOpen:null});
+   toast(error.message);
+  }
   finally{button.disabled=false}
  };
  $('detailContent').prepend(button);

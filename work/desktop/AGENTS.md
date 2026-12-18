@@ -49,6 +49,6 @@
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-- WebCaptureStage.cs 映射随机临时目录、转发 NDJSON、保留浏览器兜底时缺少的静态配图、取消和回收。site-adapters.mjs 在正文中提图，web-fetch.mjs 公网校验、6 路下载与三种 Referer 重试。设置中心可保留原图。
+- `WebCaptureStage.cs` 映射随机临时目录、转发 NDJSON（含浏览器阶段实时进度）、保留浏览器兜底时缺少的静态配图、取消和回收。`site-adapters.mjs` 在正文中提图，`web-fetch.mjs` 公网校验、6 路下载、图片 MIME 归一化与魔数嗅探以及三种 Referer（含防盗链非图响应）重试。设置中心可保留原图。
 
-- WebCaptureHost.cs 与 WebPageWindow.cs 在独立 Profile 中滚屏、缓存响应、生成 A4 PDF，所有本机地址仍受 DesktopDiagnostics 限制。登录态持久化默认关闭。
+- `WebCaptureHost.cs` 与 `WebPageWindow.cs` 在独立 Profile 中滚屏、剥离 URL `#fragment`（适配微信 `#imgIndex=N`）、过滤 `data:` 占位与魔数嗅探缓存图片响应、支持多策略 Referer 自适应补图与 A4 PDF，所有本机地址仍受 `DesktopDiagnostics` 限制。登录态持久化默认关闭。

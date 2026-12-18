@@ -127,30 +127,49 @@ function safeCapturedHtml(html,{snapshot=false}={}){
 const pendingWebCaptures=new Map();
 const webCaptureBridge=location.origin==='https://yams-one.example'?window.chrome?.webview:null;
 
+function webCaptureStripHash(value){
+ const s=String(value||''),h=s.indexOf('#');
+ return h>=0?s.slice(0,h):s;
+}
 webCaptureBridge?.addEventListener('message',event=>{
  const m=event.data,pending=pendingWebCaptures.get(m?.id);
  if(!pending||!['progress','done','error'].includes(m.type))return;
  if(m.type==='progress'){
-  const detail=m.phase==='assets'?'正在缓存配图 '+m.done+'/'+m.total+' · 失败 '+m.failed:m.phase==='browser'?'正在使用浏览器渲染网页…':'正在读取网页…';
-  $('captureWebStatus').textContent=detail;
-  window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:'网页离线收藏',detail,state:'running',percent:Math.round(5+85*m.done/m.total)});
+  const done=Number(m.done)||0,total=Number(m.total)||0;
+  const ratio=total>0?Math.max(0,Math.min(1,done/total)):0;
+  const percent=Math.round(5+85*ratio);
+  const detail=m.phase==='assets'?'正在缓存配图 '+done+'/'+total+' · 失败 '+(Number(m.failed)||0)
+   :m.phase==='browser'?(total>1?'正在浏览器渲染并缓存配图（'+percent+'%）…':'正在启动浏览器渲染网页…')
+   :'正在读取网页…';
+  if($('captureWebDialog')?.open&&$('captureWebStatus'))$('captureWebStatus').textContent=detail;
+  window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:pending.title||'网页离线收藏',detail,state:'running',percent});
   return;
  }
  clearTimeout(pending.timer);pendingWebCaptures.delete(m.id);
- if(m.error)pending.reject(new Error(m.error));else pending.resolve(m);
+ if(m.error){
+  window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title:pending.title||'网页离线收藏',detail:m.error||'网页读取失败',percent:null,state:'error',onOpen:null});
+  pending.reject(new Error(m.error));
+ }else pending.resolve(m);
 });
 function fetchCaptureData(fields){
  if(!webCaptureBridge)return Promise.reject(new Error('请在 DoNote Windows 桌面版使用网页收藏。'));
  const id=crypto.randomUUID();
+ const title=fields.kind==='assets'?'补抓网页配图':'网页离线收藏';
  return new Promise((resolve,reject)=>{
   const cancel=()=>{
    pendingWebCaptures.delete(id);clearTimeout(timer);
-   webCaptureBridge.postMessage({type:'capture-cancel',id});reject(new Error('网页读取已取消或超时。'));
+   webCaptureBridge.postMessage({type:'capture-cancel',id});
+   window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title,detail:'网页读取已取消或超时。',percent:null,state:'error',onOpen:null});
+   reject(new Error('网页读取已取消或超时。'));
   };
   const timer=setTimeout(cancel,100000);
-  pendingWebCaptures.set(id,{resolve,reject,timer,cancel,kind:fields.kind});
+  pendingWebCaptures.set(id,{resolve,reject,timer,cancel,kind:fields.kind,title});
   try{webCaptureBridge.postMessage({type:'capture-web-article',id,...fields})}
-  catch(error){clearTimeout(timer);pendingWebCaptures.delete(id);reject(error)}
+  catch(error){
+   clearTimeout(timer);pendingWebCaptures.delete(id);
+   window.DoNoteTasks?.upsert?.('web-capture',{kind:'capture',title,detail:error.message||'网页读取失败',percent:null,state:'error',onOpen:null});
+   reject(error);
+  }
  });
 }
 async function readWebStage(result){
@@ -172,11 +191,16 @@ async function readWebStage(result){
     const response=await load(item.file);
     if(item.kind==='style'){styles.push(await response.text());return}
     const blob=await response.blob();
-    const asset=await webAssetFromBlob(blob.slice(0,blob.size,item.mime),item.url,original);
+    const asset=await webAssetFromBlob(blob.slice(0,blob.size,item.mime),webCaptureStripHash(item.url),original);
     const key=asset.file.assetKey;
     if(!unique.has(key))unique.set(key,asset);
-    assets[item.url]=unique.get(key).file;
-    if(item.currentUrl)assets[item.currentUrl]=assets[item.url];
+    const savedFile=unique.get(key).file;
+    assets[item.url]=savedFile;
+    assets[webCaptureStripHash(item.url)]=savedFile;
+    if(item.currentUrl){
+     assets[item.currentUrl]=savedFile;
+     assets[webCaptureStripHash(item.currentUrl)]=savedFile;
+    }
    }catch{ /* The original node becomes a retryable placeholder. */ }
   });
   if(html.includes('data:image/')){

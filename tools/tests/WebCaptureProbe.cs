@@ -57,6 +57,14 @@ internal sealed partial class WorkspaceWindow
                 MergeStaticAssets(first,args[0]);
                 if (!File.ReadAllText(Path.Combine(args[0],"manifest.json")).Contains("b.png") ||
                     File.ReadAllText(Path.Combine(args[0],"item-2.bin")) != "cached") throw new Exception("merge");
+                if (StripUrlFragment("https://mmbiz.qpic.cn/a/640?wx_fmt=png#imgIndex=0") != "https://mmbiz.qpic.cn/a/640?wx_fmt=png")
+                    throw new Exception("strip-fragment");
+                if (SniffImageMime("image/jpg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }, 4) != "image/jpeg")
+                    throw new Exception("sniff-jpg");
+                if (SniffImageMime("application/octet-stream", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 8) != "image/png")
+                    throw new Exception("sniff-png");
+                if (SniffImageMime("application/octet-stream", Encoding.UTF8.GetBytes("<html>blocked</html>"), 20) != null)
+                    throw new Exception("sniff-reject-html");
                 Console.WriteLine("WEB_CAPTURE_PROBE_OK");
                 if (args.Length == 3)
                 {

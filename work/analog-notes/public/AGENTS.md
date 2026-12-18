@@ -78,4 +78,4 @@
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 
-- web-capture-media.js 净化矢量图和公式，按最终字节生成 SHA-256 键。web-capture.js 读取隔离清单，web-library.js 校验 v1/v2，web-reader.js 分离正文 Blob、空沙盒快照与串行补图，同键共用 URL，失败保留原附件。画廊按 coverAssetKey 加载，详情和导出隐藏 asset。
+- `web-capture-media.js` 净化矢量图和公式，按最终字节生成 SHA-256 键。`web-capture.js` 读取隔离清单、统一剥离 URL `#fragment` 匹配资源并兜底终结后台任务态，`web-library.js` 校验 v1/v2 与旧笔记升级任务态，`web-reader.js` 分离正文 Blob、空沙盒快照与串行补图（含后台任务完成/失败态收敛），同键共用 URL，失败保留原附件。画廊按 `coverAssetKey` 加载，详情和导出隐藏 `asset`。

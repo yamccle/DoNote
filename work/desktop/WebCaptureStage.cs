@@ -108,7 +108,9 @@ internal sealed partial class WorkspaceWindow
             bool cache = !request.TryGetValue("cacheAssets",out value) || !Object.Equals(value,false);
             if (request.TryGetValue("render",out value) && Object.Equals(value,true))
             {
-                await RenderCapture(web,(string)request["url"],path,cache,captureCancellation.Token);
+                PostWorkspaceMessage(web,new {type="progress",id=identifier,phase="browser",done=1,total=50,failed=0});
+                await RenderCapture(web,(string)request["url"],path,cache,captureCancellation.Token,null,(done,total) =>
+                    PostWorkspaceMessage(web,new {type="progress",id=identifier,phase="browser",done,total,failed=0}));
                 PostWorkspaceMessage(web,new {type="done",id=identifier,jobId,manifestUrl="https://capture.yams-one.example/"+jobId+"/manifest.json"});
                 delivered = true;
                 return;
@@ -149,9 +151,10 @@ internal sealed partial class WorkspaceWindow
                             try
                             {
                                 string folder = Directory.CreateDirectory(Path.Combine(captureRoot,alternate)).FullName;
-                                PostWorkspaceMessage(web,new {type="progress",id=identifier,phase="browser",done=0,total=1});
+                                PostWorkspaceMessage(web,new {type="progress",id=identifier,phase="browser",done=1,total=50,failed=0});
                                 var repair = request.TryGetValue("assets",out value) ? value as System.Collections.IEnumerable : null;
-                                await RenderCapture(web,(string)request["url"],folder,cache,captureCancellation.Token,repair);
+                                await RenderCapture(web,(string)request["url"],folder,cache,captureCancellation.Token,repair,(done,total) =>
+                                    PostWorkspaceMessage(web,new {type="progress",id=identifier,phase="browser",done,total,failed=0}));
                                 if (cache && (string)message["type"]=="done")
                                     await Task.Run(() => MergeStaticAssets(path,folder));
                                 captureCancellation.Token.ThrowIfCancellationRequested();

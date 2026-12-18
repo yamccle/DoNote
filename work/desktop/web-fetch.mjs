@@ -22,6 +22,31 @@ const assetConcurrency = 6;
 const localSuffix = /(?:^|\.)(?:localhost|local|internal|lan|test|onion|invalid|home\.arpa)$/i;
 const trackerHostPattern = /(?:^|\.)(?:google-analytics\.com|googletagmanager\.com|doubleclick\.net|hm\.baidu\.com|cnzz\.com|facebook\.net|hotjar\.com|clarity\.ms)$/i;
 const imageType = /^image\/(?:png|jpeg|gif|webp|avif|svg\+xml)$/i;
+
+function sniffImageMime(rawMime, bytes) {
+  let mime = String(rawMime || '').split(';')[0].trim().toLowerCase();
+  if (mime === 'image/jpg' || mime === 'image/pjpeg') mime = 'image/jpeg';
+  else if (mime === 'image/x-png') mime = 'image/png';
+  if (imageType.test(mime)) return mime;
+  if (!bytes || bytes.length < 4) return null;
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47
+      && bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) return 'image/png';
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg';
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return 'image/gif';
+  if (bytes.length >= 12 && bytes.subarray(0, 4).toString('ascii') === 'RIFF'
+      && bytes.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  if (bytes.length >= 12 && bytes.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = bytes.subarray(8, 12).toString('ascii');
+    if (brand === 'avif' || brand === 'avis' || brand === 'mif1') return 'image/avif';
+  }
+  const head = bytes.subarray(0, 512).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (/^<svg\b/i.test(head) || (/^<\?xml\b/i.test(head) && /<svg\b/i.test(head))) return 'image/svg+xml';
+  return null;
+}
+
+function maybeImageMime(mime) {
+  return !mime || mime.startsWith('image/') || mime === 'application/octet-stream' || mime === 'binary/octet-stream';
+}
 const addressesByHost = new Map();
 const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 12, timeout: 10000 });
 const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 12, timeout: 10000 });
@@ -172,16 +197,27 @@ async function fetchPublic(url, kind, signal, referer, redirects = 0) {
       throw new Error('这是一个 PDF 文件链接，请用「导入文件」把它加入资料库。');
     }
     if ((kind === 'page' && !['text/html', 'application/xhtml+xml'].includes(mime)) ||
-        (kind === 'image' && !imageType.test(mime)) || (kind === 'style' && mime !== 'text/css')) {
+        (kind === 'image' && !maybeImageMime(mime)) || (kind === 'style' && mime !== 'text/css')) {
       response.destroy();
-      throw new Error('服务器没有返回支持的网页内容。');
+      const error = new Error('服务器没有返回支持的网页内容。');
+      error.wrongContentType = true;
+      throw error;
     }
     if (Number(response.headers['content-length']) > maxBytes) {
       response.destroy();
       throw new Error('网页内容过大。');
     }
     const bytes = await readBoundedResponse(response, maxBytes, signal);
-    return { url: url.href, mime, contentType, bytes };
+    let finalMime = mime;
+    if (kind === 'image') {
+      finalMime = sniffImageMime(mime, bytes);
+      if (!finalMime) {
+        const error = new Error('服务器没有返回支持的图片内容。');
+        error.wrongContentType = true;
+        throw error;
+      }
+    }
+    return { url: url.href, mime: finalMime, contentType, bytes };
   } catch (error) {
     response.destroy();
     throw error;
@@ -200,7 +236,7 @@ export async function fetchImage(url, page, signal, request = fetchPublic) {
   for (const ref of [page.href, page.origin + '/', undefined]) {
     try { return await request(url, 'image', signal, ref); }
     catch (error) {
-      if (!ref || ![403,404,418].includes(error.statusCode)) throw error;
+      if (!ref || (![403,404,418].includes(error.statusCode) && !error.wrongContentType)) throw error;
     }
   }
 }
