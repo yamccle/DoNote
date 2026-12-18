@@ -227,15 +227,14 @@ export function syncLocalDirOverSsh(conn, localDir, remoteTargetDir, { timeoutMs
     const remoteCmd = [
       'set -euo pipefail',
       `INCOMING=${shellSingleQuote(safeDir + '.incoming')}`,
-      `PREV=${shellSingleQuote(safeDir + '.prev')}`,
       `TARGET=${shellSingleQuote(safeDir)}`,
-      'rm -rf "$INCOMING" && mkdir -p "$INCOMING"',
+      'rm -rf "$INCOMING" && mkdir -p "$INCOMING" "$TARGET"',
       'tar -xzf - -C "$INCOMING"',
       'chmod -R a+rX "$INCOMING"',
-      'rm -rf "$PREV"',
-      'if [ -d "$TARGET" ]; then mv "$TARGET" "$PREV"; fi',
-      'mv "$INCOMING" "$TARGET"',
-      'rm -rf "$PREV"'
+      // 保留 $TARGET 目录自身 inode，确保运行中的 Docker bind mount（如 donote-caddy）无需重启即可实时看到最新文件
+      'if command -v rsync >/dev/null 2>&1; then rsync -a --delete "$INCOMING"/ "$TARGET"/; else find "$TARGET" -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a "$INCOMING"/. "$TARGET"/; fi',
+      'chmod a+rx "$TARGET"',
+      'rm -rf "$INCOMING"'
     ].join(' && ');
 
     const ssh = spawn('ssh', [...built.args, '--', built.target, remoteCmd], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
