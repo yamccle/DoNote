@@ -29,7 +29,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r186 / 26.1218.001**（`outputs/r186/`；包含 `r185 → r186` 增量补丁 633 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；修复 `sync-foundation.js` 游标与指纹提前落盘、按会话 `autoSyncPendingProfileId` 忙时补跑与退出/取消清理；修复 `achievement-cards.js` 零分钟不虚增、设备桶独立求和不重复累计；修复 `knowledge-tree-ui.js` 大图 `fitCanvas` 自适应缩放与手动缩放下限）。**已并入 2026-12-17 阿里云 SQLite 生产服务端与运维控制台源码（`deploy/sync-server/` & `tools/cloud-console/`，新增 `state-store.mjs`、`maintenance.py`、`donote-maintenance.*` 与 `annotation-base-seq-v1` 条件写入支持），消除双端仓库分叉。**
+- 最新发布 **r187 / 26.1218.002**（`outputs/r187/`；包含 `r186 → r187` 增量补丁 642 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；改造底部悬浮托盘支持一键折叠、自由拖拽定位、双击复位与状态持久化；新增跨窗口 `BroadcastChannel` 状态修订同步与 `commitStatePatch` 冲突自愈重试，根治阅读位置修订冲突反复弹窗；同步并入 2026-12-17 SQLite 生产服务端与运维控制台源码）。
+- 历史版本 **r186 / 26.1218.001**（`outputs/r186/`；包含 `r185 → r186` 增量补丁 633 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；修复 `sync-foundation.js` 游标与指纹提前落盘、按会话 `autoSyncPendingProfileId` 忙时补跑与退出/取消清理；修复 `achievement-cards.js` 零分钟不虚增、设备桶独立求和不重复累计；修复 `knowledge-tree-ui.js` 大图 `fitCanvas` 自适应缩放与手动缩放下限）。
 - 历史版本 **r185 / 26.1217.001**（`outputs/r185/`；**仅发布 `r184 → r185` 增量补丁（777 KB）**，完整便携包与安装向导（934 MB）已在本地生成、GitHub 资产待补传；修复桌面端与 Apple 端用户名、在线时长、登录天数、经验值与成就闪卡跨端同步，`profile` / `usage` / `achievements` 元数据以每设备 G-Counter 与只增集合幂等合并；彻底移除「新一代空间工作台」并自动回退旧 `spatial` / `atelier-glass` 偏好；新增 `tools/tests/test-dual-platform-upgrades.mjs` 回归门禁并同步清理 Apple 仓代码与文档，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 上一版本 **r184 / 26.1216.001**（`outputs/r184/`；**仅发布 `r183 → r184` 增量补丁**，修复连接 AI 助手时拖拽普通文件夹因异步主题校验触发 `DataTransfer` 保护模式清空导致的无响应缺陷；将 AI 接入接口 `/v1/files` 单文件上限从 `100 MiB` 提升至 `2048 MiB` 并放宽流式超时至 30 分钟；同步 Apple 端与服务端 90 天桌面会话、`sessions.json` 持久化、`/api/auth/refresh` 滑动续期、设备下线 `DEVICE_REVOKED`（并修复 `sync-v1.mjs` 中 `callerDeviceId` 返回布尔值缺陷）及设置页多端设备移除/清理入口，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
 - 历史版本 **r183 / 26.1215.003**（`outputs/r183/`；**仅发布 `r182 → r183` 增量补丁**，将 PC 原版侧栏账户卡与 6 维真实经验成长系统原生融为统一身份成长卡 `scholar-progress.js` / `window.DoNoteScholar`，向 `DoNoteThemeSDK` 开放 `setProfileCardSkin` 声明式插槽并在设置「通用」支持成长等级与徽章模式切换；随包首发并全量接入新插槽的 4 套昼夜双态旗舰外置皮肤包：`pixel-guild-v2` 像素书院 2.0、`precision-lab` 瑞士精密仪器室、`ink-vermilion` 松烟雅集书斋、`solarpunk-conservatory` 晨露玻璃花房，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
@@ -156,9 +157,9 @@ node tools/tests/test-dual-platform-upgrades.mjs
 
 ```powershell
 $runtime  = '.\outputs\DoNote-Windows-x64-2026-11-21-r122-交互优化.zip'   # 运行依赖锁
-$previous = '.\outputs\r186\DoNote-Windows-x64-r186.zip'                   # 最新完整包基线
+$previous = '.\outputs\r187\DoNote-Windows-x64-r187.zip'                   # 最新完整包基线
 & $pwsh7 -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1 `
-  -Revision r187 -Version 26.1219.001 `
+  -Revision r188 -Version 26.1219.001 `
   -RuntimeArchive $runtime -PreviousReleaseZip $previous -OutputDirectory outputs
 ```
 

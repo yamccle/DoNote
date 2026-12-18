@@ -8,7 +8,7 @@
 
 | 端 / 模块 | 当前基准 | 状态摘要 | 关键文档 |
 | --- | --- | --- | --- |
-| **Windows 桌面端** | `r186` (`26.1218.001`) | `r186` 已发布 GitHub Release；服务端与控制台已对齐 12-17 SQLite 生产版 | [HANDOFF.md](HANDOFF.md) · [releases/README.md](releases/README.md) |
+| **Windows 桌面端** | `r187` (`26.1218.002`) | `r187` 已发布 GitHub Release（含悬浮托盘折叠拖拽、阅读位置冲突自愈与 SQLite 服务端对齐） | [HANDOFF.md](HANDOFF.md) · [releases/README.md](releases/README.md) |
 | **Apple 原生端** | `build 184` (`26.1218.002`) | 53 项 `DoNoteCore` 测试 & 无签名通用 iOS 构建通过 | [Windows端修改意见-2026-12-18.md](Windows端修改意见-2026-12-18.md) |
 | **云端服务端** | 2026-12-17 SQLite 生产版 | `deploy/sync-server/` 与 `tools/cloud-console/` 已合并入主仓并完成只读容器加固 | [阿里云服务器维护-2026-12-17.md](阿里云服务器维护-2026-12-17.md) |
 
