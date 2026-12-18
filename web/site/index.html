@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DoNote — 读懂每一份资料，沉淀你的研究</title>
-  <meta name="description" content="DoNote 是本地优先的多模态知识工作台。将 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机资料库，离线可用，零知识私有云多端接力。" />
-  <meta property="og:title" content="DoNote — 读懂每一份资料，沉淀你的研究" />
+  <title>读咯学习笔记 · DoNote — 读懂每一份资料，沉淀你的研究</title>
+  <meta name="description" content="读咯学习笔记（DoNote）是本地优先的多模态知识工作台。将 PDF 论文、Markdown 笔记、课程视频与讲义统一放进本机资料库，离线可用，零知识私有云多端接力。" />
+  <meta property="og:title" content="读咯学习笔记 · DoNote — 读懂每一份资料，沉淀你的研究" />
   <meta property="og:description" content="本地优先的学术精读与课题研究工作台：公式保真翻译、实证 AI 问答、视频双语字幕与零知识私有云同步。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://donote.top" />
@@ -25,12 +25,14 @@
   <!-- ── 极简顶栏 ── -->
   <header class="site-nav">
     <div class="container nav-inner">
-      <a class="brand" href="#top" aria-label="DoNote 首页">
+      <a class="brand" href="#top" aria-label="读咯学习笔记 · DoNote 首页">
         <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="28" height="28" />
         <span class="brand-wordmark">
           <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="71" height="23" />
           <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="71" height="23" />
         </span>
+        <span class="brand-sep" aria-hidden="true"></span>
+        <span class="brand-site-title">读咯学习笔记</span>
       </a>
 
       <nav class="nav-links" aria-label="主导航">
@@ -50,6 +52,7 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
+        <a class="btn btn-outline nav-desktop-only" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间</a>
         <button class="btn btn-primary" type="button" data-open-download>免费下载</button>
         <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" aria-label="展开导航菜单" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -65,6 +68,7 @@
     <a href="#workflows">研究场景</a>
     <a href="#privacy">隐私与同步</a>
     <button type="button" data-open-download>下载 Windows 版（GitHub / 提取码）</button>
+    <a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间（网页工作台）</a>
     <a data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">GitHub 源码仓库</a>
   </nav>
 
@@ -86,10 +90,11 @@
               </svg>
               <span id="heroDlBtnText">下载 Windows 版</span>
             </button>
-            <a class="btn btn-warm btn-lg" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">查看 GitHub 源码 →</a>
+            <a class="btn btn-outline btn-lg" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间 →</a>
+            <a class="btn btn-warm btn-lg" data-github-link href="https://github.com/yamccle/DoNote" target="_blank" rel="noopener noreferrer">查看 GitHub 源码</a>
           </div>
           <p id="heroFootnote" class="hero-footnote">
-            Windows 10 / 11 x64 · 最新版本 r173 · 支持 GitHub 官方下载与服务器提取码直连
+            Windows 10 / 11 x64 · 最新版本 r190 · 支持 GitHub 官方下载与服务器提取码直连
           </p>
         </div>
 
@@ -279,12 +284,14 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <a class="brand" href="#top" aria-label="DoNote 首页">
+          <a class="brand" href="#top" aria-label="读咯学习笔记 · DoNote 首页">
             <img class="brand-icon" src="./assets/brand-icon.webp" alt="" width="26" height="26" />
             <span class="brand-wordmark" style="height:21px">
               <img class="wm-light" src="./assets/wordmark-light.webp" alt="DoNote" width="65" height="21" />
               <img class="wm-dark" src="./assets/wordmark-dark.webp" alt="DoNote" width="65" height="21" />
             </span>
+            <span class="brand-sep" aria-hidden="true"></span>
+            <span class="brand-site-title">读咯学习笔记</span>
           </a>
           <p>本地优先的多模态知识精读与课题研究工作台。让每一篇文献与每一次推导都长久归你所有。</p>
         </div>
@@ -295,6 +302,7 @@
             <li><a href="#reading">PDF 精读与翻译</a></li>
             <li><a href="#workflows">一站式研究场景</a></li>
             <li><a href="#privacy">零知识私有云同步</a></li>
+            <li><a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入个人空间（网页端）→</a></li>
           </ul>
         </div>
 
@@ -320,7 +328,7 @@
       </div>
 
       <div class="footer-bottom">
-        <div>© <span id="copyrightYear">2026</span> DoNote · 个人非商业独立项目，免费分享仅供学习与学术研究使用 · 按“现状（AS-IS）”提供，用户须自行遵守所导入文献与网页之版权规定并做好本地备份</div>
+        <div>© <span id="copyrightYear">2026</span> 读咯学习笔记 · DoNote · 个人非商业独立项目，免费分享仅供学习与学术研究使用 · 按“现状（AS-IS）”提供，用户须自行遵守所导入文献与网页之版权规定并做好本地备份</div>
         <div id="complianceLinks" class="compliance-links"></div>
       </div>
     </div>
