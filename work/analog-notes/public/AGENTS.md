@@ -7,7 +7,7 @@
 - `workspace-home.js` 和 `workspace-home.css` 从保存的附件位置和计划生成总览问候语、0 记录四步科研闭环引导、继续阅读进度环卡片、近期计划列表及账户弹窗成就卡牌快捷入口。
 - `dashboard-widgets.js` 提供可一键收起的行动导向栏目指标条、近 7 天/8 周足迹图、`<1480px` 默认让出全宽的自适应右侧抽屉（大屏可固定）与里程碑倒计时编排，默认不再重复展示快速开始卡片。
 - `workspace-motion.js` 和 `workspace-bento.css` 提供顶部紧凑不抢焦点的 `快捷指令 Ctrl+K` 胶囊与聚光灯面板、资料库画廊/列表双视图切换、问题与计划多列拖拽看板及备份恢复中心样式。
-- `reader-session.js` 和 `reader-tabs.js` 从附件检查点恢复 PDF / PPT / 视频阅读位置，并支持在论文 PDF 与讲义 PPT 多标签之间切换。新增标签时按需读取所选文件。
+- `reader-session.js` 和 `reader-tabs.js` 从附件检查点恢复 PDF / PPT / 视频阅读位置，支持在论文 PDF 与讲义 PPT 多标签之间切换；持久化阅读进度通过 `commitStatePatch` 在跨窗或并发修订冲突时自动重读最新状态并合并重试，防止误报覆盖冲突。
 - `workspace-toolbar.js` 重用搜索、栏目筛选和 `···` 紧凑分组菜单动作，并在搜索框内置全库全文直达入口。
 - `workspace-toolbar.css` 布置统一 34px 高度的苹果风幽灵工具栏、紧凑分组毛玻璃菜单与资料库文件夹栏降噪样式。
 - `workspace-layout.css` 布置标题、左侧导航栏、统计条、主页侧栏、全站记录卡片及资料库列表。
@@ -19,7 +19,7 @@
 - `md-preview.js`、`md-preview.css`、`md-annotations-core.js`、`md-annotations.js` 和 `md-annotations.css` 提供 `.md` 附件全屏预览与多色高亮批注：markdown-it + 脚注/任务列表/代码高亮/KaTeX、文档自带目录锚点重映射、分栏编辑与保存回附件、顶栏一键切换 MindBraid 专业思维导图并实时双向同步、划词 6 色高亮与批注气泡（支持点击换色、正文锚点防编辑重定位、右侧可折叠过滤批注栏、一键沉淀研究笔记、导出 Markdown 批注汇总及备份恢复/回收站清理闭环），以及本地图片按附件解析与子 Markdown 内链跳转和返回栈。
 - `library.js` 在展开关联资料时生成候选列表。已选择的资料在收起后继续保留。
 - `reliability.js` 暂存记录草稿、计划日期、归档文件夹和附件，并刷新备份恢复中心的规模健康指标、超限提示与实时进度横幅。
-- `notebook-v2.js` 存取工作台记录与附件，并为本机备份和云端快照生成同一恢复清单。画廊和索引使用本机附件。打开、单份下载和完整备份可以读取同步附件。
+- `notebook-v2.js` 存取工作台记录与附件，提供跨窗口 `BroadcastChannel('donote-state-sync-v1')` 状态修订同步与 `commitStatePatch` 幂等冲突重试，并为本机备份和云端快照生成同一恢复清单。画廊和索引使用本机附件。打开、单份下载和完整备份可以读取同步附件。
 - `large-backup.js` 读取用户选择的快照目录，并调用统一恢复流程。
 - `workspace-navigation.js` 同步栏目的选中状态、历史、快捷导航焦点，并监听 `data-lang` 将译后栏目名推送至桌面宿主顶栏。
 - `workspace-context-menu.js` 提供工作台菜单和带版本校验的记录移动。
@@ -31,7 +31,7 @@
 - `library-organization.js` 将多选资料交给同一移动窗口，并保留批量标签和阅读清单。
 - `trash.js` 为文件夹和单条记录暂存回收站变化。
 - `workspace-dialogs.js` 按浮窗实例恢复当前草稿并保留滚动位置，并对深度工作/脏编辑 `<dialog>` 执行精细化 `Esc` 保护（瞬时/只读弹窗支持 `Esc` 关闭）。
-- `workspace-windows.css`、`record-inspector-drawer.js`、`scratchpad-window.js`、`synthesis-stage.js`、`companion-reader.js`、`window-tray.js` 提供全站新一代非模态交互窗口体系（W2 右侧记录检视与快编抽屉、W3 跨阅读器悬浮随手研读笔记板、W4 宽画布研究产出与 HITL 统一审批台、W5 多窗口挂起与后台任务托盘、W6 原生/同源可分离伴随阅读器跨窗联动）。
+- `workspace-windows.css`、`record-inspector-drawer.js`、`scratchpad-window.js`、`synthesis-stage.js`、`companion-reader.js`、`window-tray.js` 提供全站新一代非模态交互窗口体系（W2 右侧记录检视与快编抽屉、W3 跨阅读器悬浮随手研读笔记板、W4 宽画布研究产出与 HITL 统一审批台、W5 支持一键折叠/自由拖拽定位/双击复位的底部悬浮托盘、W6 原生/同源可分离伴随阅读器跨窗联动）。
 - `design-system.css` 与 `theme.js` 提供满足 WCAG AA（`>=4.5:1`）的主题颜色、`>=12px` 字号阶梯、零闪烁日夜/五套内置色板/外置皮肤包 (`ext:*`)/密度切换；原「新一代空间工作台」已彻底移除，旧 `spatial` / `atelier-glass` 偏好自动平滑回退 `classic`。
 - `i18n.js`、`i18n-dict.js`、`i18n-dict-settings.js` 和 `i18n-dict-workspace.js` 组成中/英双语国际化引擎与分域词典（核心工作台 / 六栏设置与外置皮肤及私有云同步 / 编辑器与写作台等业务弹窗），支持零闪烁即时切换、空白归一化匹配、动态属性变更追踪、页面标题与宿主顶栏语言同步及可逆复原，同时严格跳过用户正文、代码与公式区。
 - `scholar-progress.js` 提供主程序公共成长引擎 `window.DoNoteScholar`，将 6 维真实经验等级与进度条原生融入侧栏左下角统一身份成长卡 `.rail-profile-dock`，并向 `DoNoteThemeSDK` 暴露声明式插槽 `setProfileCardSkin` / `clearProfileCardSkin`。

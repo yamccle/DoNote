@@ -22,6 +22,11 @@
 
 ## 交接流水记录（最新在最前）
 
+### [2026-12-18] Windows · 悬浮托盘支持折叠与拖拽定位、根治阅读位置修订冲突反复弹窗
+- **核心改动**：
+  - `window-tray.js` / `workspace-windows.css` / `i18n-dict.js`：底部悬浮托盘（「研读笔记板」「独立阅读窗」等）新增 `⋮⋮` 自由拖拽手柄（支持双击复位、视口安全夹紧与缩放自适应）及 `›` 一键折叠为紧凑圆形图标按钮，状态持久化至 `localStorage`，避免遮挡阅读器侧栏底部按钮。
+  - `notebook-v2.js` / `reader-session.js`：新增 `BroadcastChannel('donote-state-sync-v1')` 跨窗口状态修订同步与 `commitStatePatch` 冲突自动重读合并重试；`persistReading` 遇并发或跨窗（如独立伴随阅读窗 / 后台同步）导致的 `revision` 滞后时自动拉齐最新状态并无损合入阅读位置，彻底消除「阅读位置未存档：另一个窗口已修改资料」反复弹窗。
+
 ### [2026-12-18] Sync · 合并 SQLite 生产服务端与跨端交接日志至 Windows 主仓
 - **变更内容**：
   - 将 2026-12-17 晚生产迁移版 `deploy/sync-server/`（含 `state-store.mjs`、`maintenance.py`、`donote-maintenance.*`、`test-maintenance.mjs` 及更新版 `sync-v1.mjs`/`sync-blobs.mjs`/`server.mjs`）与 `tools/cloud-console/` 并入主仓，消除双端仓库分叉；

@@ -67,27 +67,45 @@ function persistReading(session) {
   storeSessionCheckpoint(session, progress);
   readingSaveQueue = readingSaveQueue.catch(() => {}).then(async () => {
     if (profileId !== appState.activeId) return;
-    const next = structuredClone(appState);
-    const profile = next.profiles.find(item => item.id === profileId);
-    if (ownerId) {
-      const note = profile.records.find(item => item.id === ownerId);
-      if (!note?.attachments?.some(attachment => attachment.id === file.id)) return;
-      // Preserve the old record-level position before replacing it with this attachment's snapshot.
-      const old = loadReadingCheckpoint(profileId, ownerId, profile.reading[ownerId] || note.readerProgress);
-      const previousFile = legacyReadingAttachment(note, old);
-      const alreadySeparated = note.attachments.some(attachment => profile.reading[attachment.id]);
-      if (previousFile && !alreadySeparated && previousFile.id !== file.id) {
-        profile.reading[previousFile.id] = old;
+    const applyReading = next => {
+      if (profileId !== next.activeId) return false;
+      const profile = next.profiles.find(item => item.id === profileId);
+      if (!profile) return false;
+      profile.reading = profile.reading || {};
+      const existingFileProgress = profile.reading[file.id];
+      if (existingFileProgress && String(existingFileProgress.lastOpened || '') > String(progress.lastOpened || '')) {
+        return false;
       }
-      profile.reading[ownerId] = progress;
-      note.readerProgress = progress;
-      note.status = progress.finished ? '已读' : '在读';
-    } else if (!profile.records.some(note => note.attachments?.some(attachment => attachment.id === file.id))) {
-      return;
+      if (ownerId) {
+        const note = profile.records.find(item => item.id === ownerId);
+        if (!note?.attachments?.some(attachment => attachment.id === file.id)) return false;
+        // Preserve the old record-level position before replacing it with this attachment's snapshot.
+        const old = loadReadingCheckpoint(profileId, ownerId, profile.reading[ownerId] || note.readerProgress);
+        const previousFile = legacyReadingAttachment(note, old);
+        const alreadySeparated = note.attachments.some(attachment => profile.reading[attachment.id]);
+        if (previousFile && !alreadySeparated && previousFile.id !== file.id) {
+          profile.reading[previousFile.id] = old;
+        }
+        profile.reading[ownerId] = progress;
+        note.readerProgress = progress;
+        note.status = progress.finished ? '已读' : '在读';
+      } else if (!profile.records.some(note => note.attachments?.some(attachment => attachment.id === file.id))) {
+        return false;
+      }
+      profile.reading[file.id] = progress;
+      return true;
+    };
+    let committed = false;
+    if (typeof commitStatePatch === 'function') {
+      committed = await commitStatePatch(applyReading);
+    } else {
+      const next = structuredClone(appState);
+      if (applyReading(next) !== false) {
+        await commitState(next);
+        committed = true;
+      }
     }
-    profile.reading[file.id] = progress;
-    await commitState(next);
-    if (!$('reader').open) render();
+    if (committed && !$('reader').open) render();
   }).catch(error => toast('阅读位置未存档：' + error.message));
   return readingSaveQueue;
 }

@@ -283,3 +283,40 @@ body:has(.md-annot-sidebar:not([hidden])) { --donote-tray-right: calc(18px + min
 .donote-tray-chip:hover { border-color: var(--accent); color: var(--accent); }
 .donote-tray-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .donote-tray-chip.is-scratchpad { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 32%, var(--line)); }
+.donote-window-tray.is-dragging { cursor: grabbing; user-select: none; box-shadow: var(--shadow-float); opacity: 0.96; }
+.donote-window-tray.is-collapsed { padding: 3px; opacity: 0.84; transition: opacity 0.16s ease, box-shadow 0.16s ease; }
+.donote-window-tray.is-collapsed:hover { opacity: 1; }
+.donote-tray-handle,
+.donote-tray-toggle,
+.donote-tray-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  user-select: none;
+}
+.donote-tray-handle { cursor: grab; letter-spacing: -1px; touch-action: none; }
+.donote-tray-handle:active { cursor: grabbing; color: var(--accent); }
+.donote-tray-handle:hover,
+.donote-tray-toggle:hover { background: var(--surface-soft); border-color: var(--line); color: var(--ink); }
+.donote-tray-toggle { cursor: pointer; font-weight: 600; }
+.donote-tray-expand-btn {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 2px 8px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  cursor: grab;
+  touch-action: none;
+}
+.donote-tray-expand-btn:hover { border-color: var(--accent); }
+.donote-tray-expand-btn:active { cursor: grabbing; }

@@ -27,6 +27,23 @@ async function openDatabase(){
  request.onupgradeneeded=()=>{request.result.createObjectStore('workspace');request.result.createObjectStore('files')};
  database=await reqResult(request);database.onversionchange=()=>{database.close();ready=false;toast('存储版本已更新，请重新打开页面。')};
 }
+const STATE_WINDOW_ID=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():String(Math.random());
+const stateSyncChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('donote-state-sync-v1'):null;
+async function reloadLatestStateFromDb(){
+ if(!database)return appState;
+ const latest=await reqResult(database.transaction('workspace').objectStore('workspace').get('state'));
+ if(latest&&(latest.revision||0)>=(appState?.revision||0)){
+  appState=latest;
+  records=activeProfile()?.records||[];
+ }
+ return appState;
+}
+stateSyncChannel?.addEventListener('message',ev=>{
+ const msg=ev?.data;
+ if(!msg||msg.type!=='state-committed'||msg.windowId===STATE_WINDOW_ID)return;
+ if(!database||!appState||(msg.revision||0)<=(appState.revision||0))return;
+ void reloadLatestStateFromDb().catch(()=>{});
+});
 async function commitState(next,writes=[],deletions=[],workspaceDeletions=[]){
  const expectedRevision=next.revision||0;
  const tx=database.transaction(['workspace','files'],'readwrite'),done=transactionDone(tx);
@@ -41,9 +58,27 @@ async function commitState(next,writes=[],deletions=[],workspaceDeletions=[]){
   for(const id of deletions)files.delete(id);
   for(const key of workspaceDeletions)workspace.delete(key);
  };
- try{await done}catch(error){if(conflict)throw new Error('另一个窗口已修改资料，请刷新后再操作，避免覆盖记录。');throw storageError(error)}
+ try{await done}catch(error){if(conflict){const err=new Error('另一个窗口已修改资料，请刷新后再操作，避免覆盖记录。');err.code='STATE_REVISION_CONFLICT';throw err}throw storageError(error)}
  appState=next;records=activeProfile().records;
+ try{stateSyncChannel?.postMessage({type:'state-committed',windowId:STATE_WINDOW_ID,revision:next.revision})}catch{}
  document.dispatchEvent(new CustomEvent('workspace-records-changed'));
+}
+async function commitStatePatch(mutator,{maxRetries=4}={}){
+ for(let attempt=0;attempt<=maxRetries;attempt++){
+  const next=structuredClone(appState);
+  if(mutator(next)===false)return false;
+  try{
+   await commitState(next);
+   return true;
+  }catch(error){
+   if(error?.code==='STATE_REVISION_CONFLICT'&&attempt<maxRetries){
+    await reloadLatestStateFromDb();
+    continue;
+   }
+   throw error;
+  }
+ }
+ return false;
 }
 const workspaceRevKey=key=>'workspace-rev/'+key;
 async function readWorkspaceKeyWithRev(key){
