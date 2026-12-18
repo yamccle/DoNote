@@ -15,7 +15,7 @@ export const SITE_CONFIG = {
   localWebAppUrl: 'http://127.0.0.1:4174',
   copyrightYear: '2026',
   // ── ICP 与公安备案（备案通过后填入字符串，页脚自动渲染合规超链接）──
-  icpNumber: '',
+  icpNumber: '渝ICP备2026033706号-1',
   icpUrl: 'https://beian.miit.gov.cn/',
   mpsNumber: '',
   mpsCode: ''
