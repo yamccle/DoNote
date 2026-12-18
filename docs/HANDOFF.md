@@ -1,3 +1,10 @@
+<!--
+[INPUT]: 本地构建、版本标签与发布门禁
+[OUTPUT]: Windows r189 状态和下一版操作指引
+[POS]: 维护者换手说明
+[PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
+-->
+
 # DoNote 接手说明
 
 > 给接手这个项目的新 AI / 新维护者。先读 [QUICKSTART.md](QUICKSTART.md)（快速掌握总览），再读这份，最后读 `AGENTS.md` 和各目录的 `AGENTS.md`（L2 规则），发布流程以 [docs/releases/README.md](releases/README.md) 为准。
@@ -29,7 +36,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 最新发布 **r188 / 26.1218.003**（`outputs/r188/`；包含 `r187 → r188` 增量补丁 750 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；落地全站三层语义色彩体系 `semantic-colors.css` / `semantic-tones.js`，统一 8 类文件格式色与 7 大栏目 + 8 组自定义栏目色，全站贯通资料库/侧栏/文件夹/阅读器多标签/写作台/研究工坊/知识脉络/详情附件；新增 A/B/C 三档语义色标强度与两项独立着色开关及栏目管理器 8 色自选器；将外置皮肤包规范演进至向后兼容 Schema v1 的 Theme Pack SDK v1.2）。
+- 本机最新版 **r189 / 26.1218.004**（`outputs/r189/`，本地标签 `r189` 指向 `159c170`）。离线网页 Schema v2 支持配图去重、公式、缺图修复、WebView2 兜底、登录采集与 PDF。已从 r188 覆盖本机，未推送远程或发布在线更新。Apple 编译和跨设备验收留待 Mac。
+- 上一版 **r188 / 26.1218.003**（`outputs/r188/`；包含 `r187 → r188` 增量补丁 750 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；落地全站三层语义色彩体系 `semantic-colors.css` / `semantic-tones.js`，统一 8 类文件格式色与 7 大栏目 + 8 组自定义栏目色，全站贯通资料库/侧栏/文件夹/阅读器多标签/写作台/研究工坊/知识脉络/详情附件；新增 A/B/C 三档语义色标强度与两项独立着色开关及栏目管理器 8 色自选器；将外置皮肤包规范演进至向后兼容 Schema v1 的 Theme Pack SDK v1.2）。
 - 历史版本 **r187 / 26.1218.002**（`outputs/r187/`；包含 `r186 → r187` 增量补丁 642 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；改造底部悬浮托盘支持一键折叠、自由拖拽定位、双击复位与状态持久化；新增跨窗口 `BroadcastChannel` 状态修订同步与 `commitStatePatch` 冲突自愈重试，根治阅读位置修订冲突反复弹窗；同步并入 2026-12-17 SQLite 生产服务端与运维控制台源码）。
 - 历史版本 **r186 / 26.1218.001**（`outputs/r186/`；包含 `r185 → r186` 增量补丁 633 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；修复 `sync-foundation.js` 游标与指纹提前落盘、按会话 `autoSyncPendingProfileId` 忙时补跑与退出/取消清理；修复 `achievement-cards.js` 零分钟不虚增、设备桶独立求和不重复累计；修复 `knowledge-tree-ui.js` 大图 `fitCanvas` 自适应缩放与手动缩放下限）。
 - 历史版本 **r185 / 26.1217.001**（`outputs/r185/`；**仅发布 `r184 → r185` 增量补丁（777 KB）**，完整便携包与安装向导（934 MB）已在本地生成、GitHub 资产待补传；修复桌面端与 Apple 端用户名、在线时长、登录天数、经验值与成就闪卡跨端同步，`profile` / `usage` / `achievements` 元数据以每设备 G-Counter 与只增集合幂等合并；彻底移除「新一代空间工作台」并自动回退旧 `spatial` / `atelier-glass` 偏好；新增 `tools/tests/test-dual-platform-upgrades.mjs` 回归门禁并同步清理 Apple 仓代码与文档，附 RSA-2048 签名发布记录与 `SHA256SUMS.txt`）。
@@ -158,15 +166,15 @@ node tools/tests/test-dual-platform-upgrades.mjs
 
 ```powershell
 $runtime  = '.\outputs\DoNote-Windows-x64-2026-11-21-r122-交互优化.zip'   # 运行依赖锁
-$previous = '.\outputs\r187\DoNote-Windows-x64-r187.zip'                   # 最新完整包基线
+$previous = '.\outputs\r189\DoNote-Windows-x64-r189.zip'                   # 最新完整包基线
 & $pwsh7 -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1 `
-  -Revision r188 -Version 26.1219.001 `
+  -Revision r190 -Version 26.1219.001 `
   -RuntimeArchive $runtime -PreviousReleaseZip $previous -OutputDirectory outputs
 ```
 
 命令中的包路径从源码工作区解析。独立工作区使用主工作区的 `outputs` 路径。发布后按以下四步更新发布记录：
 
-1. 打标签 `git tag -a r184 -m 'DoNote r184 (26.1216.001)' <本次构建用的提交>`。目标提交用发布记录里的 `sourceCommit`。
+1. 打标签 `git tag -a r189 -m 'DoNote r189 (26.1218.004)' <本次构建用的提交>`。目标提交用发布记录里的 `sourceCommit`。
 2. 更新 `docs/releases/runtime-lock.json` 的 `latestRelease`（运行依赖那段保持 r122 不动）。
 3. 更新 `docs/releases/README.md` 的发布记录表与本文件 `## 当前状态（换手时）`。
 4. 确认 `node tools/tests/test-release-consistency.mjs` 与 `git status` 干净，然后提交并同步推送 `main` 与 `work/r142-installer`。

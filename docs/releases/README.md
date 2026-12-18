@@ -1,3 +1,10 @@
+<!--
+[INPUT]: 版本清单、源码标签和已验证包
+[OUTPUT]: 本机 r189 与历史版本索引
+[POS]: Windows 发布与重建记录
+[PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
+-->
+
 # DoNote 发布与重建
 
 ## 恢复基线
@@ -39,6 +46,7 @@ pwsh -File tools/release.ps1 -Revision r160 -Version 26.1160.0106 `
 
 | 修订 | 版本 | 标签 / 提交 | 日期 | 备注 |
 | --- | --- | --- | --- | --- |
+| r189 | 26.1218.004 | tag `r189` → `159c170` | 2026-12-18 | 本机覆盖，未推送。离线网页 Schema v2、配图去重与补图、公式、封面、浏览器兜底、登录采集与 PDF 精读。r188 增量包 732,400 字节，另含便携包、安装器、RSA-SHA256 签名清单和校验和。运行依赖锁仍为 r122。 |
 | r188 | 26.1218.003 | tag `r188` → `40509c6` | 2026-12-18 | **仅发布增量补丁（`r187 → r188`，750 KB；便携完整包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r188-release.json` 与 `SHA256SUMS.txt`）**：**全站三层语义色彩体系、三档可选强度（克制微光 / 清晰直觉 / 高辨识色条）、三项外观设置、栏目自选识别色与外置皮肤包 SDK v1.2**——新增全站单一真源语义色彩层 `semantic-colors.css` 与 `semantic-tones.js`，统一 8 类文件格式令牌（`--ft-pdf`..`--ft-web`）与 7 大栏目 + 创作三台 + 8 组自定义栏目自动哈希槽（`--cat-*`），全量通过亮/暗四底色 WCAG AA `>=4.5:1` 校验；消除 `workspace-polish.css`、`workspace-home.css`、`knowledge-tree.css` 与 `knowledge-tree-extras.css` 历史硬编码跨页撞色，贯通资料库画廊/列表（含 8 类专属占位 SVG 图标）、总览继续阅读、侧栏主导航、栏目顶栏色标、文件夹栏目色继承、阅读器多开标签、写作台列表、研究工坊来源芯片与记录详情附件行；在「设置 → 外观与阅读」新增「语义色标强度」「栏目与文件夹身份着色」「文件格式与阅读标签着色」及「自定义栏目识别色」快捷入口（支持在栏目管理器为任意栏目挑选 8 色/自动默认色点并完成双语覆盖）；将外置皮肤规范演进至向后兼容 `schemaVersion: 1` 的 **Theme Pack SDK v1.2**（`docs/THEME-SDK.md`、`create-theme-pack.mjs` 与 `test-theme-packs.mjs` 防 `!important` 劫持守卫）。基于 r187（26.1218.002） |
 | r187 | 26.1218.002 | tag `r187` → `35beabf` | 2026-12-18 | **仅发布增量补丁（`r186 → r187`，642 KB；便携完整包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r187-release.json` 与 `SHA256SUMS.txt`）**：**底部悬浮托盘支持一键折叠与自由拖拽定位、根治阅读位置修订冲突反复弹窗，并合入 2026-12-17 阿里云 SQLite 生产服务端与运维控制台源码**——在 `window-tray.js` / `workspace-windows.css` / `i18n-dict.js` 为底部悬浮托盘（「研读笔记板」「独立阅读窗」等）新增 `⋮⋮` 自由拖拽手柄（视口安全夹紧、窗口缩放自适应、双击复位）与 `›` 一键折叠为紧凑圆形图标并持久化至 `localStorage`，不再遮挡阅读器侧栏底部按钮；在 `notebook-v2.js` 与 `reader-session.js` 新增 `BroadcastChannel('donote-state-sync-v1')` 跨窗口状态修订同步与 `commitStatePatch` 冲突自动重读合并重试，根除跨窗或并发写入导致「阅读位置未存档：另一个窗口已修改资料」反复弹窗；同步合入 `deploy/sync-server/`（`state-store.mjs`、`maintenance.py`、systemd 定时备份与 `annotation-base-seq-v1` 条件写入支持）与 SQLite 适配版 `tools/cloud-console/`。基于 r186（26.1218.001） |
 | r186 | 26.1218.001 | tag `r186` → `5114442` | 2026-12-18 | **完整发布（`r185 → r186` 增量补丁 633 KB、便携完整包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r186-release.json` 与 `SHA256SUMS.txt`）**：**承接 2026-12-18 跨端审计清单，修复同步游标提前提交、设备分钟数重复累计、忙时漏同步与知识脉络大图裁切**——在 `sync-foundation.js` 将 `writePushedDigests` 与 `writeSyncCursor` 延后至工作台校验、解密及本地提交完成后确认，且对 `repushBundles`/`onBatchCheckpoint` 并发到达的增量不越界推进游标；将 `scheduleAutoSync` 改为按会话 `autoSyncPendingProfileId` 排队并在取消/退出登录时清理；在 `achievement-cards.js` 修复 `markTodayActive(0)` 与 `exportForSync` 不再初始化/回写全局总数并移除 `daysCount * 5` 估算，保证 `60+10` 跨端幂等汇总为 `70`；在 `knowledge-tree-ui.js` 让 `fitCanvas()` 基于 `computeCanvasBounds` 自适应缩放至 `0.1` 下限并同步滚轮/按钮缩放下限 `0.15`。基于 r185（26.1217.001） |

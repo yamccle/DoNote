@@ -3,9 +3,9 @@
   "archive": "DoNote-Windows-x64-2026-11-21-r122-交互优化.zip",
   "sha256": "6c4da1cf8be194eed8b4b757bee3b2559168b1f6aa91e2145a51d5a2ceaf62c5",
   "latestRelease": {
-    "revision": "r188",
-    "version": "26.1218.003",
-    "archive": "DoNote-Windows-x64-r188.zip",
-    "sha256": "cb428c0baefc11f1f381f8cc20aa31082fcea2fdc91cb7c51c8c4e338ef25e8f"
+    "revision": "r189",
+    "version": "26.1218.004",
+    "archive": "DoNote-Windows-x64-r189.zip",
+    "sha256": "ed224e0d3328a77068b45461e1efb0234794b59557b49edba1799a6d5a5d6138"
   }
 }

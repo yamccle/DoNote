@@ -1,3 +1,10 @@
+<!--
+[INPUT]: 源码目录与工具入口
+[OUTPUT]: Windows 工程索引及离线网页验收入口
+[POS]: 仓库根目录
+[PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
+-->
+
 # DoNote
 
 DoNote 是本地优先的跨学科知识精读、文献管理与课题研究工作台。桌面端使用 C# WinForms、WebView2 和本地工作台。
@@ -9,7 +16,7 @@ DoNote 是本地优先的跨学科知识精读、文献管理与课题研究工�
 - `work/video-runtime-build/` 只纳入两个已修改的翻译源码目录。运行依赖按发布锁定文件读取。
 - `tools/release.ps1` 从 Git 提交构建并核验发布包。
 - `tools/tests/` 使用隔离资料和合成附件检查关键流程。
-- `docs/releases/` 记录恢复基线、构建方法和运行依赖。
+- `docs/releases/` 记录恢复基线、构建方法和运行依赖。runtime-lock.json 中 r122 运行依赖与最新构建分别维护，离线网页专项测试见 tools/tests/test-web-capture-v2.mjs。
 - `docs/HANDOFF.md` 是换手说明：当前版本与标签、本机工具路径、构建/发布/测试命令和硬性约定。
 - `docs/QUICKSTART.md` 是快速掌握总览：目录地图、工具链、发布与热更新流程、测试门禁与硬性约定。
 
