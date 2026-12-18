@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r187%20(v26.1218.002)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r187)
+[![Latest Release](https://img.shields.io/badge/Release-r188%20(v26.1218.003)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r188)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,9 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r187`（`v26.1218.002` · 悬浮托盘可折叠拖拽 · 阅读位置冲突自愈 · SQLite 服务端对齐）
+## 最新版本亮点：`r188`（`v26.1218.003` · 全站三层语义色彩体系 · 三档色标可选 · 皮肤包 SDK v1.2）
 
-> **[r187 · v26.1218.002](https://github.com/yamccle/DoNote/releases/tag/r187)** 已发布 `r186 → r187` 增量补丁（642 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r186` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r188 · v26.1218.003](https://github.com/yamccle/DoNote/releases/tag/r188)** 已发布 `r187 → r188` 增量补丁（750 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r187` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+
+- **全站三层语义色彩体系 · 三档色标强度 · 栏目自选色与 Theme Pack SDK v1.2（`r188`）**：对标 Microsoft Fluent 2、Atlassian、Apple HIG 与 Linear 色彩规范，新增单一真源语义色彩层 `semantic-colors.css` / `semantic-tones.js`，统一 **8 类文件格式色**（PDF 绯红 / PPT 珊瑚橙 / MD 学者靛蓝 / Word 钴蓝 / 视频紫罗兰 / 音频玫红 / 图片翡翠绿 / 网页海洋青）与 **7 大栏目 + 创作三台 + 8 组自定义栏目色**（亮/暗双模式全量满足 WCAG AA `>=4.5:1`），消除历史跨页硬编码撞色，贯通资料库画廊与列表（含 8 类专属占位 SVG 图标）、总览继续阅读、侧栏主导航、栏目顶栏色标、文件夹栏目色继承、阅读器多开标签、写作台列表、课题研究工坊来源芯片与详情附件行；在「设置 → 外观与阅读」提供 **语义色标强度（克制微光 / 清晰直觉 / 高辨识色条）**、**栏目与文件夹身份着色**、**文件格式与阅读标签着色** 三项可选设置及 **栏目管理器 8 色自定义取色点**（含完整中英双语）；同步将外置皮肤规范演进至向后兼容 `schemaVersion: 1` 的 **Theme Pack SDK v1.2**（开放 `--ft-*` / `--cat-*` 可覆写令牌契约与防 `!important` 劫持自动化门禁）。
 
 - **底部悬浮托盘可折叠/拖拽 · 根治阅读位置修订冲突反复弹窗 · SQLite 服务端合入（`r187`）**：底部悬浮托盘（「研读笔记板」「独立阅读窗」等）新增 `⋮⋮` 自由拖拽手柄（视口安全夹紧、窗口缩放自适应、双击复位）与 `›` 一键折叠为紧凑图标并记忆状态，彻底避免遮挡阅读器侧栏底部按钮；在 `notebook-v2.js` 与 `reader-session.js` 新增 `BroadcastChannel` 跨窗口状态修订同步与 `commitStatePatch` 冲突自动重读合并重试，根除跨窗或并发写入导致的「阅读位置未存档：另一个窗口已修改资料」反复弹窗；同步合入 2026-12-17 阿里云 SQLite 生产服务端（`state-store.mjs`、定时备份维护与 `annotation-base-seq-v1` 条件写入）与 SQLite 适配版桌面运维控制台。
 - **同步游标事务收敛 · 跨端时长防重复累计 · 知识脉络大图适配（`r186`）**：在 `sync-foundation.js` 将游标与指纹写入延后至工作台校验、解密及本地提交完成后确认，并将自动同步改为按会话排队忙时补跑；修复 `achievement-cards.js` 零分钟不虚增与跨设备分钟数严格按设备桶幂等求和；优化 `knowledge-tree-ui.js` 大图 `fitCanvas` 缩放下限，解决超大关系图裁切问题。
