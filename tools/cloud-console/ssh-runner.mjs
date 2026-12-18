@@ -5,6 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check GEMINI.md
  */
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -128,39 +129,62 @@ export function readRemoteFileBuffer(conn, remoteFilePath, { timeoutMs = 45000 }
   });
 }
 
-const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MiB/片：弱网/双线代理断连仅重传单片，自动断点续传
+const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024; // 8 MiB/片：独立分片 + SHA-256 校验，杜绝僵尸 SSH 并发截断
 const UPLOAD_CHUNK_RETRIES = 8;
 
-function uploadSingleChunkOverSsh(conn, localFile, tmpRemote, offset, length, totalBytes, { onChunkBytes, timeoutMs = 120000 }) {
+function computeFileSha256(filePath) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    const s = fs.createReadStream(filePath);
+    s.on('data', (c) => h.update(c));
+    s.on('end', () => resolve(h.digest('hex')));
+    s.on('error', reject);
+  });
+}
+
+function readChunkBuffer(filePath, offset, length) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(length);
+    let pos = 0;
+    while (pos < length) {
+      const n = fs.readSync(fd, buf, pos, length - pos, offset + pos);
+      if (n <= 0) break;
+      pos += n;
+    }
+    return pos === length ? buf : buf.subarray(0, pos);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function uploadImmutableChunkOverSsh(conn, chunkBuf, chunkSha, remoteChunkPath, { onChunkDelta, timeoutMs = 120000 }) {
   return new Promise((resolve, reject) => {
     let built;
     try { built = buildBaseSshArgs(conn); } catch (err) { return reject(err); }
     const remoteCmd = [
       'set -euo pipefail',
-      `TMP=${shellSingleQuote(tmpRemote)}`,
-      `CUR=$([ -f "$TMP" ] && stat -c '%s' "$TMP" || echo 0)`,
-      `if [ "$CUR" -gt ${offset} ]; then truncate -s ${offset} "$TMP"; elif [ "$CUR" -lt ${offset} ]; then echo "远端偏移滞后（$CUR < ${offset}）" >&2; exit 2; fi`,
-      'cat >> "$TMP"',
-      `AFTER=$(stat -c '%s' "$TMP")`,
-      `if [ "$AFTER" -ne ${offset + length} ]; then truncate -s ${offset} "$TMP"; echo "分片写入不完整（期望 ${offset + length}，实际 $AFTER）" >&2; exit 1; fi`
+      `DEST=${shellSingleQuote(remoteChunkPath)}`,
+      'TMP="${DEST}.tmp.$$"',
+      'trap \'rm -f "$TMP"\' EXIT',
+      'cat > "$TMP"',
+      `ACTUAL=$(stat -c '%s' "$TMP")`,
+      `if [ "$ACTUAL" -ne ${chunkBuf.length} ]; then echo "分片大小不匹配（期望 ${chunkBuf.length}，实际 $ACTUAL）" >&2; exit 1; fi`,
+      'GOT_SHA=$(sha256sum "$TMP" | awk \'{print $1}\')',
+      `if [ "$GOT_SHA" != ${shellSingleQuote(chunkSha)} ]; then echo "分片 SHA-256 校验失败" >&2; exit 1; fi`,
+      'mv -f "$TMP" "$DEST"',
+      'trap - EXIT'
     ].join('; ');
 
     const args = [...built.args, '-o', 'TCPKeepAlive=yes', '--', built.target, remoteCmd];
     const ssh = spawn('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    const rs = fs.createReadStream(localFile, {
-      start: offset,
-      end: offset + length - 1,
-      highWaterMark: 128 * 1024
-    });
 
-    let chunkSent = 0;
     let errText = '';
     let settled = false;
     const finish = (err) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      try { rs.destroy(); } catch {}
       if (err) {
         try { ssh.kill(); } catch {}
         reject(err);
@@ -170,14 +194,9 @@ function uploadSingleChunkOverSsh(conn, localFile, tmpRemote, offset, length, to
     };
 
     const timer = setTimeout(() => {
-      finish(new Error(`分片上传超时（offset=${offset}，>${Math.round(timeoutMs / 1000)}s）`));
+      finish(new Error(`分片上传超时（>${Math.round(timeoutMs / 1000)}s）`));
     }, timeoutMs);
 
-    rs.on('data', (chunk) => {
-      chunkSent += chunk.length;
-      onChunkBytes?.(offset + Math.min(chunkSent, length), totalBytes);
-    });
-    rs.on('error', (err) => finish(new Error(`读取本地文件分片失败：${err.message}`)));
     ssh.stdin.on('error', () => {});
     ssh.stderr.on('data', (d) => { errText += d.toString('utf8'); });
     ssh.on('error', (err) => finish(new Error(`无法启动 ssh 上传通道：${err.message}`)));
@@ -186,48 +205,75 @@ function uploadSingleChunkOverSsh(conn, localFile, tmpRemote, offset, length, to
       else finish(new Error(errText.trim() || `SSH 分片上传失败（退出码 ${code}）`));
     });
 
-    rs.pipe(ssh.stdin);
+    const SLICE = 128 * 1024;
+    let pos = 0;
+    const pump = () => {
+      while (pos < chunkBuf.length && !settled) {
+        const end = Math.min(chunkBuf.length, pos + SLICE);
+        const ok = ssh.stdin.write(chunkBuf.subarray(pos, end));
+        pos = end;
+        onChunkDelta?.(pos);
+        if (!ok) {
+          ssh.stdin.once('drain', pump);
+          return;
+        }
+      }
+      if (!settled) ssh.stdin.end();
+    };
+    pump();
   });
 }
 
 /**
- * 16 MiB 分片断点续传 + 原子重命名上传本地大文件（单次连接断开自动重试该分片，支持跨次续传且不破坏在线同名包）。
+ * 8 MiB 不可变分片 + 逐片与整包双层 SHA-256 校验 + 原子装配上传（零共享文件截断竞争，支持跨次断点续传）。
  */
-export async function streamUploadFileOverSsh(conn, localFile, remoteDestPath, { onProgress, timeoutMs = 20 * 60 * 1000 } = {}) {
+export async function streamUploadFileOverSsh(conn, localFile, remoteDestPath, { onProgress, timeoutMs = 30 * 60 * 1000 } = {}) {
   const stat = fs.statSync(localFile);
   const totalBytes = stat.size;
+  const fullSha = await computeFileSha256(localFile);
   const remoteDir = path.posix.dirname(remoteDestPath);
   const baseName = path.posix.basename(remoteDestPath);
-  const tmpRemote = `${remoteDir}/.uploading-${baseName}.part`;
-  const metaRemote = `${remoteDir}/.uploading-${baseName}.meta`;
-  const fileSig = `${totalBytes}:${Math.floor(stat.mtimeMs)}`;
+  const chunkDir = `${remoteDir}/.uploading-${baseName}.chunks`;
+  const metaRemote = `${chunkDir}/meta`;
+  const fileSig = `${totalBytes}:${fullSha}`;
+  const totalChunks = Math.max(1, Math.ceil(totalBytes / UPLOAD_CHUNK_BYTES));
   const deadline = Date.now() + timeoutMs;
 
-  // 1. 探测已有断点（若为同一文件且体积有效则直接续传，否则重置）
+  // 1. 初始化分片暂存目录并查询已落盘且校验通过的断点分片清单
   const initScript = `
 set -euo pipefail
 mkdir -p ${shellSingleQuote(remoteDir)}
-TMP=${shellSingleQuote(tmpRemote)}
+CDIR=${shellSingleQuote(chunkDir)}
 META=${shellSingleQuote(metaRemote)}
 SIG=${shellSingleQuote(fileSig)}
-rm -f ${shellSingleQuote(remoteDir)}/.uploading-[0-9]*-${shellSingleQuote(baseName)} 2>/dev/null || true
-CUR=0
-if [ -f "$TMP" ] && [ -f "$META" ] && [ "$(cat "$META" 2>/dev/null || true)" = "$SIG" ]; then
-  CUR=$(stat -c '%s' "$TMP" 2>/dev/null || echo 0)
-  if [ "$CUR" -gt ${totalBytes} ]; then
-    rm -f "$TMP" "$META"
-    CUR=0
-  fi
+rm -f ${shellSingleQuote(remoteDir)}/.uploading-*${shellSingleQuote(baseName)}.part ${shellSingleQuote(remoteDir)}/.uploading-*${shellSingleQuote(baseName)}.meta 2>/dev/null || true
+if [ -d "$CDIR" ] && [ -f "$META" ] && [ "$(cat "$META" 2>/dev/null || true)" = "$SIG" ]; then
+  rm -f "$CDIR"/*.tmp.* 2>/dev/null || true
+  for f in "$CDIR"/chunk-*.bin; do
+    [ -f "$f" ] || continue
+    printf '%s|%s\\n' "$(basename "$f")" "$(stat -c '%s' "$f")"
+  done
 else
-  rm -f "$TMP" "$META"
+  rm -rf "$CDIR"
+  mkdir -p "$CDIR"
   printf '%s' "$SIG" > "$META"
-  : > "$TMP"
 fi
-printf '%s\\n' "$CUR"
 `;
   const initRes = await runSshScript(conn, initScript, { timeoutMs: 20000 });
-  let offset = Math.max(0, Math.min(totalBytes, Number(initRes.stdout.trim()) || 0));
-  const resumedFrom = offset;
+  const existing = new Map();
+  for (const line of initRes.stdout.trim().split('\n').filter(Boolean)) {
+    const [name, sz] = line.split('|');
+    if (name) existing.set(name.trim(), Number(sz) || 0);
+  }
+
+  let committedBytes = 0;
+  for (let i = 0; i < totalChunks; i++) {
+    const expectedLen = Math.min(UPLOAD_CHUNK_BYTES, totalBytes - i * UPLOAD_CHUNK_BYTES);
+    const cname = `chunk-${String(i).padStart(5, '0')}.bin`;
+    if (existing.get(cname) === expectedLen) committedBytes += expectedLen;
+  }
+
+  const resumedFrom = committedBytes;
   const startedAt = Date.now();
   let lastEmit = 0;
 
@@ -243,19 +289,27 @@ printf '%s\\n' "$CUR"
     onProgress({ sentBytes: sentNow, totalBytes, percent, speedBps, etaSec });
   };
 
-  if (offset > 0) emitProgress(offset);
+  if (committedBytes > 0) emitProgress(committedBytes);
 
-  // 2. 按 16 MiB 分片顺序上传，单片失败自动指数退避重试
-  while (offset < totalBytes) {
-    if (Date.now() > deadline) {
-      throw new Error(`文件上传总耗时超时（>${Math.round(timeoutMs / 1000)}s），已保留断点，重新上传可自动续传。`);
-    }
+  // 2. 逐片上传缺失分片（每片独立 PID 临时文件 + 远端 sha256sum 校验通过后原子提交）
+  for (let i = 0; i < totalChunks; i++) {
+    const offset = i * UPLOAD_CHUNK_BYTES;
     const len = Math.min(UPLOAD_CHUNK_BYTES, totalBytes - offset);
+    const cname = `chunk-${String(i).padStart(5, '0')}.bin`;
+    if (existing.get(cname) === len) continue;
+
+    if (Date.now() > deadline) {
+      throw new Error(`文件上传总耗时超时（>${Math.round(timeoutMs / 1000)}s），已保留断点分片，重新上传可自动续传。`);
+    }
+    const chunkBuf = readChunkBuffer(localFile, offset, len);
+    const chunkSha = crypto.createHash('sha256').update(chunkBuf).digest('hex');
+    const remoteChunkPath = `${chunkDir}/${cname}`;
+
     let lastErr = null;
     for (let attempt = 1; attempt <= UPLOAD_CHUNK_RETRIES; attempt++) {
       try {
-        await uploadSingleChunkOverSsh(conn, localFile, tmpRemote, offset, len, totalBytes, {
-          onChunkBytes: emitProgress,
+        await uploadImmutableChunkOverSsh(conn, chunkBuf, chunkSha, remoteChunkPath, {
+          onChunkDelta: (chunkPos) => emitProgress(committedBytes + Math.min(chunkPos, len)),
           timeoutMs: Math.min(180000, Math.max(45000, deadline - Date.now()))
         });
         lastErr = null;
@@ -268,28 +322,36 @@ printf '%s\\n' "$CUR"
       }
     }
     if (lastErr) throw lastErr;
-    offset += len;
-    emitProgress(offset);
+    committedBytes += len;
+    emitProgress(committedBytes);
   }
 
-  // 3. 最终字节核验并原子切换至正式文件名
+  // 3. 远端顺序装配整包并做最终 SHA-256 校验，通过后原子替换正式文件
   const finalizeScript = `
 set -euo pipefail
-TMP=${shellSingleQuote(tmpRemote)}
-META=${shellSingleQuote(metaRemote)}
+CDIR=${shellSingleQuote(chunkDir)}
 DEST=${shellSingleQuote(remoteDestPath)}
-ACTUAL=$(stat -c '%s' "$TMP")
+FINAL_TMP="${remoteDir}/.assemble-${baseName}.$$"
+trap 'rm -f "$FINAL_TMP"' EXIT
+cat "$CDIR"/chunk-*.bin > "$FINAL_TMP"
+ACTUAL=$(stat -c '%s' "$FINAL_TMP")
 if [ "$ACTUAL" -ne ${totalBytes} ]; then
-  echo "远端最终体积不匹配（期望 ${totalBytes}，实际 $ACTUAL）" >&2
+  echo "装配后体积不匹配（期望 ${totalBytes}，实际 $ACTUAL）" >&2
   exit 1
 fi
-chmod 644 "$TMP"
-mv -f "$TMP" "$DEST"
-rm -f "$META"
+GOT_SHA=$(sha256sum "$FINAL_TMP" | awk '{print $1}')
+if [ "$GOT_SHA" != ${shellSingleQuote(fullSha)} ]; then
+  echo "整包最终 SHA-256 校验失败（期望 ${fullSha}，实际 $GOT_SHA）" >&2
+  exit 1
+fi
+chmod 644 "$FINAL_TMP"
+mv -f "$FINAL_TMP" "$DEST"
+trap - EXIT
+rm -rf "$CDIR"
 `;
-  await runSshScript(conn, finalizeScript, { timeoutMs: 20000 });
+  await runSshScript(conn, finalizeScript, { timeoutMs: 120000 });
   onProgress?.({ sentBytes: totalBytes, totalBytes, percent: 100, speedBps: 0, etaSec: 0 });
-  return { ok: true, totalBytes, resumedFrom };
+  return { ok: true, totalBytes, sha256: fullSha, resumedFrom };
 }
 
 /**
