@@ -1,36 +1,41 @@
 /**
- * [INPUT]: 依赖 scripts/crypto.js、scripts/sync-client.js、scripts/ui-views.js 与 scripts/att-preview.js。
- * [OUTPUT]: 驱动 DoNote 私人网页端多标签工作台、嵌套目录树、分页列表、Markdown 嵌套配图一键解密、分屏 KaTeX 编辑、墓碑删除与 SSE 实时同步。
- * [POS]: web/app v2 主状态与交互控制器。
+ * [INPUT]: 依赖 scripts/crypto.js、scripts/blob-cache.js、scripts/sync-client.js、scripts/session-store.js、scripts/doc-stage.js、scripts/att-preview.js 与 scripts/ui-views.js。
+ * [OUTPUT]: 驱动 DoNote 私人网页端工作台启动、三端学者成长同步展示、三档语义色彩切换、多标签导航、嵌套目录树、分页列表与 SSE 实时增量同步。
+ * [POS]: web/app v2 主应用协调入口，拆分后精简至 ~530 行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { clearMasterKeys } from './crypto.js';
 import { wipeBlobCache } from './blob-cache.js';
+import { abortActivePreview } from './att-preview.js';
+import { clearDocAutoSaveTimer, createDocumentController } from './doc-stage.js';
+import { closeAllModals, closeModal, openSpotlight, openStorageModal } from './workspace-modals.js';
 import {
-  abortActivePreview,
-  decryptAllRecordImages,
-  hydrateMarkdownResources,
-  openAttachmentIntoSlot
-} from './att-preview.js';
+  clearStoredSession,
+  COLOR_CODING_KEY,
+  COLOR_CODING_LABELS,
+  formatSyncError,
+  loadColorCodingMode,
+  loadValidSession,
+  nextColorCodingMode,
+  normalizeStorageStats,
+  saveActiveSession,
+  SESSION_TTL_MS,
+  updateStoredActiveTab
+} from './session-store.js';
 import { createDemoClient, normalizeBaseUrl, SyncClient } from './sync-client.js';
 import {
   buildFolderTree,
   COMPOSITE_TYPE_LABELS,
   escapeHtml,
-  extractSafeHtmlText,
   filterDashRecords,
   formatBytes,
-  formatShortDate,
   getFolderDescendantIds,
   getFolderTrail,
   getNormalRecords,
-  plainExcerpt,
   renderDashboardHtml,
-  renderFolderOptionsHtml,
-  renderInspectorHtml,
-  renderMarkdownInto,
   renderPaginationHtml,
   renderRecordRowsHtml,
+  renderScholarCardHtml,
   renderSidebarHtml,
   renderTabsHtml,
   TYPE_META
@@ -43,11 +48,14 @@ const state = {
   topics: [],
   folders: [],
   reading: {},
+  scholarProfile: null,
+  scholarUsage: null,
+  scholarAchievements: null,
   records: [],
   annotations: new Map(),
   mdAnnotations: new Map(),
 
-  activeTabId: 'home', // 'home' | 'list' | <recordId>
+  activeTabId: 'home',
   openTabs: [],
   filterType: 'all',
   filterFolder: '',
@@ -72,61 +80,8 @@ const state = {
   blobObjects: new Map()
 };
 
-const SESSION_STORAGE_KEY = 'donote-web-session-v1';
-const SESSION_TTL_MS = 3 * 60 * 60 * 1000; // 网页端 3 小时有效期，过期后需重新登录
-
-let autoSaveTimer = null;
 let activePdfReader = null;
 const $ = (id) => document.getElementById(id);
-
-function saveActiveSession(client, expiresAt = Date.now() + SESSION_TTL_MS) {
-  if (!client || client.isDemo) return;
-  try {
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
-      baseUrl: client.baseUrl,
-      token: client.token,
-      passphrase: client.passphrase,
-      profileId: client.profileId || state.profileId || '',
-      isWebSession: !!client.isWebSession,
-      expiresAt,
-      activeTabId: state.activeTabId || 'home'
-    }));
-  } catch {}
-}
-
-function updateStoredActiveTab() {
-  try {
-    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return;
-    const data = JSON.parse(raw);
-    if (!data || Date.now() >= Number(data.expiresAt || 0)) {
-      sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      return;
-    }
-    data.activeTabId = state.activeTabId || 'home';
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(data));
-  } catch {}
-}
-
-function loadValidSession() {
-  try {
-    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (!data?.baseUrl || !data?.token || !data?.expiresAt || Date.now() >= Number(data.expiresAt)) {
-      sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      return null;
-    }
-    return data;
-  } catch {
-    try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
-    return null;
-  }
-}
-
-function clearStoredSession() {
-  try { sessionStorage.removeItem(SESSION_STORAGE_KEY); } catch {}
-}
 
 function destroyActivePdfReader() {
   if (activePdfReader) {
@@ -141,7 +96,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 3200);
 }
 
 function revokeAllBlobUrls() {
@@ -154,16 +109,29 @@ function revokeAllBlobUrls() {
   state.activeAttKey = '';
 }
 
-function initTheme() {
-  const apply = (theme) => {
+function initThemeAndColorCoding() {
+  const applyTheme = (theme) => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('donote-web-theme', theme);
   };
-  apply(localStorage.getItem('donote-web-theme') || 'light');
+  applyTheme(localStorage.getItem('donote-web-theme') || 'light');
   document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      apply(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+      applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
     });
+  });
+
+  const applyColorMode = (mode) => {
+    document.documentElement.dataset.colorCoding = mode;
+    try { localStorage.setItem(COLOR_CODING_KEY, mode); } catch {}
+    const btn = $('colorModeBtn');
+    if (btn) btn.textContent = COLOR_CODING_LABELS[mode] || COLOR_CODING_LABELS.balanced;
+  };
+  applyColorMode(loadColorCodingMode());
+  $('colorModeBtn')?.addEventListener('click', () => {
+    const next = nextColorCodingMode(document.documentElement.dataset.colorCoding || 'balanced');
+    applyColorMode(next);
+    showToast(`已切换语义色彩强度：${COLOR_CODING_LABELS[next]}`);
   });
 }
 
@@ -171,9 +139,7 @@ function setSidebarCollapsed(collapsed) {
   state.sidebarCollapsed = !!collapsed;
   $('appShell').classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
   $('expandSidebarBtn').hidden = !state.sidebarCollapsed;
-  if (!state.sidebarCollapsed && window.innerWidth <= 1040) {
-    setInspectorOpen(false);
-  }
+  if (!state.sidebarCollapsed && window.innerWidth <= 1040) setInspectorOpen(false);
 }
 
 function syncInspectorDom() {
@@ -183,54 +149,12 @@ function syncInspectorDom() {
   const show = hasDoc && state.inspectorOpen;
   pane.hidden = !show;
   pane.classList.toggle('mobile-open', show && window.innerWidth <= 1040);
-  if (show && window.innerWidth <= 780 && !state.sidebarCollapsed) {
-    setSidebarCollapsed(true);
-  }
+  if (show && window.innerWidth <= 780 && !state.sidebarCollapsed) setSidebarCollapsed(true);
 }
 
 function setInspectorOpen(open) {
   state.inspectorOpen = !!open;
   syncInspectorDom();
-}
-
-function closeModal(modal) {
-  if (!modal) return;
-  if (modal.id === 'viewerLightboxModal') {
-    modal.querySelectorAll('video, audio').forEach((m) => {
-      try { m.pause(); m.removeAttribute('src'); m.load?.(); } catch {}
-    });
-    const bodyEl = $('viewerLightboxBody');
-    const actionsEl = $('viewerLightboxActions');
-    if (bodyEl) {
-      bodyEl.innerHTML = '';
-      bodyEl.classList.remove('is-ppt-fs');
-    }
-    if (actionsEl) actionsEl.innerHTML = '';
-  }
-  modal.hidden = true;
-}
-
-function closeAllModals() {
-  for (const id of ['spotlightModal', 'storageModal', 'deleteModal', 'viewerLightboxModal']) {
-    closeModal($(id));
-  }
-}
-
-function normalizeStorageStats(st) {
-  if (!st) return { used: 0, quota: 1, blobCount: 0, cats: { pdf: 0, media: 0, image: 0, other: 0 }, counts: {} };
-  const used = Number(st.usedBytes ?? st.totalBytes ?? 0);
-  const quota = Math.max(1, Number(st.quotaBytes || 1));
-  const rawCats = st.categories || {};
-  const byCat = st.byCategory || {};
-  const pickBytes = (k) => Number(rawCats[k] ?? byCat[k]?.bytes ?? 0);
-  const pickCount = (k) => Number(byCat[k]?.count ?? 0);
-  return {
-    used,
-    quota,
-    blobCount: Number(st.blobCount || 0),
-    cats: { pdf: pickBytes('pdf'), media: pickBytes('media'), image: pickBytes('image'), other: pickBytes('other') },
-    counts: { pdf: pickCount('pdf'), media: pickCount('media'), image: pickCount('image'), other: pickCount('other') }
-  };
 }
 
 function updateStorageWidget() {
@@ -263,6 +187,8 @@ function renderChrome() {
   $('typeNav').innerHTML = typeHtml;
   $('folderNav').innerHTML = folderHtml;
   $('tabStrip').innerHTML = renderTabsHtml(state);
+  const scholarMount = $('scholarCardMount');
+  if (scholarMount) scholarMount.innerHTML = renderScholarCardHtml(state);
   updateStorageWidget();
 }
 
@@ -277,9 +203,7 @@ function openRecordTab(recordId, startEditing = false) {
 }
 
 function openListView({ type = 'all', folder = '' }) {
-  if (state.filterType !== type || state.filterFolder !== folder) {
-    state.listQuery = '';
-  }
+  if (state.filterType !== type || state.filterFolder !== folder) state.listQuery = '';
   state.filterType = type;
   state.filterFolder = folder;
   state.listPage = 1;
@@ -409,286 +333,9 @@ function renderListStage() {
     </div>`;
 
   updateListRowsOnly();
-
-  $('listSearchInput')?.addEventListener('input', (e) => {
-    state.listQuery = e.target.value;
-    state.listPage = 1;
-    updateListRowsOnly();
-  });
-  $('listSortSelect')?.addEventListener('change', (e) => {
-    state.listSort = e.target.value;
-    state.listPage = 1;
-    updateListRowsOnly();
-  });
-  $('folderSubToggle')?.addEventListener('change', (e) => {
-    state.folderIncludeSub = !!e.target.checked;
-    state.listPage = 1;
-    updateListRowsOnly();
-  });
-}
-
-function refreshInspector(rec) {
-  if (!rec) return;
-  $('inspectorBody').innerHTML = renderInspectorHtml(rec, state);
-  $('inspectorBody').querySelectorAll('[data-open-att]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const att = rec.attachments?.[Number(btn.dataset.openAtt)];
-      if (!att) return;
-      if (state.editingId === rec.id) {
-        state.editingId = '';
-        renderDocumentStage(rec);
-      }
-      openAttachmentIntoSlot({
-        rec,
-        att,
-        slot: $('attViewerSlot'),
-        triggerBtn: btn,
-        state,
-        destroyActivePdfReader,
-        setActivePdfReader: (r) => { activePdfReader = r; },
-        onToggleFullscreen: () => {
-          const next = !state.sidebarCollapsed;
-          setSidebarCollapsed(next);
-          setInspectorOpen(!next);
-        },
-        onInspectorRefresh: () => refreshInspector(rec),
-        onNavigateMd: (targetRec, targetAtt) => navigateToLinkedMd(targetRec, targetAtt),
-        showToast
-      });
-    });
-  });
-
-  $('unlockAllImgsBtn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    btn.textContent = '正在批量解密配图…';
-    const count = await decryptAllRecordImages(rec, state, () => refreshInspector(rec), showToast);
-    if (count > 0) {
-      showToast(`已一次性本地解密 ${count} 张配图`);
-      // Re-hydrate visible Markdown views if any placeholder remained
-      for (const id of ['mdRenderTarget', 'attMdBody']) {
-        const el = $(id);
-        if (el) {
-          hydrateMarkdownResources(el, {
-            ownerRecord: rec,
-            state,
-            onUnlocked: () => refreshInspector(rec),
-            onNavigateMd: (targetRec, targetAtt) => navigateToLinkedMd(targetRec, targetAtt)
-          });
-        }
-      }
-    }
-    refreshInspector(rec);
-  });
-}
-
-function navigateToLinkedMd(targetRec, targetAtt) {
-  if (!targetRec) return;
-  if (targetRec.id !== state.activeTabId) {
-    openRecordTab(targetRec.id, false);
-  }
-  if (targetAtt) {
-    setTimeout(() => {
-      const slot = $('attViewerSlot');
-      if (!slot) return;
-      openAttachmentIntoSlot({
-        rec: targetRec,
-        att: targetAtt,
-        slot,
-        triggerBtn: null,
-        state,
-        destroyActivePdfReader,
-        setActivePdfReader: (r) => { activePdfReader = r; },
-        onToggleFullscreen: () => {
-          const next = !state.sidebarCollapsed;
-          setSidebarCollapsed(next);
-          setInspectorOpen(!next);
-        },
-        onInspectorRefresh: () => refreshInspector(targetRec),
-        onNavigateMd: (r2, a2) => navigateToLinkedMd(r2, a2),
-        showToast
-      });
-    }, 30);
-  }
-}
-
-function renderDocumentStage(rec) {
-  const isEditing = state.editingId === rec.id;
-  const folderOptions = renderFolderOptionsHtml(state.folders, rec.folderId || '');
-
-  if (isEditing) {
-    $('stageScroll').innerHTML = `
-      <div class="stage-inner">
-        <div class="doc-toolbar">
-          <div class="doc-toolbar-left">
-            <select id="editType" class="select">
-              ${Object.entries(TYPE_META).map(([k, m]) => `<option value="${k}" ${rec.type === k ? 'selected' : ''}>${m.label}</option>`).join('')}
-            </select>
-            <input id="editStatus" class="input" value="${escapeHtml(rec.status || '进行中')}" style="width:110px;padding:5px 9px;font-size:0.8rem" maxlength="30" />
-            <select id="editFolder" class="select">${folderOptions}</select>
-          </div>
-          <div class="doc-toolbar-right">
-            <span id="autoSaveNote" class="autosave-note">${escapeHtml(state.autoSaveState || '停顿 3 秒自动加密保存')}</span>
-            <button id="toggleSplitBtn" type="button" class="btn btn-secondary">${state.splitPreview ? '切为纯写' : '开启分屏预览'}</button>
-            <button id="saveNowBtn" type="button" class="btn btn-primary">立即保存并完成</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <input id="editTitle" class="input" value="${escapeHtml(rec.title)}" maxlength="240" placeholder="记录标题" style="font-size:1.15rem;font-weight:700" />
-        </div>
-        <div class="field">
-          <input id="editTags" class="input" value="${escapeHtml((rec.tags || []).join(', '))}" placeholder="标签（逗号分隔，如：模拟IC, 噪声分析）" />
-        </div>
-
-        <div class="editor-bar">
-          <div class="editor-tools">
-            <button type="button" class="tool-btn" data-md-insert="## ">H2</button>
-            <button type="button" class="tool-btn" data-md-wrap="**">加粗</button>
-            <button type="button" class="tool-btn" data-md-wrap="$">行内公式</button>
-            <button type="button" class="tool-btn" data-md-insert="\n$$\n\n$$\n">公式块</button>
-            <button type="button" class="tool-btn" data-md-insert="\n- [ ] ">待办</button>
-            <button type="button" class="tool-btn" data-md-insert="\n> ">引用</button>
-            <button type="button" class="tool-btn" data-md-insert="\n\`\`\`\n\n\`\`\`\n">代码块</button>
-          </div>
-          <span style="font-size:0.75rem;color:var(--muted)">Markdown + KaTeX 实时渲染</span>
-        </div>
-
-        <div class="split-editor ${state.splitPreview ? '' : 'write-only'}">
-          <textarea id="editBody" class="textarea" placeholder="在此输入 Markdown 正文与公式…">${escapeHtml(rec.body || '')}</textarea>
-          ${state.splitPreview ? '<div id="livePreview" class="split-preview md-body"></div>' : ''}
-        </div>
-      </div>`;
-
-    const bodyInput = $('editBody');
-    const previewEl = $('livePreview');
-    const syncPreview = () => {
-      if (!previewEl) return;
-      renderMarkdownInto(previewEl, bodyInput.value);
-      hydrateMarkdownResources(previewEl, { ownerRecord: rec, state, onUnlocked: () => refreshInspector(rec) });
-    };
-    syncPreview();
-
-    const scheduleAutoSave = () => {
-      syncPreview();
-      clearTimeout(autoSaveTimer);
-      state.autoSaveState = '有未保存修改…';
-      if ($('autoSaveNote')) $('autoSaveNote').textContent = state.autoSaveState;
-      autoSaveTimer = setTimeout(() => persistEditor(rec, false), 3000);
-    };
-
-    ['editTitle', 'editStatus', 'editTags', 'editBody'].forEach((id) => {
-      $(id)?.addEventListener('input', scheduleAutoSave);
-    });
-    ['editType', 'editFolder'].forEach((id) => {
-      $(id)?.addEventListener('change', scheduleAutoSave);
-    });
-
-    $('toggleSplitBtn')?.addEventListener('click', () => {
-      rec.title = $('editTitle').value;
-      rec.body = $('editBody').value;
-      state.splitPreview = !state.splitPreview;
-      renderDocumentStage(rec);
-    });
-    $('saveNowBtn')?.addEventListener('click', () => persistEditor(rec, true));
-
-    document.querySelectorAll('[data-md-insert]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const start = bodyInput.selectionStart;
-        const val = bodyInput.value;
-        const ins = btn.dataset.mdInsert;
-        bodyInput.value = val.slice(0, start) + ins + val.slice(bodyInput.selectionEnd);
-        bodyInput.focus();
-        bodyInput.setSelectionRange(start + ins.length, start + ins.length);
-        scheduleAutoSave();
-      });
-    });
-    document.querySelectorAll('[data-md-wrap]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const s = bodyInput.selectionStart;
-        const e = bodyInput.selectionEnd;
-        const w = btn.dataset.mdWrap;
-        const sel = bodyInput.value.slice(s, e) || '内容';
-        bodyInput.value = bodyInput.value.slice(0, s) + w + sel + w + bodyInput.value.slice(e);
-        bodyInput.focus();
-        bodyInput.setSelectionRange(s + w.length, s + w.length + sel.length);
-        scheduleAutoSave();
-      });
-    });
-    return;
-  }
-
-  const meta = TYPE_META[rec.type] || { short: rec.type, color: 'var(--muted)' };
-  const folderTrail = rec.folderId ? getFolderTrail(state.folders, rec.folderId) : [];
-  $('stageScroll').innerHTML = `
-    <div class="stage-inner">
-      <div class="doc-toolbar">
-        <div class="doc-toolbar-left">
-          <span class="pill" style="display:inline-flex;align-items:center;gap:6px"><i class="type-dot" style="background:${meta.color}"></i>${escapeHtml(meta.short)}</span>
-          <select id="quickStatusSelect" class="select" aria-label="快捷切换状态">
-            ${['进行中', '精读中', '待解决', '已记录', '已完成'].map((s) => `<option value="${s}" ${rec.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-            ${!['进行中', '精读中', '待解决', '已记录', '已完成'].includes(rec.status) && rec.status ? `<option value="${escapeHtml(rec.status)}" selected>${escapeHtml(rec.status)}</option>` : ''}
-          </select>
-          <select id="quickFolderSelect" class="select" aria-label="快捷切换目录">${folderOptions}</select>
-        </div>
-        <div class="doc-toolbar-right">
-          <button id="enterEditBtn" type="button" class="btn btn-primary">分屏编辑</button>
-          <button id="deleteRecBtn" type="button" class="btn btn-danger">删除</button>
-        </div>
-      </div>
-
-      <article class="doc-read-wrap">
-        <h1 class="doc-title">${escapeHtml(rec.title)}</h1>
-        <div id="docMetaBar" class="doc-meta">
-          <span>更新：${escapeHtml(formatShortDate(rec.updatedAt || rec.date))}</span>
-          ${rec.author ? `<span>作者：${escapeHtml(rec.author)}</span>` : ''}
-          ${folderTrail.length ? `<span>目录：${escapeHtml(folderTrail.map((f) => f.name).join(' › '))}</span>` : ''}
-          ${(rec.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join('')}
-        </div>
-        <div id="mdRenderTarget" class="md-body"></div>
-        <div id="attViewerSlot"></div>
-      </article>
-    </div>`;
-
-  const mdTarget = $('mdRenderTarget');
-  const firstMdAtt = (rec.attachments || []).find((a) => /\.(md|markdown)$/i.test(a?.name || '') || /markdown/i.test(a?.mime || ''));
-  if (rec.body && rec.body.trim()) {
-    renderMarkdownInto(mdTarget, rec.body);
-    hydrateMarkdownResources(mdTarget, {
-      ownerRecord: rec,
-      ownerSourcePath: firstMdAtt?.sourcePath || '',
-      state,
-      onUnlocked: (n) => {
-        refreshInspector(rec);
-        showToast(`已自动联动解锁正文内 ${n} 张嵌套配图`);
-      },
-      onNavigateMd: (targetRec, targetAtt) => navigateToLinkedMd(targetRec, targetAtt)
-    });
-  } else if (rec.bodyHtml) {
-    renderMarkdownInto(mdTarget, extractSafeHtmlText(rec.bodyHtml));
-  } else {
-    mdTarget.innerHTML = '<p style="color:var(--muted)">（暂无文字正文，可点击右上角「分屏编辑」补充，或在右侧抽屉按需解密预览附件。）</p>';
-  }
-
-  const getLatestRec = () => state.records.find((r) => r.id === rec.id) || rec;
-  $('enterEditBtn')?.addEventListener('click', () => { state.editingId = rec.id; renderAll(); });
-  $('deleteRecBtn')?.addEventListener('click', () => {
-    const cur = getLatestRec();
-    state.pendingDeleteId = cur.id;
-    $('deleteModalText').textContent = `确定要删除「${cur.title}」吗？删除墓碑将加密同步至私有云与其他设备。`;
-    $('deleteModal').hidden = false;
-  });
-  $('quickStatusSelect')?.addEventListener('change', async (e) => {
-    const next = structuredClone(getLatestRec());
-    next.status = e.target.value;
-    await quickPushRecord(next, `状态已更新为「${next.status}」`);
-  });
-  $('quickFolderSelect')?.addEventListener('change', async (e) => {
-    const next = structuredClone(getLatestRec());
-    if (e.target.value) next.folderId = e.target.value;
-    else delete next.folderId;
-    await quickPushRecord(next, '目录已更新并同步');
-  });
+  $('listSearchInput')?.addEventListener('input', (e) => { state.listQuery = e.target.value; state.listPage = 1; updateListRowsOnly(); });
+  $('listSortSelect')?.addEventListener('change', (e) => { state.listSort = e.target.value; state.listPage = 1; updateListRowsOnly(); });
+  $('folderSubToggle')?.addEventListener('change', (e) => { state.folderIncludeSub = !!e.target.checked; state.listPage = 1; updateListRowsOnly(); });
 }
 
 function mergeDeltaIntoState(inc, excludeRecordId = '') {
@@ -697,6 +344,9 @@ function mergeDeltaIntoState(inc, excludeRecordId = '') {
   let activeDeleted = false;
   if (Array.isArray(inc.folders) && inc.folders.length) { state.folders = inc.folders; changed = true; }
   if (inc.reading && Object.keys(inc.reading).length) { state.reading = { ...state.reading, ...inc.reading }; changed = true; }
+  if (inc.profile) { state.scholarProfile = inc.profile; changed = true; }
+  if (inc.usage) { state.scholarUsage = inc.usage; changed = true; }
+  if (inc.achievements) { state.scholarAchievements = inc.achievements; changed = true; }
   for (const r of inc.records || []) {
     if (!r?.id || r.id === excludeRecordId) continue;
     const idx = state.records.findIndex((x) => x.id === r.id);
@@ -718,69 +368,18 @@ function mergeDeltaIntoState(inc, excludeRecordId = '') {
   return { changed, activeDeleted };
 }
 
-async function quickPushRecord(updated, successMsg) {
-  try {
-    delete updated._isDraft;
-    const { record, delta } = await state.client.pushRecord(updated);
-    const idx = state.records.findIndex((r) => r.id === record.id);
-    if (idx >= 0) state.records[idx] = record;
-    mergeDeltaIntoState(delta, record.id);
-    renderChrome();
-    const metaBar = $('docMetaBar');
-    if (metaBar && state.activeTabId === record.id) {
-      const trail = record.folderId ? getFolderTrail(state.folders, record.folderId) : [];
-      metaBar.innerHTML = `
-        <span>更新：${escapeHtml(formatShortDate(record.updatedAt || record.date))}</span>
-        ${record.author ? `<span>作者：${escapeHtml(record.author)}</span>` : ''}
-        ${trail.length ? `<span>目录：${escapeHtml(trail.map((f) => f.name).join(' › '))}</span>` : ''}
-        ${(record.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join('')}`;
-    }
-    showToast(successMsg);
-  } catch (err) {
-    showToast(err?.message || '同步更新失败');
-  }
-}
-
-async function persistEditor(originalRec, exitAfter) {
-  clearTimeout(autoSaveTimer);
-  const title = $('editTitle')?.value.trim();
-  if (!title) { if (exitAfter) showToast('标题不能为空'); return; }
-  const noteEl = $('autoSaveNote');
-  if (noteEl) noteEl.textContent = '正在加密同步…';
-  try {
-    const latestRec = state.records.find((r) => r.id === originalRec.id) || originalRec;
-    const updated = structuredClone(latestRec);
-    delete updated._isDraft;
-    updated.title = title;
-    updated.type = $('editType')?.value || updated.type || 'journal';
-    updated.status = $('editStatus')?.value.trim() || '进行中';
-    const fld = $('editFolder')?.value || '';
-    if (fld) updated.folderId = fld;
-    else delete updated.folderId;
-    updated.tags = ($('editTags')?.value || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean).slice(0, 30);
-    updated.body = $('editBody')?.value ?? '';
-    delete updated.bodyHtml;
-
-    const { record, delta } = await state.client.pushRecord(updated);
-    const idx = state.records.findIndex((r) => r.id === record.id);
-    if (idx >= 0) state.records[idx] = record;
-    else state.records.unshift(record);
-    mergeDeltaIntoState(delta, record.id);
-
-    state.autoSaveState = '已加密同步 · ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    if (noteEl) noteEl.textContent = state.autoSaveState;
-    if (exitAfter) {
-      state.editingId = '';
-      renderAll();
-      showToast('已加密并推送至私有云');
-    } else {
-      renderChrome();
-    }
-  } catch (err) {
-    if (noteEl) noteEl.textContent = '自动保存失败，请点击立即保存重试';
-    if (exitAfter) showToast(err?.message || '保存同步失败');
-  }
-}
+const docCtrl = createDocumentController({
+  state,
+  showToast,
+  renderAll,
+  renderChrome,
+  openRecordTab,
+  mergeDeltaIntoState,
+  destroyActivePdfReader,
+  setActivePdfReader: (r) => { activePdfReader = r; },
+  setSidebarCollapsed,
+  setInspectorOpen
+});
 
 function renderAll() {
   abortActivePreview();
@@ -793,8 +392,8 @@ function renderAll() {
   syncInspectorDom();
 
   if (activeRec) {
-    renderDocumentStage(activeRec);
-    refreshInspector(activeRec);
+    docCtrl.renderDocumentStage(activeRec);
+    docCtrl.refreshInspector(activeRec);
   } else if (state.activeTabId === 'list') {
     renderListStage();
   } else {
@@ -806,7 +405,7 @@ function renderAll() {
       if (wrap) wrap.innerHTML = renderRecordRowsHtml(filterDashRecords(state));
     });
   }
-  updateStoredActiveTab();
+  updateStoredActiveTab(state.activeTabId);
 }
 
 function createNewRecord(type = 'journal') {
@@ -842,7 +441,9 @@ async function applyIncrementalSync() {
         showToast('已通过实时同步更新远端变更');
       }
     }
-  } catch {}
+  } catch (err) {
+    if (err?.noRetry) showToast(formatSyncError(err));
+  }
 }
 
 async function bootSession(client, opts = {}) {
@@ -853,6 +454,9 @@ async function bootSession(client, opts = {}) {
   state.topics = result.topics;
   state.folders = result.folders;
   state.reading = result.reading || {};
+  state.scholarProfile = result.profile || null;
+  state.scholarUsage = result.usage || null;
+  state.scholarAchievements = result.achievements || null;
   state.records = result.records;
   state.annotations = result.annotations || new Map();
   state.mdAnnotations = result.mdAnnotations || new Map();
@@ -863,7 +467,6 @@ async function bootSession(client, opts = {}) {
   state.listPage = 1;
   state.expandedFolders = new Set();
 
-  // Restore previously viewed record/list tab when reloading within 60-min session
   if (opts.restoreTabId && opts.restoreTabId !== 'home') {
     if (opts.restoreTabId === 'list') {
       state.openTabs = ['list'];
@@ -875,7 +478,7 @@ async function bootSession(client, opts = {}) {
   }
 
   const resolvedExpiresAt = opts.expiresAt || client.sessionExpiresAt || (Date.now() + SESSION_TTL_MS);
-  saveActiveSession(client, resolvedExpiresAt);
+  saveActiveSession(client, state.activeTabId, resolvedExpiresAt);
 
   $('unlockScreen').hidden = true;
   $('appShell').hidden = false;
@@ -902,7 +505,7 @@ async function bootSession(client, opts = {}) {
 }
 
 async function lockAndWipe() {
-  clearTimeout(autoSaveTimer);
+  clearDocAutoSaveTimer();
   closeAllModals();
   abortActivePreview(true);
   destroyActivePdfReader();
@@ -914,6 +517,9 @@ async function lockAndWipe() {
   state.client = null;
   state.records = [];
   state.folders = [];
+  state.scholarProfile = null;
+  state.scholarUsage = null;
+  state.scholarAchievements = null;
   state.openTabs = [];
   state.activeTabId = 'home';
   state.editingId = '';
@@ -923,89 +529,6 @@ async function lockAndWipe() {
   $('appShell').hidden = true;
   $('unlockScreen').hidden = false;
   showToast('已安全锁定并清空内存密钥与缓存');
-}
-
-function openSpotlight() {
-  const modal = $('spotlightModal');
-  const input = $('spotlightInput');
-  const results = $('spotlightResults');
-  modal.hidden = false;
-  input.value = '';
-  input.focus();
-
-  let selectedIdx = 0;
-  let currentHits = [];
-
-  const highlightSelection = () => {
-    const items = results.querySelectorAll('.spotlight-item');
-    items.forEach((el, i) => {
-      el.classList.toggle('is-selected', i === selectedIdx);
-      if (i === selectedIdx) el.scrollIntoView({ block: 'nearest' });
-    });
-  };
-
-  const renderHits = () => {
-    const q = input.value.trim().toLowerCase();
-    currentHits = getNormalRecords(state.records)
-      .filter((r) => !q || (r.title + ' ' + r.body + ' ' + (r.tags || []).join(' ') + ' ' + (r.attachments || []).map((a) => a.name).join(' ')).toLowerCase().includes(q))
-      .slice(0, 24);
-    selectedIdx = 0;
-    results.innerHTML = currentHits.length
-      ? currentHits.map((r, idx) => `
-          <button type="button" class="spotlight-item ${idx === 0 ? 'is-selected' : ''}" data-spot-id="${escapeHtml(r.id)}">
-            <strong>${escapeHtml(r.title)}</strong>
-            <span>${escapeHtml(TYPE_META[r.type]?.short || r.type)} · ${escapeHtml(formatShortDate(r.updatedAt || r.date))} · ${escapeHtml(plainExcerpt(r).slice(0, 64))}</span>
-          </button>`).join('')
-      : '<div style="padding:20px;text-align:center;color:var(--muted)">未找到匹配记录</div>';
-  };
-  input.oninput = renderHits;
-  input.onkeydown = (e) => {
-    if (!currentHits.length) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      selectedIdx = (selectedIdx + 1) % currentHits.length;
-      highlightSelection();
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      selectedIdx = (selectedIdx - 1 + currentHits.length) % currentHits.length;
-      highlightSelection();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const hit = currentHits[selectedIdx];
-      if (hit) {
-        closeModal(modal);
-        openRecordTab(hit.id, false);
-      }
-    }
-  };
-  renderHits();
-}
-
-function openStorageModal() {
-  const st = state.status;
-  if (!st) return;
-  const info = normalizeStorageStats(st.storage);
-  const devices = st.devices || [];
-  const fmtCat = (bytes, count) => count ? `${formatBytes(bytes)} (${count})` : formatBytes(bytes);
-  $('storageModalBody').innerHTML = `
-    <div style="margin-bottom:14px">
-      <div style="font-size:0.82rem;color:var(--muted);margin-bottom:4px">空间 ID：<code style="font-family:var(--font-mono)">${escapeHtml(state.profileId)}</code> · 游标 #${state.client?.cursor || st.cursor || 0}</div>
-      <div style="font-size:1.1rem;font-weight:720">${formatBytes(info.used)} / ${formatBytes(info.quota)}（${info.blobCount || st.blobCount || 0} 个加密附件块）</div>
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:16px">
-      <div class="device-row"><span>PDF 文献</span><strong>${fmtCat(info.cats.pdf, info.counts.pdf)}</strong></div>
-      <div class="device-row"><span>视频 / 音频</span><strong>${fmtCat(info.cats.media, info.counts.media)}</strong></div>
-      <div class="device-row"><span>图片</span><strong>${fmtCat(info.cats.image, info.counts.image)}</strong></div>
-      <div class="device-row"><span>其他附件</span><strong>${fmtCat(info.cats.other, info.counts.other)}</strong></div>
-    </div>
-    <h4 style="margin:0 0 8px;font-size:0.88rem">已接入设备（${devices.length}）</h4>
-    ${devices.map((d) => `
-      <div class="device-row">
-        <strong>${escapeHtml(d.deviceName || d.deviceId)}</strong>
-        <span style="color:var(--muted);font-family:var(--font-mono)">${escapeHtml(formatShortDate(d.lastSeenAt))}</span>
-      </div>`).join('') || '<div style="color:var(--muted);font-size:0.84rem">暂无设备记录</div>'}
-  `;
-  $('storageModal').hidden = false;
 }
 
 function wireEvents() {
@@ -1045,7 +568,7 @@ function wireEvents() {
       const client = await SyncClient.loginWithPassword({ baseUrl, username, passphrase, profileId });
       await bootSession(client);
     } catch (err) {
-      errEl.textContent = err?.message || '登录失败，请检查账号密码及服务器状态。';
+      errEl.textContent = formatSyncError(err, '登录失败，请检查账号密码及服务器状态。');
       errEl.hidden = false;
     } finally {
       btn.disabled = false;
@@ -1069,7 +592,7 @@ function wireEvents() {
       const client = new SyncClient({ baseUrl, token, passphrase, profileId });
       await bootSession(client);
     } catch (err) {
-      errEl.textContent = err?.message || '连接失败，请确认令牌与 CORS 配置。';
+      errEl.textContent = formatSyncError(err, '连接失败，请确认令牌与 CORS 配置。');
       errEl.hidden = false;
     } finally {
       btn.disabled = false;
@@ -1098,19 +621,9 @@ function wireEvents() {
       return;
     }
     const closeTabBtn = e.target.closest('[data-close-tab]');
-    if (closeTabBtn) {
-      e.stopPropagation();
-      closeTab(closeTabBtn.dataset.closeTab);
-      return;
-    }
+    if (closeTabBtn) { e.stopPropagation(); closeTab(closeTabBtn.dataset.closeTab); return; }
     const tabPill = e.target.closest('[data-tab-id]');
-    if (tabPill) {
-      state.activeTabId = tabPill.dataset.tabId;
-      state.editingId = '';
-      state.activeAttKey = '';
-      renderAll();
-      return;
-    }
+    if (tabPill) { state.activeTabId = tabPill.dataset.tabId; state.editingId = ''; state.activeAttKey = ''; renderAll(); return; }
     const nav = e.target.closest('[data-nav]');
     if (nav) {
       const val = nav.dataset.nav;
@@ -1122,14 +635,8 @@ function wireEvents() {
     }
     const openRec = e.target.closest('[data-open-rec]');
     if (openRec) { openRecordTab(openRec.dataset.openRec, false); return; }
-
     const quickNew = e.target.closest('[data-quick-new]');
-    if (quickNew) {
-      if (window.innerWidth <= 780) setSidebarCollapsed(true);
-      createNewRecord(quickNew.dataset.quickNew);
-      return;
-    }
-
+    if (quickNew) { if (window.innerWidth <= 780) setSidebarCollapsed(true); createNewRecord(quickNew.dataset.quickNew); return; }
     const dashF = e.target.closest('[data-dash-filter]');
     if (dashF) {
       state.dashFilter = dashF.dataset.dashFilter;
@@ -1138,41 +645,24 @@ function wireEvents() {
       if (wrap) wrap.innerHTML = renderRecordRowsHtml(filterDashRecords(state));
       return;
     }
-
     const spotHit = e.target.closest('[data-spot-id]');
-    if (spotHit) {
-      $('spotlightModal').hidden = true;
-      openRecordTab(spotHit.dataset.spotId, false);
-    }
+    if (spotHit) { $('spotlightModal').hidden = true; openRecordTab(spotHit.dataset.spotId, false); }
   });
 
-  $('newNoteBtn').addEventListener('click', () => {
-    if (window.innerWidth <= 780) setSidebarCollapsed(true);
-    createNewRecord('journal');
-  });
+  $('newNoteBtn').addEventListener('click', () => { if (window.innerWidth <= 780) setSidebarCollapsed(true); createNewRecord('journal'); });
   $('collapseSidebarBtn').addEventListener('click', () => setSidebarCollapsed(true));
   $('expandSidebarBtn').addEventListener('click', () => setSidebarCollapsed(false));
-
-  // Toggle Inspector WITHOUT calling renderAll() so active PDF / attachment preview stays intact!
-  $('toggleInspectorBtn').addEventListener('click', () => {
-    setInspectorOpen(!state.inspectorOpen);
-  });
-  $('closeInspectorBtn').addEventListener('click', () => {
-    setInspectorOpen(false);
-  });
-  $('stageScroll').addEventListener('click', () => {
-    if (window.innerWidth <= 780 && !state.sidebarCollapsed) setSidebarCollapsed(true);
-  });
+  $('toggleInspectorBtn').addEventListener('click', () => setInspectorOpen(!state.inspectorOpen));
+  $('closeInspectorBtn').addEventListener('click', () => setInspectorOpen(false));
+  $('stageScroll').addEventListener('click', () => { if (window.innerWidth <= 780 && !state.sidebarCollapsed) setSidebarCollapsed(true); });
   window.addEventListener('resize', () => {
     if (window.innerWidth <= 780 && !state.sidebarCollapsed) setSidebarCollapsed(true);
-    if (window.innerWidth <= 1040 && state.inspectorOpen && !$('inspectorPane')?.classList.contains('mobile-open')) {
-      state.inspectorOpen = false;
-    }
+    if (window.innerWidth <= 1040 && state.inspectorOpen && !$('inspectorPane')?.classList.contains('mobile-open')) state.inspectorOpen = false;
     syncInspectorDom();
   });
 
-  $('spotlightBtn').addEventListener('click', openSpotlight);
-  $('storageWidget').addEventListener('click', openStorageModal);
+  $('spotlightBtn').addEventListener('click', () => openSpotlight(state, openRecordTab));
+  $('storageWidget').addEventListener('click', () => openStorageModal(state));
   $('refreshSyncBtn').addEventListener('click', () => applyIncrementalSync().then(() => showToast('已完成增量对齐')));
   $('lockBtn').addEventListener('click', lockAndWipe);
 
@@ -1191,35 +681,22 @@ function wireEvents() {
       renderAll();
       showToast('已删除并同步墓碑至私有云');
     } catch (err) {
-      showToast(err?.message || '删除同步失败');
+      showToast(formatSyncError(err, '删除同步失败'));
     } finally {
       $('confirmDeleteBtn').disabled = false;
     }
   });
 
-  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => closeModal(btn.closest('.modal-backdrop')));
-  });
-  document.querySelectorAll('.modal-backdrop').forEach((m) => {
-    m.addEventListener('click', (e) => { if (e.target === m) closeModal(m); });
-  });
-
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => btn.addEventListener('click', () => closeModal(btn.closest('.modal-backdrop'))));
+  document.querySelectorAll('.modal-backdrop').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) closeModal(m); }));
   document.addEventListener('keydown', (e) => {
     if (!state.client) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      openSpotlight();
-    } else if (e.key === '[' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
-      setSidebarCollapsed(!state.sidebarCollapsed);
-    } else if (e.key === 'Escape') {
-      closeAllModals();
-    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSpotlight(state, openRecordTab); }
+    else if (e.key === '[' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) setSidebarCollapsed(!state.sidebarCollapsed);
+    else if (e.key === 'Escape') closeAllModals();
   });
-
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.client && !state.client.isDemo) {
-      applyIncrementalSync();
-    }
+    if (!document.hidden && state.client && !state.client.isDemo) applyIncrementalSync();
   });
 
   if (new URLSearchParams(location.search).get('demo') === '1') {
@@ -1227,34 +704,24 @@ function wireEvents() {
     return;
   }
 
-  // 3 小时内刷新页面自动免密恢复会话
   const cached = loadValidSession();
   if (cached) {
     const btn = $('accountSubmitBtn');
     const oldText = btn?.textContent || '登录并解锁工作台';
     if (btn) { btn.disabled = true; btn.textContent = '正在恢复 3 小时免密会话…'; }
     const client = new SyncClient({
-      baseUrl: cached.baseUrl,
-      token: cached.token,
-      passphrase: cached.passphrase,
-      profileId: cached.profileId || '',
-      isWebSession: !!cached.isWebSession,
-      sessionExpiresAt: Number(cached.expiresAt || 0)
+      baseUrl: cached.baseUrl, token: cached.token, passphrase: cached.passphrase,
+      profileId: cached.profileId || '', isWebSession: !!cached.isWebSession, sessionExpiresAt: Number(cached.expiresAt || 0)
     });
     bootSession(client, { restored: true, expiresAt: cached.expiresAt, restoreTabId: cached.activeTabId })
       .catch(() => {
         clearStoredSession();
         const errEl = $('unlockError');
-        if (errEl) {
-          errEl.textContent = '上次会话已失效，请重新输入账号密码解锁。';
-          errEl.hidden = false;
-        }
+        if (errEl) { errEl.textContent = '上次会话已失效，请重新输入账号密码解锁。'; errEl.hidden = false; }
       })
-      .finally(() => {
-        if (btn) { btn.disabled = false; btn.textContent = oldText; }
-      });
+      .finally(() => { if (btn) { btn.disabled = false; btn.textContent = oldText; } });
   }
 }
 
-initTheme();
+initThemeAndColorCoding();
 wireEvents();

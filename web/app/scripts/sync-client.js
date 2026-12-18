@@ -4,7 +4,7 @@
  * [POS]: app.donote.top 私有云协议核心层，与 /api/sync/v1/* 及 /api/auth/* 严格对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { decryptBlob, deriveWebAuthHash, openJson, openRecord, sealRecord, sha256Hex } from './crypto.js';
+import { decryptBlob, deriveWebAuthHash, openJson, openRecord, sealJson, sealRecord, sha256Hex } from './crypto.js';
 
 export function normalizeBaseUrl(raw) {
   return String(raw || '').trim().replace(/\/+$/, '');
@@ -33,6 +33,8 @@ export class SyncClient {
     this.cursor = 0;
     this.e2eeActive = false;
     this.isDemo = false;
+    this.capabilities = new Set();
+    this.annotationSeqs = new Map();
     this._sseAbort = null;
   }
 
@@ -92,9 +94,14 @@ export class SyncClient {
     let data = null;
     try { data = JSON.parse(text); } catch {}
     if (!res.ok) {
-      const err = new Error(data?.error || `同步请求失败（HTTP ${res.status}）`);
+      let msg = data?.error || `同步请求失败（HTTP ${res.status}）`;
+      if (res.status === 413 && !data?.error) msg = '当前账号同步附件存储配额不足（25 GiB 上限），已暂停重试。';
+      else if (res.status === 507 && !data?.error) msg = '服务器剩余空间不足（< 5 GiB 写入保护），已保留本地原件，请稍后重试。';
+      else if (res.status === 409 && !data?.error) msg = '批注或记录版本已更新，请先拉取并合并后重试。';
+      const err = new Error(msg);
       err.status = res.status;
       if (data?.code) err.code = data.code;
+      if (res.status === 413 || res.status === 507) err.noRetry = true;
       throw err;
     }
     return data;
@@ -107,12 +114,18 @@ export class SyncClient {
     let topics = Array.isArray(delta.topics) ? delta.topics : null;
     let folders = Array.isArray(delta.folders) ? delta.folders : null;
     let reading = delta.reading && typeof delta.reading === 'object' ? delta.reading : null;
+    let profile = delta.profile && typeof delta.profile === 'object' ? delta.profile : null;
+    let usage = delta.usage && typeof delta.usage === 'object' ? delta.usage : null;
+    let achievements = delta.achievements && typeof delta.achievements === 'object' ? delta.achievements : null;
 
     if (delta.metaEnvelope?.e2ee) {
       const opened = await openJson(delta.metaEnvelope.e2ee, this.passphrase, 'meta:' + this.profileId);
       if (Array.isArray(opened?.topics)) topics = opened.topics;
       if (Array.isArray(opened?.folders)) folders = opened.folders;
       if (opened?.reading && typeof opened.reading === 'object') reading = opened.reading;
+      if (opened?.profile && typeof opened.profile === 'object') profile = opened.profile;
+      if (opened?.usage && typeof opened.usage === 'object') usage = opened.usage;
+      if (opened?.achievements && typeof opened.achievements === 'object') achievements = opened.achievements;
     }
 
     const records = [];
@@ -127,6 +140,8 @@ export class SyncClient {
       const opened = rawAnn.e2ee
         ? await openJson(rawAnn.e2ee, this.passphrase, 'ann:' + rawAnn.fileId)
         : rawAnn;
+      const seq = Number(rawAnn.serverSeq ?? rawAnn.seq);
+      if (Number.isFinite(seq) && seq >= 0) this.annotationSeqs.set('ann:' + rawAnn.fileId, seq);
       annotations.set(rawAnn.fileId, opened);
     }
 
@@ -136,6 +151,8 @@ export class SyncClient {
       const opened = rawMd.e2ee
         ? await openJson(rawMd.e2ee, this.passphrase, 'mdann:' + rawMd.fileId)
         : rawMd;
+      const seq = Number(rawMd.serverSeq ?? rawMd.seq);
+      if (Number.isFinite(seq) && seq >= 0) this.annotationSeqs.set('mdann:' + rawMd.fileId, seq);
       mdAnnotations.set(rawMd.fileId, opened);
     }
 
@@ -143,6 +160,9 @@ export class SyncClient {
       topics,
       folders,
       reading,
+      profile,
+      usage,
+      achievements,
       records,
       annotations,
       mdAnnotations,
@@ -163,6 +183,7 @@ export class SyncClient {
     }
     if (!this.profileId) this.profileId = status.profileId || 'default';
     this.e2eeActive = !!status.e2eeActive;
+    this.capabilities = new Set(Array.isArray(status.capabilities) ? status.capabilities : []);
 
     const delta = await this._fetchJson('/api/sync/v1/delta', {
       method: 'POST',
@@ -184,6 +205,9 @@ export class SyncClient {
       topics: opened.topics || [],
       folders: opened.folders || [],
       reading: opened.reading || {},
+      profile: opened.profile || null,
+      usage: opened.usage || null,
+      achievements: opened.achievements || null,
       records: opened.records,
       annotations: opened.annotations,
       mdAnnotations: opened.mdAnnotations
@@ -237,6 +261,61 @@ export class SyncClient {
     });
     const opened = await this._openDeltaPayload(delta);
     return { record: nextRec, accepted: delta.accepted || 0, cursor: this.cursor, delta: opened };
+  }
+
+  async pushAnnotationBundle(kind, fileId, bundle, mergeFn = null, maxRetries = 2) {
+    const isMd = kind === 'md';
+    const seqKey = (isMd ? 'mdann:' : 'ann:') + fileId;
+    const useBaseSeq = this.capabilities.has('annotation-base-seq-v1');
+    const useE2ee = this.e2eeActive || !!this.passphrase;
+    let current = structuredClone(bundle || { marks: [], tombstones: [] });
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const updatedAt = new Date().toISOString();
+      const entry = {
+        fileId,
+        updatedAt,
+        syncMeta: { rev: 1, deviceId: this.deviceId, updatedAt },
+        ...(useBaseSeq && this.annotationSeqs.has(seqKey) ? { baseSeq: this.annotationSeqs.get(seqKey) } : {}),
+        ...(useE2ee
+          ? { e2ee: await sealJson({ marks: current.marks || [], tombstones: current.tombstones || [] }, this.passphrase, seqKey) }
+          : { marks: current.marks || [], tombstones: current.tombstones || [] })
+      };
+      try {
+        const delta = await this._fetchJson('/api/sync/v1/delta', {
+          method: 'POST',
+          body: JSON.stringify({
+            profileId: this.profileId,
+            sinceSeq: this.cursor,
+            deviceId: this.deviceId,
+            deviceName: this.deviceName,
+            records: [],
+            tombstones: [],
+            annotations: isMd ? [] : [entry],
+            mdAnnotations: isMd ? [entry] : []
+          })
+        });
+        const opened = await this._openDeltaPayload(delta);
+        return { bundle: current, cursor: this.cursor, delta: opened };
+      } catch (err) {
+        if (err?.status === 409 && attempt < maxRetries) {
+          const latest = await this.pullIncremental();
+          const remote = (isMd ? latest.mdAnnotations : latest.annotations).get(fileId);
+          if (remote && typeof mergeFn === 'function') {
+            current = mergeFn(current, remote);
+          } else if (remote) {
+            const byId = new Map();
+            for (const m of [...(remote.marks || []), ...(current.marks || [])]) {
+              if (m?.id) byId.set(m.id, m);
+            }
+            current = { marks: [...byId.values()], tombstones: current.tombstones || remote.tombstones || [] };
+          }
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error('批注并发冲突重试次数已达上限，请刷新后重试。');
   }
 
   async deleteRecord(recordId) {
@@ -510,6 +589,9 @@ export function createDemoClient() {
         reading: {
           'demo-ic-noise': { page: 4, totalPages: 12, progress: 0.34, lastOpened: new Date().toISOString() }
         },
+        profile: { name: '洋 · 模拟IC学者', role: '模拟集成电路研究', updatedAt: new Date().toISOString() },
+        usage: { days: { [today]: 1, '2026-12-17': 1, '2026-12-16': 1 }, focusMinutes: 425, byDevice: {} },
+        achievements: { unlocked: { 'scholar-first-doc': today, 'scholar-annotator': today, 'scholar-questioner': today } },
         records: structuredClone(demoRecords),
         annotations: new Map(),
         mdAnnotations: demoAnnotations

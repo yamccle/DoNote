@@ -63,7 +63,7 @@ const VENDOR_DESKTOP_FILES = new Set([
   'startup-wordmark.js'
 ]);
 const VENDOR_DIRS = new Set([
-  'node_modules', 'katex', 'ocr', 'pdfjs',
+  'node_modules', 'katex', 'ocr', 'pdfjs', 'vendor',
   'pdfmathtranslate-src', 'bilingual-book-maker-src',
   'video-runtime-build', 'examples', 'mindbraid'
 ]);
@@ -78,14 +78,21 @@ function walkFiles(dir, predicate, bucket = []) {
   return bucket;
 }
 
-// ── Gate 1: Enforce <= 800 lines ceiling across all authored work/ code files ──
+// ── Gate 1: Enforce <= 800 lines ceiling across all authored work/ and web/ code files ──
 const CODE_EXT = new Set(['.js', '.mjs', '.cs', '.py', '.css', '.ps1', '.html']);
-const workFiles = walkFiles(path.join(repoRoot, 'work'), (full, name) => {
-  const ext = path.extname(name).toLowerCase();
-  if (!CODE_EXT.has(ext)) return false;
-  if (VENDOR_PUBLIC_FILES.has(name) || VENDOR_DESKTOP_FILES.has(name)) return false;
-  return statSync(full).size < 512 * 1024;
-});
+const workFiles = [
+  ...walkFiles(path.join(repoRoot, 'work'), (full, name) => {
+    const ext = path.extname(name).toLowerCase();
+    if (!CODE_EXT.has(ext)) return false;
+    if (VENDOR_PUBLIC_FILES.has(name) || VENDOR_DESKTOP_FILES.has(name)) return false;
+    return statSync(full).size < 512 * 1024;
+  }),
+  ...walkFiles(path.join(repoRoot, 'web'), (full, name) => {
+    const ext = path.extname(name).toLowerCase();
+    if (!CODE_EXT.has(ext)) return false;
+    return statSync(full).size < 512 * 1024;
+  })
+];
 
 const oversized = [];
 for (const file of workFiles) {
@@ -324,8 +331,21 @@ const esmConfig = [{
 const esmFiles = [
   ...walkFiles(path.join(repoRoot, 'work/analog-notes/scripts'), f => f.endsWith('.mjs')),
   ...walkFiles(desktopDir, f => f.endsWith('.mjs')),
-  ...walkFiles(path.join(repoRoot, 'tools/tests'), f => f.endsWith('.mjs'))
+  ...walkFiles(path.join(repoRoot, 'tools/tests'), f => f.endsWith('.mjs')),
+  path.join(repoRoot, 'tools/sync-site-release.mjs'),
+  path.join(repoRoot, 'web/dev-server.mjs'),
+  ...walkFiles(path.join(repoRoot, 'web/site/scripts'), f => f.endsWith('.js') || f.endsWith('.mjs')),
+  ...walkFiles(path.join(repoRoot, 'web/app/scripts'), f => f.endsWith('.js') || f.endsWith('.mjs'))
 ];
+const swScripts = [path.join(repoRoot, 'web/app/sw-dne2.js')];
+const swConfig = [{
+  languageOptions: {
+    ecmaVersion: 'latest',
+    sourceType: 'script',
+    globals: { ...sharedGlobalsConfig, clients: 'readonly', skipWaiting: 'readonly' }
+  },
+  rules: CORE_RULES
+}];
 
 const lintErrors = [];
 for (const unit of allClassicScripts) {
@@ -348,6 +368,17 @@ for (const file of esmFiles) {
   }
 }
 
+for (const file of swScripts) {
+  const code = readFileSync(file, 'utf8');
+  const rel = path.relative(repoRoot, file).replace(/\\/g, '/');
+  const messages = linter.verify(code, swConfig, { filename: rel });
+  for (const msg of messages) {
+    if (msg.severity === 2) {
+      lintErrors.push(`${rel}:${msg.line}:${msg.column} [${msg.ruleId || 'syntax'}] ${msg.message}`);
+    }
+  }
+}
+
 if (lintErrors.length) {
   throw new Error(`Static Gate [ESLint AST checks] found ${lintErrors.length} error(s):\n  ` + lintErrors.join('\n  '));
 }
@@ -356,6 +387,11 @@ if (lintErrors.length) {
 const tsDiagnostics = [];
 const allTsUnits = [
   ...allClassicScripts.map(u => ({ ...u, isModule: false })),
+  ...swScripts.map(f => ({
+    virtualName: path.relative(repoRoot, f).replace(/\\/g, '/'),
+    code: readFileSync(f, 'utf8'),
+    isModule: false
+  })),
   ...esmFiles.map(f => ({
     virtualName: path.relative(repoRoot, f).replace(/\\/g, '/'),
     code: readFileSync(f, 'utf8'),

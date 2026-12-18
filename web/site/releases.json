@@ -1,9 +1,9 @@
 {
-  "latestTag": "r185",
-  "latestVersion": "26.1217.001",
-  "latestDate": "2026-12-17",
-  "latestSummary": "跨端同步用户名、在线时长、登录天数、经验值与解锁成就闪卡，彻底移除空间工作台并补齐 Windows 与 Apple 双端回归门禁",
-  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r185",
+  "latestTag": "r190",
+  "latestVersion": "26.1218.005",
+  "latestDate": "2026-12-18",
+  "latestSummary": "根治真·离线网页收藏微信丢图、防盗链补图失败与任务卡 5%，全站接入三层语义色彩与双端同步",
+  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r190",
   "fullBaselineTag": "r172",
   "fullBaselineVersion": "26.1172.0118",
   "fullBaselineUrl": "https://github.com/yamccle/DoNote/releases/tag/r172",
@@ -15,7 +15,7 @@
       "sizeLabel": "1.01 GB",
       "url": "https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe",
       "sha256": "96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000",
-      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1217.001。"
+      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1218.005。"
     },
     "portable": {
       "name": "DoNote-Windows-x64-r172.zip",
@@ -27,10 +27,10 @@
       "notes": "零系统写入，Data/ 与 models/ 全量随目录携带；适合移动硬盘与多机跨环境科研工作流。"
     },
     "patch": {
-      "name": "r184 → r185 (v26.1217.001) 增量补丁",
-      "sizeLabel": "~777 KB",
-      "url": "https://github.com/yamccle/DoNote/releases/tag/r185",
-      "notes": "已安装 r172–r184 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
+      "name": "r188 → r190 (v26.1218.005) 增量补丁",
+      "sizeLabel": "~720 KB",
+      "url": "https://github.com/yamccle/DoNote/releases/tag/r190",
+      "notes": "已安装 r172–r188 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
     }
   }
 }

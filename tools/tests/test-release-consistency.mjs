@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 读取 docs/releases/runtime-lock.json、docs/releases/README.md 与 docs/HANDOFF.md。
- * [OUTPUT]: 校验最新正式版修订号（rN）与三段版本号在运行依赖锁文件、发布记录表和接手文档中严格一致。
- * [POS]: 发布元数据一致性门禁脚本，防止发版后文档与锁文件版本漂移（P1-9）。
+ * [INPUT]: 读取 docs/releases/runtime-lock.json、docs/releases/README.md、docs/HANDOFF.md 与 web/site 发布元数据。
+ * [OUTPUT]: 校验最新正式版修订号（rN）与三段版本号在运行依赖锁文件、发布记录表、接手文档和官网元数据中严格一致。
+ * [POS]: 发布元数据一致性门禁脚本，防止发版后文档、锁文件与官网下载页版本漂移（P1-9）。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict';
@@ -43,4 +43,26 @@ assert.ok(
   `docs/HANDOFF.md must mention current latest release "${latest.revision} / ${latest.version}"`
 );
 
-console.log(`PASS release consistency: latestRelease=${latest.revision} (${latest.version})`);
+const siteReleases = JSON.parse(readFileSync(path.join(repoRoot, 'web/site/releases.json'), 'utf8'));
+assert.equal(
+  siteReleases.latestTag,
+  latest.revision,
+  `web/site/releases.json latestTag (${siteReleases.latestTag}) != runtime-lock.json (${latest.revision}); run: node tools/sync-site-release.mjs`
+);
+assert.equal(
+  siteReleases.latestVersion,
+  latest.version,
+  `web/site/releases.json latestVersion (${siteReleases.latestVersion}) != runtime-lock.json (${latest.version}); run: node tools/sync-site-release.mjs`
+);
+const siteHtml = readFileSync(path.join(repoRoot, 'web/site/index.html'), 'utf8');
+assert.ok(
+  siteHtml.includes(`/releases/tag/${latest.revision}`) && siteHtml.includes(`v${latest.version}`),
+  `web/site/index.html fallback links must match ${latest.revision} (v${latest.version})`
+);
+const siteMainJs = readFileSync(path.join(repoRoot, 'web/site/scripts/main.js'), 'utf8');
+assert.ok(
+  siteMainJs.includes(`latestTag: '${latest.revision}'`) && siteMainJs.includes(`latestVersion: '${latest.version}'`),
+  `web/site/scripts/main.js fallback releaseData must match ${latest.revision} (v${latest.version})`
+);
+
+console.log(`PASS release consistency: latestRelease=${latest.revision} (${latest.version}) [docs + web/site aligned]`);

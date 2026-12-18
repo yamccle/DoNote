@@ -23,6 +23,7 @@
 /tools/*
 !/tools/release.ps1
 !/tools/create-theme-pack.mjs
+!/tools/sync-site-release.mjs
 !/tools/tests/
 !/tools/cloud-console/
 

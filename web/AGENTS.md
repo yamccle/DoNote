@@ -1,0 +1,31 @@
+# web/
+> L2 | Parent: ../AGENTS.md
+
+## 成员清单
+- dev-server.mjs: 零依赖双端口本地预览服务（4173 预览 `site/` 官网，4174 预览 `app/` 零知识网页端并支持 SPA 回退）
+- site/index.html: `donote.top` 官网单页结构（特性舞台、非商业声明、双通道下载弹窗与 Lightbox）
+- site/releases.json: 官网版本元数据真源（由 `tools/sync-site-release.mjs` 与 `docs/releases/runtime-lock.json` 同步并受 `test-release-consistency.mjs` 强制校验）
+- site/scripts/site-config.js: 官网站点级单一配置真源（域名、GitHub/Release 入口与 ICP/公安备案占位字段）
+- site/scripts/main.js: 官网交互主控（明暗主题、Hero/场景切换、双通道下载弹窗与合规页脚渲染）
+- site/styles/tokens.css: 官网设计令牌（明暗色板、字号与圆角）
+- site/styles/site.css: 官网响应式视觉样式
+- app/index.html: `app.donote.top` 零知识 PWA 入口（账号密码/令牌双模式解锁、三档语义色切换按钮、学者成长卡挂点与多标签工作台）
+- app/manifest.webmanifest: PWA 清单（`standalone` 模式与图标定义）
+- app/sw-dne2.js: 零知识 DNE2 音视频按块流式解密代理 Service Worker（拦截 `/__dne2_stream__/*` 返回 HTTP 206，不接触密钥与令牌）
+- app/styles/app.css: 网页端明暗工作台核心样式（全站 `>= 12px` 字号门禁）
+- app/styles/semantic-colors.css: 与 Windows/Apple 同源的三层语义色彩（9 类文件格式、6 类栏目、3 档色度）、学者成长卡与离线网页 v2 阅读器样式
+- app/scripts/crypto.js: 浏览器端 WebCrypto 加解密内核（PBKDF2-HKDF-AES-256-GCM、DNE1/DNE2 密文头解析与 256 KiB 分块解密）
+- app/scripts/sync-client.js: 私有云协议客户端（零知识登录、`metaEnvelope` 学者成长解码、`annotation-base-seq-v1` 409 合并重试、`413/507` 非重试限额拦截与 SSE 增量流）
+- app/scripts/session-store.js: 3 小时会话存储、主题与三档语义色偏好、`409/413/507` 错误友好映射与学者成长汇总（零 DOM 耦合）
+- app/scripts/blob-cache.js: IndexedDB 500 MiB LRU 附件缓存层（元数据与二进制分表存储，锁屏一键销毁）
+- app/scripts/media-stream.js: DNE2 音视频 Service Worker 通道注册、保活、重绑与取消控制
+- app/scripts/md-resources.js: 附件解密缓存、Markdown 内嵌图/内链解析、离线网页 Schema v2（`data-web-asset`）并发解密与全屏灯箱/新窗口导出
+- app/scripts/att-preview.js: 防竞态附件预览统一调度层（DNE2 Range 探测、DNE1 大文件预警、PDF/PPTX/DNE2 音视频/Markdown/离线网页 HTML 预览）
+- app/scripts/pdf-reader.js: 基于 `PDFDataRangeTransport` 的 DNE2 256 KiB 流式 PDF 阅读器
+- app/scripts/pptx-reader.js: 懒加载同源 `@web-ppt/core` 的零知识 PPTX 阅读器
+- app/scripts/ui-views.js: 纯渲染视图层（9 类文件语义色、学者成长卡、嵌套目录树、多标签、总览看板与隐藏 `webRole=asset` 内嵌配图的抽屉）
+- app/scripts/doc-stage.js: 文档阅读与分屏 KaTeX 编辑器控制器，内置离线网页 Schema v2 纯净正文与沙盒快照切换
+- app/scripts/workspace-modals.js: Ctrl+K 聚光灯检索与云端空间/设备/能力状态弹窗
+- app/scripts/app.js: 网页端主状态与交互协调入口
+
+[PROTOCOL]: Update this header on change, then check ../AGENTS.md

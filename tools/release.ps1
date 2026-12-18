@@ -68,6 +68,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '前端静态符号与体量门禁验证失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-release-consistency.mjs')
     if ($LASTEXITCODE -ne 0) { throw '发布修订号与文档版本一致性校验失败。' }
+    & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-web-app.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Web 端零知识加解密、同步协议与离线网页阅读回归验证失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-sync-and-crdt.mjs')
     if ($LASTEXITCODE -ne 0) { throw '批注 CRDT 与多账号附件归属隔离验证失败。' }
     & (Join-Path $stage 'ai-bridge/node.exe') (Join-Path $tests 'test-browser-audit.mjs') (Join-Path $stage 'workspace')

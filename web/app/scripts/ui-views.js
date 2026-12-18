@@ -1,15 +1,69 @@
 /**
- * [INPUT]: 接收工作台状态快照与渲染回调，依赖全局 markdownit 与 katex auto-render。
- * [OUTPUT]: 提供嵌套目录树导航、多标签栏、PC 同款总览工作台、分页列表、LaTeX 保护渲染与升级版附件/批注抽屉纯渲染函数。
- * [POS]: web/app v2 视图渲染层，与 scripts/app.js 状态控制解耦。
+ * [INPUT]: 接收工作台状态快照与渲染回调，依赖 session-store.js 与全局 markdownit / katex auto-render。
+ * [OUTPUT]: 提供语义色彩格式推导、嵌套目录树导航、学者成长卡片、多标签栏、总览看板、分页列表、LaTeX 保护渲染与支持离线网页 v2 的附件/批注抽屉纯渲染函数。
+ * [POS]: web/app v2 视图渲染层，与 scripts/app.js 状态控制解耦，支持纯 Node 单测导入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { computeScholarSummary } from './session-store.js';
+
 export function isFlashcardRecord(rec) {
   return Boolean(rec?.flashcardKind || rec?.type === 'custom-achievement');
 }
 
 export function getNormalRecords(records) {
   return (records || []).filter((r) => r && !isFlashcardRecord(r) && !r._isDraft);
+}
+
+export const FILE_TONE_LABELS = {
+  pdf: 'PDF', ppt: 'PPT', md: 'MD', doc: 'DOC',
+  video: 'VIDEO', audio: 'AUDIO', image: 'IMG', web: 'WEB', note: 'NOTE'
+};
+
+export function detectAttachmentFileTone(att) {
+  const mime = String(att?.mime || '').toLowerCase();
+  const name = String(att?.name || '').toLowerCase();
+  if (att?.webRole === 'article' || att?.webRole === 'snapshot') return 'web';
+  if (mime.includes('pdf') || name.endsWith('.pdf')) return 'pdf';
+  if (/\.pptx?$/i.test(name) || mime.includes('presentation') || mime.includes('powerpoint')) return 'ppt';
+  if (/\.(md|markdown)$/i.test(name) || mime.includes('markdown')) return 'md';
+  if (/\.(docx?|xlsx?|rtf)$/i.test(name) || mime.includes('wordprocessing') || mime.includes('msword') || mime.includes('spreadsheet')) return 'doc';
+  if (mime.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(name)) return 'video';
+  if (mime.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|flac)$/i.test(name)) return 'audio';
+  if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(name)) return 'image';
+  return 'note';
+}
+
+export function detectRecordFileTone(rec) {
+  if (!rec) return 'note';
+  if (rec.webArticle || (rec.attachments || []).some((a) => a?.webRole === 'article' || a?.webRole === 'snapshot')) return 'web';
+  const primaryAtts = (rec.attachments || []).filter((a) => a?.webRole !== 'asset' && a?.inlineImage !== true);
+  for (const att of primaryAtts) {
+    const tone = detectAttachmentFileTone(att);
+    if (tone !== 'note') return tone;
+  }
+  return 'note';
+}
+
+export function renderScholarCardHtml(state) {
+  const s = computeScholarSummary({
+    profile: state.scholarProfile,
+    usage: state.scholarUsage,
+    achievements: state.scholarAchievements,
+    records: state.records
+  });
+  return `
+    <div class="scholar-card" title="跨端同步成长档案 · ${escapeHtml(s.rankTitle)} LV.${s.level}（${s.xp} XP）">
+      <div class="scholar-card-head">
+        <span class="scholar-name">${escapeHtml(s.name)}</span>
+        <span class="scholar-rank">LV.${s.level} · ${escapeHtml(s.rankTitle)}</span>
+      </div>
+      ${s.role ? `<div class="scholar-role">${escapeHtml(s.role)}</div>` : ''}
+      <div class="scholar-stats">
+        <div class="scholar-stat"><strong>${s.activeDays} 天</strong><span>活跃天数</span></div>
+        <div class="scholar-stat"><strong>${escapeHtml(s.focusLabel)}</strong><span>专注时长</span></div>
+        <div class="scholar-stat"><strong>${s.unlockedCount}/10</strong><span>典藏成就</span></div>
+      </div>
+    </div>`;
 }
 
 export const TYPE_META = {
@@ -44,8 +98,8 @@ const ICONS = {
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path></svg>'
 };
 
-const md = window.markdownit
-  ? window.markdownit({ html: false, linkify: true, typographer: true, breaks: false })
+const md = globalThis.markdownit
+  ? globalThis.markdownit({ html: false, linkify: true, typographer: true, breaks: false })
   : null;
 if (md?.linkify?.set) md.linkify.set({ fuzzyLink: false });
 
@@ -316,7 +370,7 @@ export function renderSidebarHtml(state) {
     </button>`;
 
   const typeHtml = Object.entries(TYPE_META).map(([k, meta]) => `
-    <button type="button" class="nav-item ${state.activeTabId === 'list' && state.filterType === k && !state.filterFolder ? 'active' : ''}" data-nav="type:${k}">
+    <button type="button" class="nav-item ${state.activeTabId === 'list' && state.filterType === k && !state.filterFolder ? 'active' : ''}" data-nav="type:${k}" data-cat-tone="${k}">
       ${ICONS[k] || ICONS.all}<span class="nav-label">${meta.label}</span><span class="nav-count">${counts[k] || 0}</span>
     </button>`).join('');
 
@@ -368,13 +422,14 @@ export function renderTabsHtml(state) {
       .filter((id) => id !== 'home' && id !== 'list')
       .map((id) => {
         const rec = state.records.find((r) => r.id === id);
-        return rec ? { id, label: rec.title, closable: true } : null;
+        return rec ? { id, label: rec.title, tone: detectRecordFileTone(rec), closable: true } : null;
       })
       .filter(Boolean)
   ];
 
   return tabs.map((t) => `
-    <div class="tab-pill ${state.activeTabId === t.id ? 'active' : ''}" role="tab" aria-selected="${state.activeTabId === t.id}" data-tab-id="${escapeHtml(t.id)}">
+    <div class="tab-pill ${state.activeTabId === t.id ? 'active' : ''}" role="tab" aria-selected="${state.activeTabId === t.id}" data-tab-id="${escapeHtml(t.id)}" ${t.tone ? `data-file-tone="${t.tone}"` : ''}>
+      ${t.tone ? '<i class="tab-tone-dot" aria-hidden="true"></i>' : ''}
       <span class="tab-text">${escapeHtml(t.label)}</span>
       ${t.closable ? `<button type="button" class="tab-close" data-close-tab="${escapeHtml(t.id)}" aria-label="关闭标签">×</button>` : ''}
     </div>`).join('');
@@ -386,15 +441,18 @@ export function renderRecordRowsHtml(records) {
   }
   return `<div class="record-rows">${records.map((r) => {
     const meta = TYPE_META[r.type] || { short: r.type, color: 'var(--muted)' };
-    const attCount = (r.attachments || []).length;
+    const tone = detectRecordFileTone(r);
+    const visibleAtts = (r.attachments || []).filter((a) => a?.webRole !== 'asset' && a?.inlineImage !== true);
+    const attCount = visibleAtts.length;
     return `
-      <button type="button" class="rec-row" data-open-rec="${escapeHtml(r.id)}">
-        <span class="type-dot" style="background:${meta.color}" title="${escapeHtml(meta.short)}"></span>
+      <button type="button" class="rec-row" data-open-rec="${escapeHtml(r.id)}" data-file-tone="${tone}" data-cat-tone="${escapeHtml(r.type || 'resource')}">
+        <span class="type-dot" style="background:var(--cat, ${meta.color})" title="${escapeHtml(meta.short)}"></span>
         <div style="min-width:0">
           <div class="rec-row-title">${escapeHtml(r.title)}</div>
           <div class="rec-row-sub">${escapeHtml(plainExcerpt(r))}</div>
         </div>
         <div class="rec-row-right">
+          <span class="file-badge" data-file-tone="${tone}">${FILE_TONE_LABELS[tone] || 'NOTE'}</span>
           ${attCount ? `<span class="pill accent">${attCount} 附件</span>` : ''}
           <span class="pill">${escapeHtml(r.status || '已记录')}</span>
           <span style="font-family:var(--font-mono)">${escapeHtml(formatShortDate(r.updatedAt || r.date))}</span>
@@ -593,6 +651,7 @@ export function renderInspectorHtml(rec, state) {
   const companionEntries = [];
   for (const entry of indexed) {
     const { att } = entry;
+    if (att?.webRole === 'asset') { companionEntries.push(entry); continue; }
     if (!isImgAtt(att)) { primaryEntries.push(entry); continue; }
     if (att.inlineImage === true || (att.companionOf && docIds.has(att.companionOf))) { companionEntries.push(entry); continue; }
     if (docHosts.length > 0) {
@@ -608,6 +667,7 @@ export function renderInspectorHtml(rec, state) {
     const key = String(att.id || att.sha256 || att.e2eeBlob?.cipherSha256 || att.name || '');
     const isActive = state.activeAttKey === key;
     const isUnlocked = state.unlockedAttKeys?.has(key);
+    const tone = detectAttachmentFileTone(att);
     const encTag = att.e2eeBlob?.cipherSha256
       ? (att.e2eeBlob?.format === 'DNE2' || att.e2eeBlob?.v === 2 ? ' · DNE2' : ' · E2EE')
       : '';
@@ -615,7 +675,7 @@ export function renderInspectorHtml(rec, state) {
       ? '正在预览 · 点击定位'
       : (isUnlocked ? '已解锁 · 立即查看' : '按需解密预览');
     return `
-      <div class="att-mini ${isActive ? 'is-active' : ''} ${isUnlocked ? 'is-unlocked' : ''}">
+      <div class="att-mini ${isActive ? 'is-active' : ''} ${isUnlocked ? 'is-unlocked' : ''}" data-file-tone="${tone}">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
           <div class="att-mini-name">${escapeHtml(att.name || '未命名附件')}</div>
           ${isActive ? '<span class="pill accent">预览中</span>' : (isUnlocked ? '<span class="pill ok">已解锁</span>' : '')}
@@ -625,7 +685,7 @@ export function renderInspectorHtml(rec, state) {
       </div>`;
   };
   const companionBlock = companionEntries.length
-    ? `<details style="margin-top:8px"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;margin-bottom:6px">已隐藏 ${companionEntries.length} 张文档内嵌配图（点此展开）</summary>${companionEntries.map(renderAttMini).join('')}</details>`
+    ? `<details style="margin-top:8px"><summary style="font-size:0.78rem;color:var(--muted);cursor:pointer;margin-bottom:6px">已隐藏 ${companionEntries.length} 张网页/文档内嵌配图（点此展开）</summary>${companionEntries.map(renderAttMini).join('')}</details>`
     : '';
   const attHtml = atts.length
     ? unlockAllBar + primaryEntries.map(renderAttMini).join('') + companionBlock
@@ -643,6 +703,12 @@ export function renderInspectorHtml(rec, state) {
         if (m?.kind === 'pen' && !String(m.note || '').trim()) continue;
         marks.push({ ...m, source: att.name });
       }
+    }
+  }
+
+  for (const wa of rec.webAnnotations || []) {
+    if (wa && (wa.quote || wa.note)) {
+      marks.push({ color: 'blue', text: wa.quote || '', note: wa.note || '', source: '网页摘录' });
     }
   }
 

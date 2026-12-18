@@ -1,0 +1,159 @@
+/**
+ * [INPUT]: 依赖 app.css 表面色板与 html[data-theme|data-color-coding] 属性。
+ * [OUTPUT]: 定义与 Windows/Apple 端同源的 9 类文件格式色（--ft-*）、6 类栏目色（--cat-*）、三档语义色彩强度（subtle/balanced/vivid）、学者成长卡片与离线网页 v2 阅读器样式。
+ * [POS]: web/app 语义色彩与跨端体验增强层，严格满足亮暗双模式 WCAG AA（>=4.5:1）与 >=12px 字号门禁。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+:root {
+  --sc-tint-mix: 11%;
+  --sc-border-mix: 24%;
+
+  --ft-pdf: #dc3545;       --ft-pdf-fg: #b92b3a;
+  --ft-ppt: #e06222;       --ft-ppt-fg: #b84a14;
+  --ft-md: #4f62d4;        --ft-md-fg: #3949ab;
+  --ft-doc: #2b70de;       --ft-doc-fg: #1d5bbf;
+  --ft-video: #824ed4;     --ft-video-fg: #6b38b5;
+  --ft-audio: #cc3f88;     --ft-audio-fg: #a62c6b;
+  --ft-image: #228b61;     --ft-image-fg: #186d4b;
+  --ft-web: #14889e;       --ft-web-fg: #0d6b7d;
+  --ft-note: #52627a;      --ft-note-fg: #3f4e64;
+
+  --cat-paper: #2b70de;    --cat-paper-fg: #1d5bbf;
+  --cat-issue: #d45240;    --cat-issue-fg: #b53f2f;
+  --cat-journal: #238a66;  --cat-journal-fg: #1a6e51;
+  --cat-study: #7756c7;    --cat-study-fg: #5e3fa8;
+  --cat-plan: #c27816;     --cat-plan-fg: #9a5b0c;
+  --cat-resource: #1e7fa3; --cat-resource-fg: #166380;
+}
+
+:root[data-theme="dark"] {
+  --sc-tint-mix: 16%;
+  --sc-border-mix: 30%;
+
+  --ft-pdf: #f26b7a;       --ft-pdf-fg: #f68692;
+  --ft-ppt: #f08d43;       --ft-ppt-fg: #f5a467;
+  --ft-md: #7d96ff;        --ft-md-fg: #9cb0ff;
+  --ft-doc: #5b9eff;       --ft-doc-fg: #7db4ff;
+  --ft-video: #ab7dff;     --ft-video-fg: #c39eff;
+  --ft-audio: #e66aa9;     --ft-audio-fg: #f38bc0;
+  --ft-image: #43c48f;     --ft-image-fg: #62d6a6;
+  --ft-web: #38bdd1;       --ft-web-fg: #59d2e3;
+  --ft-note: #94a3b8;      --ft-note-fg: #cbd5e1;
+
+  --cat-paper: #5b9eff;    --cat-paper-fg: #7db4ff;
+  --cat-issue: #e87666;    --cat-issue-fg: #f29285;
+  --cat-journal: #48bd91;  --cat-journal-fg: #66cfa8;
+  --cat-study: #a283f0;    --cat-study-fg: #bba2f7;
+  --cat-plan: #e0a243;     --cat-plan-fg: #ebb865;
+  --cat-resource: #4bb3d9; --cat-resource-fg: #6bc7e8;
+}
+
+:root[data-color-coding="subtle"] {
+  --sc-tint-mix: 7%;
+  --sc-border-mix: 16%;
+}
+:root[data-color-coding="vivid"] {
+  --sc-tint-mix: 16%;
+  --sc-border-mix: 38%;
+}
+
+/* ── 1. 文件格式语义令牌映射 ── */
+[data-file-tone="pdf"]   { --tone: var(--ft-pdf);   --tone-fg: var(--ft-pdf-fg); }
+[data-file-tone="ppt"]   { --tone: var(--ft-ppt);   --tone-fg: var(--ft-ppt-fg); }
+[data-file-tone="md"]    { --tone: var(--ft-md);    --tone-fg: var(--ft-md-fg); }
+[data-file-tone="doc"]   { --tone: var(--ft-doc);   --tone-fg: var(--ft-doc-fg); }
+[data-file-tone="video"] { --tone: var(--ft-video); --tone-fg: var(--ft-video-fg); }
+[data-file-tone="audio"] { --tone: var(--ft-audio); --tone-fg: var(--ft-audio-fg); }
+[data-file-tone="image"] { --tone: var(--ft-image); --tone-fg: var(--ft-image-fg); }
+[data-file-tone="web"]   { --tone: var(--ft-web);   --tone-fg: var(--ft-web-fg); }
+[data-file-tone="note"]  { --tone: var(--ft-note);  --tone-fg: var(--ft-note-fg); }
+
+/* ── 2. 栏目语义令牌映射 ── */
+[data-cat-tone="paper"]    { --cat: var(--cat-paper);    --cat-fg: var(--cat-paper-fg); }
+[data-cat-tone="issue"]    { --cat: var(--cat-issue);    --cat-fg: var(--cat-issue-fg); }
+[data-cat-tone="journal"]  { --cat: var(--cat-journal);  --cat-fg: var(--cat-journal-fg); }
+[data-cat-tone="study"]    { --cat: var(--cat-study);    --cat-fg: var(--cat-study-fg); }
+[data-cat-tone="plan"]     { --cat: var(--cat-plan);     --cat-fg: var(--cat-plan-fg); }
+[data-cat-tone="resource"] { --cat: var(--cat-resource); --cat-fg: var(--cat-resource-fg); }
+
+/* ── 3. 徽章、侧栏、标签与列表色带 ── */
+.file-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 2px 7px; border-radius: 6px; font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.02em; font-family: var(--font-mono);
+  color: var(--tone-fg, var(--muted));
+  background: color-mix(in srgb, var(--tone, var(--muted)) var(--sc-tint-mix), transparent);
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) var(--sc-border-mix), transparent);
+}
+
+.nav-item[data-cat-tone] svg { color: var(--cat); }
+.nav-item[data-cat-tone].active {
+  color: var(--cat-fg);
+  background: color-mix(in srgb, var(--cat) var(--sc-tint-mix), transparent);
+  box-shadow: inset 3px 0 0 var(--cat);
+}
+
+.rec-row[data-file-tone] {
+  border-left: 3px solid color-mix(in srgb, var(--tone) 34%, transparent);
+}
+:root[data-color-coding="subtle"] .rec-row[data-file-tone] {
+  border-left-color: transparent;
+}
+:root[data-color-coding="vivid"] .rec-row[data-file-tone] {
+  border-left: 4px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 5%, var(--surface));
+}
+.rec-row[data-file-tone]:hover {
+  border-left-color: var(--tone);
+}
+
+.tab-pill[data-file-tone] .tab-tone-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--tone);
+}
+.att-mini[data-file-tone] {
+  border-left: 3px solid color-mix(in srgb, var(--tone) 55%, transparent);
+}
+
+.color-mode-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border-radius: 8px; font-size: 0.75rem; font-weight: 600;
+  color: var(--ink-2); background: var(--surface-soft); border: 1px solid var(--line);
+}
+.color-mode-btn:hover { background: var(--surface-hover); color: var(--ink); }
+
+/* ── 4. 侧栏三端学者成长卡片 ── */
+.scholar-card {
+  margin: 0 10px 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.scholar-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scholar-name { font-size: 0.85rem; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scholar-rank {
+  font-size: 0.75rem; font-weight: 650; padding: 1px 7px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent); flex: none;
+}
+.scholar-role { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scholar-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+.scholar-stat { display: flex; flex-direction: column; }
+.scholar-stat strong { font-size: 0.8rem; font-family: var(--font-mono); color: var(--ink); }
+.scholar-stat span { font-size: 0.75rem; color: var(--muted); }
+
+/* ── 5. 离线网页收藏 Schema v2 阅读器 ── */
+.web-article-bar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 10px 14px; margin: 12px 0 16px; border-radius: 12px;
+  background: color-mix(in srgb, var(--ft-web) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--ft-web) 28%, var(--line));
+}
+.web-article-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 0.8rem; color: var(--ink-2); }
+.web-article-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.web-article-body img { max-width: 100%; height: auto; border-radius: 8px; margin: 10px 0; cursor: zoom-in; }
+.web-snapshot-frame {
+  width: 100%; height: 74vh; min-height: 460px; border: 1px solid var(--line-strong);
+  border-radius: 12px; background: #ffffff;
+}
+.web-missing-img {
+  display: inline-block; padding: 6px 10px; margin: 6px 0; border-radius: 8px;
+  font-size: 0.8rem; color: var(--muted); background: var(--surface-soft); border: 1px dashed var(--line-strong);
+}
