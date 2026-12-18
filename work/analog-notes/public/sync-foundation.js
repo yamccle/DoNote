@@ -12,6 +12,7 @@
   const PUSHED_DIGEST_PREFIX = 'donote-sync-pushed-digest:';
   const MAX_TOMBSTONES = 500;
   let syncing = false;
+  let autoSyncPendingProfileId = '';
   let activeAbortController = null;
   let autoSyncTimer = null;
   let lastSyncState = { state: 'idle', message: '', percent: null, at: '' };
@@ -36,6 +37,8 @@
   const loginWithAccount = opts => auth()?.loginWithAccount?.(opts);
   const logoutAccount = async opts => {
     lastServerStatus = null;
+    autoSyncPendingProfileId = '';
+    if (autoSyncTimer) { clearTimeout(autoSyncTimer); autoSyncTimer = null; }
     return auth()?.logoutAccount?.(opts);
   };
   const probeServerHealth = rawUrl => auth()?.probeServerHealth?.(rawUrl);
@@ -45,11 +48,14 @@
 
   function scheduleAutoSync(delayMs = 5000) {
     if (!isAutoSyncEnabled() || !isConfigured()) return;
+    const targetProfileId = typeof appState !== 'undefined' ? (appState?.activeId || '') : '';
     if (autoSyncTimer) clearTimeout(autoSyncTimer);
     emitSyncStatus('dirty', '检测到本地变更，即将自动同步…');
     autoSyncTimer = setTimeout(() => {
       autoSyncTimer = null;
-      if (syncing || !isAutoSyncEnabled() || !isConfigured()) return;
+      if (!isAutoSyncEnabled() || !isConfigured()) return;
+      if (syncing) { autoSyncPendingProfileId = targetProfileId; return; }
+      if (typeof appState !== 'undefined' && targetProfileId && appState?.activeId !== targetProfileId) return;
       syncNow().catch(err => {
         emitSyncStatus('error', err?.message || '自动同步失败');
       });
@@ -336,6 +342,8 @@
   }
 
   function cancelSync() {
+    autoSyncPendingProfileId = '';
+    if (autoSyncTimer) { clearTimeout(autoSyncTimer); autoSyncTimer = null; }
     if (activeAbortController && !activeAbortController.signal.aborted) {
       activeAbortController.abort(Object.assign(new Error('用户暂停了同步'), { name: 'AbortError', code: 'SYNC_ABORTED' }));
       return true;
@@ -382,6 +390,7 @@
     if (syncing) throw new Error('正在执行多端同步，请稍候…');
     if (typeof ensureReady === 'function' && !ensureReady()) throw new Error('本地记录库尚未就绪。');
     syncing = true;
+    autoSyncPendingProfileId = '';
     activeAbortController = new AbortController();
     const signal = activeAbortController.signal;
     emitSyncStatus('syncing', '正在同步…', 2);
@@ -480,9 +489,7 @@
       for (const b of dirtyAnnBundles) pushedDigests['__ann:' + b.fileId] = bundleDigest(b);
       for (const b of dirtyMdBundles) pushedDigests['__mdann:' + b.fileId] = bundleDigest(b);
       if (metaDirty) pushedDigests.__meta = metaSig;
-      writePushedDigests(profileId, pushedDigests);
-      writeSyncCursor(profileId, finalCursor);
-
+      // 游标与已推送指纹只在本地提交成功后才确认（见下方 confirmSyncProgress），避免失败后漏拉增量。
       if (appState.activeId !== profileId) throw new Error('工作台已切换，未写入远端变更。');
       const incomingRaw = Array.isArray(delta.records) ? delta.records : [];
       const incomingAnnRaw = Array.isArray(delta.annotations) ? delta.annotations : [];
@@ -594,7 +601,6 @@
           pulledCount++;
         }
       }
-      if (digestsTouched) writePushedDigests(profileId, pushedDigests);
 
       let deletedCount = 0;
       for (const tomb of remoteTombstones) {
@@ -656,12 +662,19 @@
         }
       }
 
+      if (appState.activeId !== profileId) throw new Error('工作台已切换，同步进度未确认，下次将从原游标重试。');
+      writePushedDigests(profileId, pushedDigests);
+      writeSyncCursor(profileId, finalCursor);
+
       if (repushBundles.length) {
         const repushRes = await syncFetchJson(base, token, '/api/sync/v1/delta', {
           method: 'POST', signal, body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: [], annotations: repushBundles, tombstones: [] }
         });
-        finalCursor = repushRes.cursor || finalCursor;
-        writeSyncCursor(profileId, finalCursor);
+        const hasConcurrent = (repushRes.records?.length || repushRes.annotations?.length || repushRes.mdAnnotations?.length || repushRes.tombstones?.length);
+        if (!hasConcurrent && appState.activeId === profileId) {
+          finalCursor = repushRes.cursor || finalCursor;
+          writeSyncCursor(profileId, finalCursor);
+        }
       }
 
       // Phase 2: Streaming chunked blob upload with failure isolation + batch checkpointing
@@ -669,6 +682,7 @@
         base, token, profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi,
         onProgress: (detail, pct) => updateTask(detail, pct),
         onBatchCheckpoint: async ids => {
+          if (appState.activeId !== profileId) return;
           const batchRecs = ids.map(id => preparedById.get(id)).filter(Boolean);
           if (!batchRecs.length) return;
           for (const r of batchRecs) {
@@ -678,10 +692,14 @@
           const cp = await syncFetchJson(base, token, '/api/sync/v1/delta', {
             method: 'POST', body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: sealed, annotations: [], tombstones: [] }
           });
-          finalCursor = cp.cursor || finalCursor;
+          if (appState.activeId !== profileId) return;
           for (const rec of batchRecs) pushedDigests[rec.id] = recordDigest(rec);
           writePushedDigests(profileId, pushedDigests);
-          writeSyncCursor(profileId, finalCursor);
+          const hasConcurrent = (cp.records?.length || cp.annotations?.length || cp.mdAnnotations?.length || cp.tombstones?.length);
+          if (!hasConcurrent) {
+            finalCursor = cp.cursor || finalCursor;
+            writeSyncCursor(profileId, finalCursor);
+          }
         }
       });
 
@@ -716,6 +734,11 @@
     } finally {
       syncing = false;
       activeAbortController = null;
+      const pendingPid = autoSyncPendingProfileId;
+      autoSyncPendingProfileId = '';
+      if (pendingPid && pendingPid === appState?.activeId && isAutoSyncEnabled() && isConfigured()) {
+        scheduleAutoSync(1500);
+      }
     }
   }
 

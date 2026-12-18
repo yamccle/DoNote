@@ -198,26 +198,24 @@ async function testWindowsWorkspaceE2E() {
       const pPure = partitionRecordAttachments(pureImgRec);
       const pPdf = partitionRecordAttachments(pdfSnapRec);
 
-      // D. Usage & Achievements CRDT sync
+      // D. Usage & Achievements CRDT sync (zero-minute init + anti-double-count)
       const prof = activeProfile();
+      window.DoNoteUsage.markTodayActive(0);
+      const minsAfterZeroTick = window.DoNoteUsage.getTotalFocusMinutes(prof);
+      window.DoNoteUsage.markTodayActive(60);
       window.DoNoteUsage.mergeFromSync(prof, {
-        days: { '2026-12-15': 40, '2026-12-16': 60 },
-        focusMinutes: 100,
-        byDevice: { 'dev-win': { focusMinutes: 100, days: { '2026-12-15': 40, '2026-12-16': 60 } } }
+        days: { '2026-12-16': 10 },
+        focusMinutes: 10,
+        byDevice: { 'dev-ipad': { focusMinutes: 10, days: { '2026-12-16': 10 } } }
       });
-      window.DoNoteUsage.mergeFromSync(prof, {
-        days: { '2026-12-16': 25, '2026-12-17': 30 },
-        focusMinutes: 55,
-        byDevice: { 'dev-ipad': { focusMinutes: 55, days: { '2026-12-16': 25, '2026-12-17': 30 } } }
-      });
-      const focusAfterTwo = window.DoNoteUsage.getTotalFocusMinutes(prof);
-      // Re-merge same payloads: must NOT double count
-      window.DoNoteUsage.mergeFromSync(prof, {
-        days: { '2026-12-16': 25, '2026-12-17': 30 },
-        focusMinutes: 55,
-        byDevice: { 'dev-ipad': { focusMinutes: 55, days: { '2026-12-16': 25, '2026-12-17': 30 } } }
-      });
-      const focusAfterRemerge = window.DoNoteUsage.getTotalFocusMinutes(prof);
+      const loopTotals = [];
+      for (let i = 0; i < 4; i++) {
+        const pkt = window.DoNoteUsage.exportForSync(prof);
+        loopTotals.push(pkt.focusMinutes);
+        window.DoNoteUsage.mergeFromSync(prof, pkt);
+      }
+      window.DoNoteUsage.markTodayActive(5);
+      const focusAfterPcAdd5 = window.DoNoteUsage.exportForSync(prof).focusMinutes;
       const achAdded = window.DoNoteAchievements.mergeUnlockedFromSync(prof, {
         'analog-v1': '2026-12-01T00:00:00.000Z',
         'time-days-7': '2026-12-10T00:00:00.000Z'
@@ -234,7 +232,7 @@ async function testWindowsWorkspaceE2E() {
         pPpt: [pPpt.primaryFiles.length, pPpt.companionImages.length],
         pPure: [pPure.primaryFiles.length, pPure.companionImages.length],
         pPdf: [pPdf.primaryFiles.length, pPdf.companionImages.length],
-        focusAfterTwo, focusAfterRemerge, achAdded, unlockedKeys, scholarExp: scholar.exp, scholarAch: scholar.unlockedAch
+        minsAfterZeroTick, loopTotals, focusAfterPcAdd5, achAdded, unlockedKeys, scholarExp: scholar.exp, scholarAch: scholar.unlockedAch
       };
     });
 
@@ -252,8 +250,9 @@ async function testWindowsWorkspaceE2E() {
     assert.deepEqual(res.pPpt, [1, 1], 'PPTX hides companion images');
     assert.deepEqual(res.pPure, [1, 0], 'Pure image record must NOT be hidden');
     assert.deepEqual(res.pPdf, [2, 0], 'PDF + screenshot attachment must NOT be hidden');
-    assert.ok(res.focusAfterTwo >= 155, 'CRDT merge sums per-device minutes (100 + 55)');
-    assert.equal(res.focusAfterRemerge, res.focusAfterTwo, 'Re-merging same device usage must be idempotent (zero double count)');
+    assert.equal(res.minsAfterZeroTick, 0, 'Zero-minute markTodayActive(0) must NOT fabricate focus minutes');
+    assert.deepEqual(res.loopTotals, [70, 70, 70, 70], '4x export+merge without new activity must stay [70,70,70,70]');
+    assert.equal(res.focusAfterPcAdd5, 75, 'Adding 5 PC minutes after 60+10 must yield 75');
     assert.equal(res.achAdded, true);
     assert.ok(res.unlockedKeys.includes('analog-v1') && res.unlockedKeys.includes('time-days-7'));
     assert.ok(res.scholarAch >= 2 && res.scholarExp >= 160);

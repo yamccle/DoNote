@@ -157,10 +157,12 @@
     const vp = dialog?.querySelector('#ktViewport');
     if (!vp || !currentLayout) return;
     const vw = vp.clientWidth || 900, vh = (vp.clientHeight || 600) - 52;
-    const minX = currentLayout.minX || 0, minY = currentLayout.minY || 0;
-    zoom = Math.max(0.45, Math.min(1, Math.min((vw - 48) / Math.max(1, currentLayout.width), (vh - 36) / Math.max(1, currentLayout.height))));
-    panX = (vw - currentLayout.width * zoom) / 2 - minX * zoom;
-    panY = (vh - currentLayout.height * zoom) / 2 - minY * zoom;
+    // 全图适配使用真实包围盒（含负坐标、卡片与分组），下限 0.1；手动缩放下限仍由缩放按钮控制。
+    const bounds = window.DoNoteKnowledgeExtras?.computeCanvasBounds?.(currentLayout, typeof groups !== 'undefined' ? groups : [])
+      || { minX: currentLayout.minX || 0, minY: currentLayout.minY || 0, width: currentLayout.width, height: currentLayout.height };
+    zoom = Math.max(0.1, Math.min(1, Math.min((vw - 48) / Math.max(1, bounds.width), (vh - 36) / Math.max(1, bounds.height))));
+    panX = (vw - bounds.width * zoom) / 2 - bounds.minX * zoom;
+    panY = (vh - bounds.height * zoom) / 2 - bounds.minY * zoom;
     applyTransform();
   }
 
@@ -234,7 +236,7 @@
     else if (act === 'addImage') { pendingInsertPos = defaultInsertCoords(); dialog.querySelector('#ktImagePicker')?.click(); }
     else if (act === 'addGroup') createCanvasGroup(defaultInsertCoords());
     else if (act === 'zoomIn') { zoom = Math.min(1.6, zoom + 0.12); applyTransform(); }
-    else if (act === 'zoomOut') { zoom = Math.max(0.45, zoom - 0.12); applyTransform(); }
+    else if (act === 'zoomOut') { zoom = Math.max(0.15, zoom - 0.12); applyTransform(); }
     else if (act === 'resetLayout') { recordUndo(); customPositions.clear(); saveCustomPositions(); renderAll(true); toast('已恢复自动排版布局'); }
     else if (act === 'exportPng') window.DoNoteKnowledgeExtras?.exportCanvasImage('png', currentLayout, groups, mode, activeCustomMap()?.title || '');
   }
@@ -390,7 +392,7 @@
     dialog.addEventListener('close', () => { previewCtrl?.cleanup?.(); clearThumbUrls(); });
     vp.addEventListener('wheel', ev => {
       ev.preventDefault();
-      const nextZoom = Math.max(0.45, Math.min(1.6, zoom + (ev.deltaY < 0 ? 0.08 : -0.08)));
+      const nextZoom = Math.max(0.15, Math.min(1.6, zoom + (ev.deltaY < 0 ? 0.08 : -0.08)));
       if (nextZoom === zoom) return;
       const rect = vp.getBoundingClientRect();
       const mx = ev.clientX - rect.left, my = ev.clientY - rect.top, ratio = nextZoom / zoom;

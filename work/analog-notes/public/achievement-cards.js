@@ -58,12 +58,10 @@
     const delta = Math.max(0, Math.floor(Number(addMinutes) || 0));
     dev.days[day] = Math.max(1, (Number(dev.days[day]) || 0) + delta);
     if (delta > 0) dev.focusMinutes = (Number(dev.focusMinutes) || 0) + delta;
-    else if (!dev.focusMinutes) dev.focusMinutes = Math.max(1, Number(store.focusMinutes) || 1);
     store.byDevice[devId] = dev;
     const prev = Number(store.days[day]) || 0;
     store.days[day] = Math.max(1, prev + delta, dev.days[day]);
     if (delta > 0) store.focusMinutes = (store.focusMinutes || 0) + delta;
-    else if (!store.focusMinutes) store.focusMinutes = 1;
     writeUsageStore(profile.id, store);
   }
 
@@ -97,8 +95,8 @@
     if (!profile) return 0;
     const store = readUsageStore(profile.id);
     const archived = Math.max(0, Math.floor(Number(profile.focusMinutes) || 0));
-    const daysCount = collectActiveDays(profile).size;
-    return Math.max(store.focusMinutes || 0, archived, daysCount * 5);
+    const sumByDev = Object.values(store.byDevice || {}).reduce((acc, v) => acc + Math.max(0, Math.floor(Number(v?.focusMinutes) || 0)), 0);
+    return Math.max(store.focusMinutes || 0, archived, sumByDev);
   }
 
   window.DoNoteUsage = {
@@ -116,13 +114,13 @@
       for (const d of collectActiveDays(profile)) {
         if (!mergedDays[d]) mergedDays[d] = 1;
       }
-      const totalFocus = getTotalFocusMinutes(profile);
+      // 设备分钟数只来自各设备自己上报的值：同设备取最大、跨设备求和，绝不把全局总数写回当前设备。
       const byDevice = structuredClone(store.byDevice || {});
-      if (!byDevice[deviceId]) {
-        byDevice[deviceId] = { focusMinutes: store.focusMinutes || totalFocus, days: { ...store.days } };
-      } else {
-        byDevice[deviceId].focusMinutes = Math.max(Number(byDevice[deviceId].focusMinutes) || 0, Number(store.focusMinutes) || 0);
+      if (!byDevice[deviceId] && !Object.keys(byDevice).length) {
+        byDevice[deviceId] = { focusMinutes: Math.max(0, Number(store.focusMinutes) || 0), days: { ...store.days } };
       }
+      const sumByDevice = Object.values(byDevice).reduce((acc, v) => acc + (Number(v?.focusMinutes) || 0), 0);
+      const totalFocus = sumByDevice > 0 ? sumByDevice : getTotalFocusMinutes(profile);
       return { days: mergedDays, focusMinutes: totalFocus, byDevice, updatedAt: new Date().toISOString() };
     },
     mergeFromSync(profile, remoteUsage) {
@@ -147,12 +145,10 @@
         store.byDevice[devId] = cur;
       }
       const sumByDev = Object.values(store.byDevice).reduce((acc, v) => acc + (Number(v?.focusMinutes) || 0), 0);
-      const sumDays = Object.values(store.days).reduce((acc, v) => acc + (Number(v) || 0), 0);
       store.focusMinutes = Math.max(
         Number(store.focusMinutes) || 0,
         Math.max(0, Math.floor(Number(remoteUsage.focusMinutes) || 0)),
-        sumByDev,
-        sumDays
+        sumByDev
       );
       writeUsageStore(profile.id, store);
       const dayKeys = [...new Set([...(profile.usageDays || []), ...Object.keys(store.days)])].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-400);
