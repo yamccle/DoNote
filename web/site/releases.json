@@ -1,9 +1,9 @@
 {
-  "latestTag": "r193",
-  "latestVersion": "26.1221.003",
+  "latestTag": "r194",
+  "latestVersion": "26.1221.004",
   "latestDate": "2026-12-21",
-  "latestSummary": "仅发布增量补丁（r192 → r193，674 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 DoNote-r193-release.json 与 SHA256SUMS.txt）：多端同步全链路深度加固（8 项实测修复 + Web/Apple 同源补齐）——新增 resolveExistingEncryptedBlob 上传前确定性密文预检（含 DNE2 → 旧 DNE1 回退，0 字…",
-  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r193",
+  "latestSummary": "仅发布增量补丁（r193 → r194，701 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 DoNote-r194-release.json 与 SHA256SUMS.txt）：全端数据完整性深度修护（12 项独立审计缺陷全量清零 + 附件查表 243× 批缓存提速 + 服务端/Web 已同步上线）——服务端与客户端双层加固云端孤儿清理范围（blob-gc-scoped-v2 跨空间…",
+  "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r194",
   "fullBaselineTag": "r172",
   "fullBaselineVersion": "26.1172.0118",
   "fullBaselineUrl": "https://github.com/yamccle/DoNote/releases/tag/r172",
@@ -15,7 +15,7 @@
       "sizeLabel": "1.01 GB",
       "url": "https://github.com/yamccle/DoNote/releases/download/r172/DoNote-Setup-x64-r172.exe",
       "sha256": "96d89741e3605229b338fdc0b9fc4db248087bf9099100584acb54c3186b4000",
-      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1221.003。"
+      "notes": "免管理员权限安装至用户目录，自动建快捷方式；安装后软件内点「检查在线更新」10 秒无损直达 v26.1221.004。"
     },
     "portable": {
       "name": "DoNote-Windows-x64-r172.zip",
@@ -27,10 +27,10 @@
       "notes": "零系统写入，Data/ 与 models/ 全量随目录携带；适合移动硬盘与多机跨环境科研工作流。"
     },
     "patch": {
-      "name": "r192 → r193 (v26.1221.003) 增量补丁",
-      "sizeLabel": "674 KB",
-      "url": "https://github.com/yamccle/DoNote/releases/tag/r193",
-      "notes": "已安装 r172–r192 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
+      "name": "r193 → r194 (v26.1221.004) 增量补丁",
+      "sizeLabel": "701 KB",
+      "url": "https://github.com/yamccle/DoNote/releases/tag/r194",
+      "notes": "已安装 r172–r193 可直接在「设置 → 存储与更新」一键 RSA-2048 验签热升级。"
     }
   }
 }

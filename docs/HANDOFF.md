@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 本地构建、版本标签与发布门禁
-[OUTPUT]: Windows r193 状态和下一版操作指引
+[OUTPUT]: Windows r194 状态和下一版操作指引
 [POS]: 维护者换手说明
 [PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
 -->
@@ -36,7 +36,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 正式最新版 **r193 / 26.1221.003**（`outputs/r193/`，tag `r193` 指向 `cfec652`，以 `r192` 为增量基线生成 674 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。完成多端同步全链路 8 项深度加固（上传前确定性密文预检含 `DNE2 → 旧 DNE1` 回退、Phase 0 密文索引回填 + 批量单次写盘 + 口令错配速错、`onBatchCheckpoint` 远端版本对齐与重试、`localProfileId`/`remoteProfileId` 分离与 `metaEnvelope` 兼容、`409` 合并回写本地、真实网络速率统计、`25.0 GB` 配额与换节点清缓存），并同步修复 Web 端（已热发布至 `app.donote.top`）与 Apple 端同源隐患。
+- 正式最新版 **r194 / 26.1221.004**（`outputs/r194/`，tag `r194` 指向 `f563ccf`，以 `r193` 为增量基线生成 701 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。一次性完成 Codex 独立审查全部 12 项缺陷清零与 243× 查表提速：服务端 + 客户端双层孤儿 GC 范围保护（`blob-gc-scoped-v2`）、上传队列重建与并发检查点合并、新设备首次同步防盲覆元数据（`meta-base-seq-v1`）、同批重复附件缓存复用、1,500 项分批预检、Windows 伴随窗跨用户三道防线、改标题保视频字幕、JSON 空库按 ID/SHA-256 完整恢复、Web 编辑会话不可变快照隔离与 `accepted=0` 冲突留稿及保留富文本 `bodyHtml`、官网发布摘要 5 列解析修复；生产服务端与 `https://app.donote.top` 已同步上线验活，Apple 端 2 项风险与 GC 对齐源码已补齐（待回 Mac 编译验收）。
+- 上一版 **r193 / 26.1221.003**（`outputs/r193/`，tag `r193` 指向 `cfec652`，以 `r192` 为增量基线生成 674 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。完成多端同步全链路 8 项深度加固（上传前确定性密文预检含 `DNE2 → 旧 DNE1` 回退、Phase 0 密文索引回填 + 批量单次写盘 + 口令错配速错、`onBatchCheckpoint` 远端版本对齐与重试、`localProfileId`/`remoteProfileId` 分离与 `metaEnvelope` 兼容、`409` 合并回写本地、真实网络速率统计、`25.0 GB` 配额与换节点清缓存），并同步修复 Web 端（已热发布至 `app.donote.top`）与 Apple 端同源隐患。
 - 上一版 **r192 / 26.1221.002**（`outputs/r192/`，tag `r192` 指向 `4517bfe`，以 `r191` 为增量基线生成 651 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。紧急修复切换同步节点 URL 后 E2EE 密文映射丢失导致全量重传与孤儿 GC 误判 19.60 GB 有效附件的严重缺陷（`computeE2eeScope` 解耦节点 URL、服务端权威索引自动回填、孤儿清理 24 小时宽限期与 fail-closed 防误删门禁）。
 - 上一版 **r191 / 26.1221.001**（`outputs/r191/`，tag `r191` 指向 `5ff35c3`，以 `r190` 为增量基线生成 645 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。新增 `sync-protocol.js` 补齐 `annotation-base-seq-v1` 条件写入、`409` CRDT 合并重试与 `413`/`507` 非循环停传（并补齐 MD 批注重推）；合入 12-19~12-21 合规、三站 `robots.txt` 与数字纸墨交互动效（`web/app/styles/controls.css` 已热发布至 `https://app.donote.top`），修复 3 处 `<12px` 门禁、复合搜索框双圈焦点环与 Spotlight 聚焦外框。
 - 上一版 **r190 / 26.1218.005**（`outputs/r190/`，tag `r190` 指向 `2f9d093`，以 `r188` 为增量基线生成 720 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。上线真·离线网页收藏 Schema v2，并根治微信公众号 `#imgIndex=N` 锚点全量丢图、WebView2 补图拦截与三策略 Referer 自适应、图片 MIME 归一化与魔数嗅探，以及补图/升级后台任务永久卡 5%。已推送 GitHub Release `r190` 并覆盖本机 `H:\DoNote`，Apple 端同步加固 `WebAssetDownloader.swift`（待回 Mac 编译与真机验收）。

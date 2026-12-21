@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r193%20(v26.1221.003)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r193)
+[![Latest Release](https://img.shields.io/badge/Release-r194%20(v26.1221.004)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r194)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,9 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r193`（`v26.1221.003` · 多端同步全链路深度加固 · 上传前确定性密文秒过去重 · 跨端同源修复）
+## 最新版本亮点：`r194`（`v26.1221.004` · 全端数据完整性深度修护 · 12 项审计缺陷全量清零 · 附件查表 243× 提速）
 
-> **[r193 · v26.1221.003](https://github.com/yamccle/DoNote/releases/tag/r193)** 已发布 `r192 → r193` 增量补丁（674 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r192` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r194 · v26.1221.004](https://github.com/yamccle/DoNote/releases/tag/r194)** 已发布 `r193 → r194` 增量补丁（701 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r193` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+
+- **全端数据完整性深度修护与 243× 查表提速（`r194`）**：全面清零独立审查发现的 12 项跨端与本地数据完整性缺陷——服务端与客户端双层加固云端孤儿清理范围（`blob-gc-scoped-v2` 跨空间保护、活跃分片上传与本地回收站保护、`unreferencedAt` 24h 宽限期、空库强制全拉及旧版拒删）；Phase 1 合并后重建上传队列并新增上传中途并发编辑/删除检查点安全合并；新增 `meta-base-seq-v1` 阻断新设备首次同步盲覆云端主题与阅读进度；同批重复附件复用内存缓存且支持本地缺失回源；`/blobs/check` 按 1,500 项自动分批突破 5,000 上限；Windows 伴随窗强绑定原用户、跨窗切用户自动暂存草稿至原用户并关窗，IDB 事务层 `expectedProfileId` 彻底阻断跨用户写入；修复改标题保视频字幕与 JSON 备份按 ID/SHA-256 无损恢复；Web 端实现按会话不可变快照隔离自动保存、`accepted=0` 冲突留稿与正文未改逐字节保留桌面富文本 `bodyHtml`；将 E2EE 附件查表升级为纯内存批缓存（1,000 项查表 `292.2ms → 1.2ms`）并修复官网发布摘要提取门禁。
 
 - **多端同步全链路 8 项深度加固与跨端同源修护（`r193`）**：上传前新增确定性密文预检 `resolveExistingEncryptedBlob`（含 `>= 8 MiB` 文件 `DNE2 → 旧 DNE1` 回退，云端已存在时 0 字节秒过并自动回写自愈服务端 `e2eeBlob`）；将 `hydrateE2eeIndexFromServer` 提前至 Phase 0、支持批量单次 `localStorage` 刷盘并在全量口令解密失败时速错；`onBatchCheckpoint` 自动对齐远端 `updatedAt`/`rev` 并接入取消信号与重试；严格分离 `localProfileId` 与 `remoteProfileId`（兼容存量 `metaEnvelope`）；`409` 批注合并重试同步回写本地库与摘要；分离真实网络速率统计并修复「已跳过」计数横跳、`25.0 GB` 配额兜底与换节点清缓存；同步修补 Web 端（`app.donote.top`）与 Apple 端同源孤儿 GC fail-closed 及 `409` 拉取游标边界。
 
