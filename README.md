@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r191%20(v26.1221.001)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r191)
+[![Latest Release](https://img.shields.io/badge/Release-r192%20(v26.1221.002)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r192)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,9 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r191`（`v26.1221.001` · `annotation-base-seq-v1` 并发批注保护 · `413`/`507` 非循环停传 · 数字纸墨交互精修）
+## 最新版本亮点：`r192`（`v26.1221.002` · 紧急修复切换节点 URL 触发 E2EE 重复上传与误判孤儿附件）
 
-> **[r191 · v26.1221.001](https://github.com/yamccle/DoNote/releases/tag/r191)** 已发布 `r190 → r191` 增量补丁（645 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r190` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r192 · v26.1221.002](https://github.com/yamccle/DoNote/releases/tag/r192)** 已发布 `r191 → r192` 增量补丁（651 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r191` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+
+- **E2EE 密文索引解耦与防误删孤儿 GC 门禁（`r192`）**：修复切换节点地址（如 `http://IP:端口` → `https://域名`）或换机冷启动后本地 `cipherSha256` 映射丢失导致的重复加密上传与误判大量有效云端附件为孤儿的严重缺陷——作用域仅绑定加密口令；在上传与孤儿扫描前自动向服务端零写入回填权威密文指纹；孤儿清理增加 24 小时宽限期并在仍有未解析附件时 fail-closed 拦截删除。
 
 - **批注并发条件写入与存储限额非循环停传（`r191`）**：新增独立协议层 `sync-protocol.js`，全面对齐服务端 `annotation-base-seq-v1` 能力——按空间与批注类型持久化 `serverSeq`/`baseSeq`，遇并发 `409` 自动拉取远端最新修订并做确定性 CRDT 合并后有限重试（同步补齐 Markdown 批注重推）；遇账号配额不足（`413`）或服务器磁盘写入保护（`507`）立即停止重试与剩余队列上传，保留本机原件与已传检查点并给出明确提示（单文件超 `2 GiB` 仍支持跳过继续）；同步合入数字纸墨交互动效与焦点环/字号门禁精修。
 
