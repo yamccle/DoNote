@@ -203,7 +203,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     return true;
   }
 
-  if (await handleBlobRoutes({ req, res, route, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply })) {
+  if (await handleBlobRoutes({ req, res, route, who, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply })) {
     return true;
   }
 
@@ -266,6 +266,8 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         usage: existingSpace.usage || null,
         achievements: existingSpace.achievements || null,
         metaEnvelope: (existingSpace.metaSeq || 0) > sinceSeq ? existingSpace.metaEnvelope : null,
+        metaSeq: existingSpace.metaSeq || 0,
+        metaAccepted: true,
         records: deltaRecords,
         annotations: deltaAnnotations,
         mdAnnotations: deltaMdAnnotations,
@@ -309,10 +311,20 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         lastSeenAt: new Date().toISOString()
       };
 
+      let metaAccepted = true;
       if (input.metaEnvelope && validE2eeEnvelope(input.metaEnvelope.e2ee)) {
         const prevMetaTime = String(space.metaEnvelope?.updatedAt || '');
         const nextMetaTime = String(input.metaEnvelope.updatedAt || new Date().toISOString());
-        if (!space.metaEnvelope || nextMetaTime >= prevMetaTime && JSON.stringify(input.metaEnvelope.e2ee) !== JSON.stringify(space.metaEnvelope.e2ee)) {
+        const hasBaseMetaSeq = Number.isInteger(input.metaEnvelope.baseMetaSeq) && input.metaEnvelope.baseMetaSeq >= 0;
+        const curMetaSeq = space.metaSeq || 0;
+        const canAcceptMeta = !space.metaEnvelope
+          ? (!hasBaseMetaSeq || input.metaEnvelope.baseMetaSeq === curMetaSeq)
+          : (hasBaseMetaSeq
+              ? input.metaEnvelope.baseMetaSeq === curMetaSeq
+              : (sinceSeq > 0 && nextMetaTime >= prevMetaTime));
+        if (!canAcceptMeta) {
+          metaAccepted = false;
+        } else if (!space.metaEnvelope || JSON.stringify(input.metaEnvelope.e2ee) !== JSON.stringify(space.metaEnvelope.e2ee)) {
           space.metaEnvelope = { updatedAt: nextMetaTime, e2ee: input.metaEnvelope.e2ee };
           space.e2eeActive = true;
           space.topics = [];
@@ -539,7 +551,9 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         profile: space.profile || null,
         usage: space.usage || null,
         achievements: space.achievements || null,
-        metaEnvelope: (space.metaSeq || 0) > sinceSeq ? space.metaEnvelope : null,
+        metaEnvelope: ((space.metaSeq || 0) > sinceSeq || !metaAccepted) ? space.metaEnvelope : null,
+        metaSeq: space.metaSeq || 0,
+        metaAccepted,
         records: deltaRecords,
         annotations: deltaAnnotations,
         mdAnnotations: deltaMdAnnotations,

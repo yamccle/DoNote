@@ -12,14 +12,14 @@
 - `workspace-toolbar.css` 布置统一 34px 高度的苹果风幽灵工具栏、紧凑分组毛玻璃菜单与资料库文件夹栏降噪样式。
 - `workspace-layout.css` 布置标题、左侧导航栏、统计条、主页侧栏、全站记录卡片及资料库列表。
 - `categories.js` 为导航和编辑器同步当前工作台的栏目、类型名称与自定义栏目识别色（支持 8 组学术色点挑选与新建栏目自动哈希分配）。
-- `record-editor.js` 提供免选类型直接开写、顶部类型胶囊切换、无标题正文首行推导与 1.5 秒防抖自动保存落库。
+- `record-editor.js` 提供免选类型直接开写、顶部类型胶囊切换、无标题正文首行推导、1.5 秒防抖自动保存落库，以及绑定原用户的编辑会话与跨窗切用户自动暂存草稿关闭表单防护。
 - `plans.js` 提供计划日期和周期字段，切换类型时由编辑器决定是否初始化日期。
 - `rich-text.js` 清洗安全富文本（放行安全站内记录链接与待补齐占位链接）、同步正文纯文本，并提供单行图标工具栏、Markdown 行首即时触发、`/` 斜杠快捷插入菜单与可勾选待办清单。
 - `record-editor.css` 布置类型选择器和记录编辑器。附件与关联资料集中于正文前。
 - `md-preview.js`、`md-preview.css`、`md-annotations-core.js`、`md-annotations.js` 和 `md-annotations.css` 提供 `.md` 附件全屏预览与多色高亮批注：markdown-it + 脚注/任务列表/代码高亮/KaTeX、文档自带目录锚点重映射、分栏编辑与保存回附件、顶栏一键切换 MindBraid 专业思维导图并实时双向同步、划词 6 色高亮与批注气泡（支持点击换色、正文锚点防编辑重定位、右侧可折叠过滤批注栏、一键沉淀研究笔记、导出 Markdown 批注汇总及备份恢复/回收站清理闭环），以及本地图片按附件解析与子 Markdown 内链跳转和返回栈。
 - `library.js` 在展开关联资料时生成候选列表。已选择的资料在收起后继续保留。
 - `reliability.js` 暂存记录草稿、计划日期、归档文件夹和附件，并刷新备份恢复中心的规模健康指标、超限提示与实时进度横幅。
-- `notebook-v2.js` 存取工作台记录与附件，提供跨窗口 `BroadcastChannel('donote-state-sync-v1')` 状态修订同步与 `commitStatePatch` 幂等冲突重试，并为本机备份和云端快照生成同一恢复清单。画廊和索引使用本机附件。打开、单份下载和完整备份可以读取同步附件。
+- `notebook-v2.js` 存取工作台记录与附件，提供跨窗口 `BroadcastChannel('donote-state-sync-v1')` 状态修订同步（含跨窗切用户即时收口旧编辑器与事务层 `expectedProfileId` 校验拦截跨用户写入）、`put()` 按保留附件 ID 合并继承 `videoSubtitles`、`commitStatePatch` 幂等冲突重试，以及空库按唯一 ID 全量还原、增量恢复基于完整字段与 `sha256` 判重的统一备份恢复内核。画廊和索引使用本机附件。打开、单份下载和完整备份可以读取同步附件。
 - `large-backup.js` 读取用户选择的快照目录，并调用统一恢复流程。
 - `workspace-navigation.js` 同步栏目的选中状态、历史、快捷导航焦点，并监听 `data-lang` 将译后栏目名推送至桌面宿主顶栏。
 - `workspace-context-menu.js` 提供工作台菜单和带版本校验的记录移动。
@@ -68,8 +68,8 @@
 - `mindbraid-host.js`、`mindbraid-ui.js`、`mindbraid-host.css` 与懒加载离线产物 `mindbraid-engine.mjs` / `mindbraid-engine.css`（编译自 MIT 协议上游 `Soren-ac/MindBraid v0.1.12`）提供专业单篇 Markdown 思维导图与演说引擎：支持 8 种布局、13 风格 × 14 配色、键盘流编辑双向写回 `.md` 附件、富文本 `bodyHtml` 只读保护与一键生成关联 `.md` 副本、场景模板新建、`.xmind`/`.mmap`/`.mind`/`.md` 导入与多格式导出、快捷演说与保存 Deck 放映、站内双链跳回 DoNote、KaTeX 公式/代码高亮/本地图片渲染、Esc 分层防误关保护及 `profile.mindBraidStore` 备份恢复 UUID 重映射。
 - `notes-studio-host.js`、`notes-studio-popovers.js`、`notes-studio-ui.js`、`notes-studio.css` 与懒加载离线产物 `milkdown-engine.mjs` / `milkdown-engine.css`（编译自 MIT 协议 `@milkdown/crepe@7.23.1`）提供全站沉浸式所见即所得（WYSIWYG）笔记写作台：零语法门槛中文工具栏与 `/` 斜杠菜单、表格/KaTeX 公式/代码块/本地附件图片上传与解析、`[[` 多模态双链（直链笔记/PDF 页码/视频时间戳并自动喂给 `pdf-backlinks.js` 与知识脉络图谱）、大纲/双链/MindBraid 右栏实时分屏联动、复用统一配置的本机 AI 写作助手，以及 `.md` 预览器默认所见即所得编辑升级。
 - `sync-crypto.js` 提供 `window.DoNoteSyncCrypto`，实现零墙钟依赖、满足交换律与幂等性的 PDF / PPT 批注元素级 CRDT 合并、零知识账号认证哈希派生（`deriveWebAuthHash`）及 DNE1/DNE2 端到端加解密协议原语。
-- `sync-protocol.js` 提供 `window.DoNoteSyncProtocol`，统一管理 `annotation-base-seq-v1` 能力检测、按空间与类型持久化的 `serverSeq`/`baseSeq` 映射、`409`/`413`/`507` 错误分类（含 `noRetry` 非循环判定）、批注并发冲突 CRDT 合并有限重试助手、E2EE 密文索引自动从服务端回填与口令错配速错、上传前确定性密文去重预检（含 `DNE2 → 旧 DNE1` 兼容）、防误删孤儿 GC 门禁与检查点版本递进。
-- `sync-transport.js` 提供 `window.DoNoteSyncTransport`，封装全量同步策略、URL 无关口令级 E2EE 密文索引与批量写盘（`rememberE2eeBlobsBatch`）、上传前去重命中（0 字节跳过并隔离真实网络速率统计）、分片断点续传（遇配额 `413` 或磁盘 `507` 立即停传并保留本地原件）、活动日志、零知识登录（`desktop` 90 天会话）/刷新/登出/健康探测、设备下线撤销代理与 401 自动续签重放钩子。
+- `sync-protocol.js` 提供 `window.DoNoteSyncProtocol`，统一管理 `annotation-base-seq-v1` 能力检测、按空间与类型持久化的 `serverSeq`/`baseSeq`/`metaSeq` 映射、`409`/`413`/`507` 错误分类、批注并发冲突 CRDT 合并有限重试、E2EE 密文索引回填、上传前确定性密文预检、全空间与回收站覆盖的防误删孤儿 GC 门禁、Phase 1 后上传队列重建与并发检查点合并，以及首次同步元数据字段级无损合并。
+- `sync-transport.js` 提供 `window.DoNoteSyncTransport`，封装全量同步策略、URL 无关口令级 E2EE 密文索引（带原始字符串缓存与跨窗 `storage` 失效）、1500 项分批 `/blobs/check` 预检、上传前去重命中（0 字节跳过并隔离真实网络速率统计）、分片断点续传（遇配额 `413` 或磁盘 `507` 立即停传并保留本地原件）、活动日志、零知识登录（`desktop` 90 天会话）/刷新/登出/健康探测、设备下线撤销代理与 401 自动续签重放钩子。
 - `sync-auth.js` 提供 `window.DoNoteSyncAuth`，统一管理私有云双模式（账号密码登录 / Bearer 令牌）配置持久化、`desktop` 90 天零知识会话登录/滑动续期/登出、30 天窗口续签、`DEVICE_REVOKED` 熔断清态与单飞 401 自动续签保护。
 - `sync-foundation.js` 提供 `window.DoNoteSync` 的增量记录/批注/附件双向同步引擎（Phase 0 密文索引前置回填、`localProfileId`/`remoteProfileId` 分离与 `metaEnvelope` 兼容解密、PDF/MD 批注 `baseSeq` 条件写入与 `409` 本地回写、`onBatchCheckpoint` 远端版本对齐与重试、`413`/`507` 停传提示、节点切换清缓存与防误删 24h 宽限期孤儿清理），并委托 `sync-auth.js` 获取有效会话连接。
 - `sync-realtime.js` 驱动「设置 → 多端协同」界面（同步健康卡、云端存储水位条、账号密码 / Bearer 令牌双模式连接表单、选择性策略、在线设备列表与远程下线/清理、活动日志与顶栏状态胶囊）。

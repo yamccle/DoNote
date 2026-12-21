@@ -7,7 +7,7 @@
 import { clearMasterKeys } from './crypto.js';
 import { wipeBlobCache } from './blob-cache.js';
 import { abortActivePreview } from './att-preview.js';
-import { clearDocAutoSaveTimer, createDocumentController } from './doc-stage.js';
+import { clearDocAutoSaveTimer, clearEditDrafts, createDocumentController } from './doc-stage.js';
 import { closeAllModals, closeModal, openSpotlight, openStorageModal } from './workspace-modals.js';
 import {
   clearStoredSession,
@@ -194,6 +194,7 @@ function renderChrome() {
 
 function openRecordTab(recordId, startEditing = false) {
   if (!recordId) return;
+  docCtrl.flushBeforeLeave();
   if (!state.openTabs.includes(recordId)) state.openTabs.push(recordId);
   state.activeTabId = recordId;
   state.editingId = startEditing ? recordId : '';
@@ -203,6 +204,7 @@ function openRecordTab(recordId, startEditing = false) {
 }
 
 function openListView({ type = 'all', folder = '' }) {
+  docCtrl.flushBeforeLeave();
   if (state.filterType !== type || state.filterFolder !== folder) state.listQuery = '';
   state.filterType = type;
   state.filterFolder = folder;
@@ -224,6 +226,7 @@ function discardUnsavedDraft(tabId) {
 }
 
 function closeTab(tabId) {
+  if (state.editingId === tabId) docCtrl.flushBeforeLeave({ persist: !state.records.find((r) => r.id === tabId)?._isDraft });
   discardUnsavedDraft(tabId);
   state.openTabs = state.openTabs.filter((id) => id !== tabId);
   if (state.editingId === tabId) state.editingId = '';
@@ -416,6 +419,7 @@ function renderAll() {
 }
 
 function createNewRecord(type = 'journal') {
+  docCtrl.flushBeforeLeave();
   const today = new Date().toISOString().slice(0, 10);
   const draft = {
     id: 'web-' + crypto.randomUUID().slice(0, 12),
@@ -512,6 +516,8 @@ async function bootSession(client, opts = {}) {
 }
 
 async function lockAndWipe() {
+  docCtrl.flushBeforeLeave({ persist: false });
+  clearEditDrafts();
   clearDocAutoSaveTimer();
   closeAllModals();
   abortActivePreview(true);
@@ -630,12 +636,12 @@ function wireEvents() {
     const closeTabBtn = e.target.closest('[data-close-tab]');
     if (closeTabBtn) { e.stopPropagation(); closeTab(closeTabBtn.dataset.closeTab); return; }
     const tabPill = e.target.closest('[data-tab-id]');
-    if (tabPill) { state.activeTabId = tabPill.dataset.tabId; state.editingId = ''; state.activeAttKey = ''; renderAll(); return; }
+    if (tabPill) { docCtrl.flushBeforeLeave(); state.activeTabId = tabPill.dataset.tabId; state.editingId = ''; state.activeAttKey = ''; renderAll(); return; }
     const nav = e.target.closest('[data-nav]');
     if (nav) {
       const val = nav.dataset.nav;
       if (window.innerWidth <= 780) setSidebarCollapsed(true);
-      if (val === 'home') { state.activeTabId = 'home'; state.editingId = ''; state.activeAttKey = ''; renderAll(); }
+      if (val === 'home') { docCtrl.flushBeforeLeave(); state.activeTabId = 'home'; state.editingId = ''; state.activeAttKey = ''; renderAll(); }
       else if (val.startsWith('type:')) openListView({ type: val.slice(5) });
       else if (val.startsWith('folder:')) openListView({ folder: val.slice(7) });
       return;

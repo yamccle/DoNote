@@ -57,11 +57,28 @@ function clearEmergencyDraftSync(profileId,maxSavedAt){
   if(existing&&existing.savedAt<=maxSavedAt)localStorage.removeItem(keyName);
  }catch{}
 }
-function captureEditorDraft(){
+function captureEditorDraft(overrideProfileId){
+ const targetProfileId=overrideProfileId||(typeof editorProfileId==='string'&&editorProfileId)||appState.activeId;
+ const targetProfile=appState?.profiles?.find(p=>p.id===targetProfileId);
+ const targetRecords=targetProfile?.records||records;
  const fields={};
  for(const id of ['type','date','status','title','reference','url','tagsInput','author','journalKind','issueTrack',
   'recordFolder','planTrack','planPeriod','planStart','planEnd'])fields[id]=$(id).value;
- return {profileId:appState.activeId,editing,baseUpdatedAt:records.find(n=>n.id===editing)?.updatedAt||null,fields,bodyHtml:getRichHtml(),pinned:$('pinned').checked,attachments:structuredClone(draftAttachments),files:[...stagedFiles].map(([id,blob])=>({id,blob})),relatedResources:[...selectedResourceLinks],savedAt:new Date().toISOString()};
+ return {profileId:targetProfileId,editing,baseUpdatedAt:targetRecords.find(n=>n.id===editing)?.updatedAt||null,fields,bodyHtml:getRichHtml(),pinned:$('pinned').checked,attachments:structuredClone(draftAttachments),files:[...stagedFiles].map(([id,blob])=>({id,blob})),relatedResources:[...selectedResourceLinks],savedAt:new Date().toISOString()};
+}
+function saveDraftSnapshotNow(snapshot){
+ if(!snapshot||!snapshot.profileId||!database)return draftQueue;
+ draftQueue=draftQueue.catch(()=>{}).then(async()=>{
+  const tx=database.transaction('workspace','readwrite'),done=transactionDone(tx),store=tx.objectStore('workspace');
+  const state=store.get('state');let exists=false;
+  state.onsuccess=()=>{
+   exists=state.result?.profiles.some(profile=>profile.id===snapshot.profileId);
+   if(exists)store.put(snapshot,draftStorageKey(snapshot.profileId));
+  };
+  await done;
+  if(exists)clearEmergencyDraftSync(snapshot.profileId,snapshot.savedAt);
+ }).catch(()=>{});
+ return draftQueue;
 }
 function draftSignature(d){return JSON.stringify({editing:d.editing,fields:d.fields,bodyHtml:d.bodyHtml,pinned:d.pinned,attachments:d.attachments,relatedResources:d.relatedResources})}
 function beginDraftSession(){clearTimeout(draftTimer);draftSnapshot=null;draftDirty=false;draftGeneration++;draftBaseline=draftSignature(captureEditorDraft());$('saveHint').textContent='草稿自动暂存'}
@@ -93,9 +110,10 @@ async function flushEditorDraft(){
  await saveDraftNow();
  return !draftDirty;
 }
-async function clearSavedDraft(){
- draftGeneration++;clearTimeout(draftTimer);draftSnapshot=null;draftDirty=false;clearEmergencyDraftSync(appState.activeId);await draftQueue;
- try{const tx=database.transaction('workspace','readwrite'),done=transactionDone(tx);tx.objectStore('workspace').delete(draftStorageKey(appState.activeId));await done}catch(e){toast('记录已保存；旧草稿清理失败，可忽略旧草稿')}
+async function clearSavedDraft(targetProfileId=appState.activeId){
+ const pid=targetProfileId||appState.activeId;
+ draftGeneration++;clearTimeout(draftTimer);draftSnapshot=null;draftDirty=false;clearEmergencyDraftSync(pid);await draftQueue;
+ try{const tx=database.transaction('workspace','readwrite'),done=transactionDone(tx);tx.objectStore('workspace').delete(draftStorageKey(pid));await done}catch(e){toast('记录已保存；旧草稿清理失败，可忽略旧草稿')}
 }
 async function loadLatestCombinedDraft(profileId){
  const idbDraft=database?await reqResult(database.transaction('workspace').objectStore('workspace').get(draftStorageKey(profileId))):null;

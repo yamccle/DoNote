@@ -186,6 +186,9 @@ async function testBaseSeqAndStorageLimits() {
     window: win, crypto: globalThis.crypto, localStorage: win.localStorage,
     structuredClone: globalThis.structuredClone, TextEncoder, TextDecoder,
     Uint8Array, Array, Map, Set, Object, String, Number, Boolean, JSON, Math, Date,
+    setTimeout, clearTimeout, AbortController, AbortSignal,
+    fetch: (...a) => ctx.mockFetch(...a),
+    mockFetch: () => { throw new Error('unexpected fetch'); },
     btoa: s => Buffer.from(s, 'binary').toString('base64'),
     atob: s => Buffer.from(s, 'base64').toString('binary')
   };
@@ -274,6 +277,9 @@ async function testE2eeScopeAndSafeOrphanGc() {
     window: win, crypto: globalThis.crypto, localStorage: win.localStorage,
     structuredClone: globalThis.structuredClone, TextEncoder, TextDecoder,
     Uint8Array, Array, Map, Set, Object, String, Number, Boolean, JSON, Math, Date,
+    setTimeout, clearTimeout, AbortController, AbortSignal,
+    fetch: (...a) => ctx.mockFetch(...a),
+    mockFetch: () => { throw new Error('unexpected fetch'); },
     btoa: s => Buffer.from(s, 'binary').toString('base64'),
     atob: s => Buffer.from(s, 'base64').toString('binary')
   };
@@ -392,10 +398,201 @@ async function testE2eeScopeAndSafeOrphanGc() {
   assert.equal(lsWrites, 1, 'Batch persist must flush localStorage exactly once');
   assert.equal(trans.getE2eeBlobMeta('scope-batch', '1'.repeat(64))?.format, 'DNE2');
   assert.equal(trans.getE2eeBlobMeta('scope-batch', '3'.repeat(64))?.cipherSha256, '4'.repeat(64));
+
+  // 9. r194-01: Empty local DB + remote E2EE record & local trash protection
+  const trashSha = 'f'.repeat(64);
+  const trashCipher = '9'.repeat(64);
+  trans.rememberE2eeBlob(scopeHttps, trashSha, trashCipher, '');
+  let emptyPulls = 0;
+  const emptySafe = await proto.collectLiveBlobHashesSafe({
+    records: [],
+    trashRecords: [{ id: 'rec-trash', attachments: [{ id: 'att-t', sha256: trashSha }] }],
+    passphrase: pass,
+    transport: trans,
+    scopeKey: scopeHttps,
+    profileId: 'prof-main',
+    cryptoApi,
+    pullFullDelta: async () => { emptyPulls++; return { cursor: 12, records: [sealedRemote] }; }
+  });
+  assert.equal(emptyPulls, 1, 'Empty local library must still force pullFullDelta during GC');
+  assert.equal(emptySafe.unresolvedCount, 0);
+  assert.equal(emptySafe.expectedCursors['prof-main'], 12);
+  assert.ok(emptySafe.liveHashes.includes(cipherSha), 'Must protect unpulled remote E2EE attachment');
+  assert.ok(emptySafe.liveHashes.includes(trashCipher), 'Must protect local trash attachment');
+
+  // 10. r194-02: Checkpoint concurrent merge preserves remote edits, drops removed attachments, and never resurrects deleted records
+  const pushedPayloads = [];
+  const appliedLocal = [];
+  const attSha = '7'.repeat(64);
+  const attCipher = '8'.repeat(64);
+  const uploadedByPlain = new Map([[attSha, { v: 1, cipherSha256: attCipher }]]);
+  const remoteMetaById = new Map([['r-edit', { updatedAt: '2026-12-21T01:00:00.000Z', rev: 2 }]]);
+  const localMap = new Map([
+    ['r-edit', { id: 'r-edit', title: 'OLD', body: 'OLD', updatedAt: '2026-12-21T01:00:00.000Z', syncMeta: { rev: 1 }, attachments: [{ id: 'a1', sha256: attSha }] }],
+    ['r-del', { id: 'r-del', title: 'DEL', body: 'DEL', updatedAt: '2026-12-21T01:00:00.000Z', syncMeta: { rev: 1 }, attachments: [{ id: 'a2', sha256: attSha }] }]
+  ]);
+  const pushedDigests = {};
+  const cpOut = await proto.mergeAndCommitCheckpointBatch({
+    ids: ['r-edit', 'r-del'],
+    uploadedByPlain,
+    getCursor: () => 5,
+    pullOnlyDelta: async () => ({
+      cursor: 7,
+      records: [{ id: 'r-edit', title: 'REMOTE-NEW', body: 'REMOTE-NEW', updatedAt: '2026-12-21T02:00:00.000Z', syncMeta: { rev: 3, deviceId: 'other' }, attachments: [{ id: 'a1', sha256: attSha }] }],
+      tombstones: [{ id: 'r-del', deletedAt: '2026-12-21T02:05:00.000Z', seq: 7 }]
+    }),
+    pushRecordsDelta: async sealed => { pushedPayloads.push(...sealed); return { cursor: 8, records: [], annotations: [], mdAnnotations: [], tombstones: [] }; },
+    getLocalRecord: id => localMap.get(id) || null,
+    applyRemoteUpdates: async payload => appliedLocal.push(payload),
+    remoteMetaById,
+    useE2ee: false,
+    passphrase: '',
+    cryptoApi,
+    scopeKey: '',
+    transport: trans,
+    deviceId: 'win-dev',
+    isProfileActive: () => true,
+    recordDigest: r => r.id + ':' + r.title,
+    pushedDigests
+  });
+  assert.equal(cpOut.cursor, 8);
+  assert.equal(pushedPayloads.length, 1, 'Deleted record must not be resurrected by checkpoint');
+  assert.equal(pushedPayloads[0].title, 'REMOTE-NEW', 'Checkpoint must preserve concurrent remote body/title');
+  assert.equal(pushedPayloads[0].attachments[0].e2eeBlob?.cipherSha256, attCipher, 'Checkpoint must merge e2eeBlob into kept attachment');
+  assert.deepEqual([...appliedLocal[0].deleteIds], ['r-del'], 'Concurrent deletion must propagate locally');
+
+  // 11. r194-05: hasLocalOnlyMetaForInitialMerge distinguishes empty default device vs real local edits
+  const emptySnap = proto.buildMetaSnapshot({ name: '默认用户', role: '', topics: ['文献精读', '核心方法'], folders: [], reading: {} });
+  assert.equal(proto.hasLocalOnlyMetaForInitialMerge(emptySnap, { topics: ['fixtureTopic'], folders: [], reading: { f: { page: 7, lastOpened: '2026-10-01T00:00:00Z' } } }), false);
+  const richSnap = proto.buildMetaSnapshot({ name: '默认用户', role: '', topics: ['文献精读', 'CustomTopic'], folders: [], reading: { f2: { page: 3, lastOpened: '2026-12-21T00:00:00Z' } } });
+  assert.equal(proto.hasLocalOnlyMetaForInitialMerge(richSnap, { topics: ['fixtureTopic'], folders: [], reading: {} }), true);
+
+  // 12. r195-07: checkMissingBlobsBatched splits 4999 / 5000 / 5001 / 10001 hashes safely and aborts cleanly on mid-batch failure
+  const makeHashes = n => Array.from({ length: n }, (_, i) => (i + 1).toString(16).padStart(64, '0'));
+  for (const count of [4999, 5000, 5001, 10001]) {
+    const batchSizes = [];
+    ctx.mockFetch = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.ok(body.hashes.length <= 5000, 'Every /blobs/check batch must stay <= 5000');
+      batchSizes.push(body.hashes.length);
+      const data = { missing: [body.hashes[0]] };
+      return { ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) };
+    };
+    const missing = await trans.checkMissingBlobsBatched('https://mock.invalid', 'tok', 'p1', makeHashes(count));
+    assert.equal(batchSizes.reduce((a, b) => a + b, 0), count);
+    assert.equal(missing.size, batchSizes.length, `Must merge missing hashes across all batches for n=${count}`);
+  }
+  let callsBeforeFail = 0;
+  ctx.mockFetch = async (_url, _init) => {
+    callsBeforeFail++;
+    if (callsBeforeFail >= 2) {
+      const errObj = { error: 'mid-batch-fail' };
+      return { ok: false, status: 400, json: async () => errObj, text: async () => JSON.stringify(errObj) };
+    }
+    return { ok: true, status: 200, json: async () => ({ missing: [] }), text: async () => JSON.stringify({ missing: [] }) };
+  };
+  await assert.rejects(
+    () => trans.checkMissingBlobsBatched('https://mock.invalid', 'tok', 'p1', makeHashes(3500)),
+    err => err.message.includes('mid-batch-fail')
+  );
+
+  // 13. Perf lookup cache invalidates when external localStorage value changes
+  const extPlain = '5'.repeat(64);
+  const extCipher1 = '6'.repeat(64);
+  const extCipher2 = '7'.repeat(64);
+  trans.rememberE2eeBlob('scope-cache', extPlain, extCipher1, '');
+  assert.equal(trans.getE2eeBlobMeta('scope-cache', extPlain)?.cipherSha256, extCipher1);
+  const mutated = JSON.parse(win.localStorage.getItem('donote-e2ee-blob-map-v1'));
+  mutated['scope-cache'][extPlain] = extCipher2;
+  win.localStorage.setItem('donote-e2ee-blob-map-v1', JSON.stringify(mutated));
+  trans.invalidateE2eeBlobCache();
+  assert.equal(trans.getE2eeBlobMeta('scope-cache', extPlain)?.cipherSha256, extCipher2, 'Cache must reload after invalidation');
+}
+
+async function testServerGcAndMetaGuards() {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'donote-r194-srv-'));
+  const syncStore = await createSyncStore(tempDir);
+  const oldIso = new Date(Date.now() - 48 * 3600_000).toISOString();
+  const recentIso = new Date().toISOString();
+  const shaLiveB = '1'.repeat(64);
+  const shaOrphan = '2'.repeat(64);
+  const shaUnrefRecent = '3'.repeat(64);
+  const shaUploading = '4'.repeat(64);
+  const state = {
+    syncSpaces: {
+      'space-A': { profileId: 'space-A', cursor: 2, records: {}, recordSeq: {}, tombstones: {}, devices: {} },
+      'space-B': { profileId: 'space-B', cursor: 3, records: { 'rec-b': { id: 'rec-b', updatedAt: oldIso, e2ee: { v: 1, salt: 's', iv: 'i', ct: 'cipher' } } }, recordSeq: { 'rec-b': 3 }, tombstones: {}, devices: {} }
+    },
+    syncBlobs: {
+      [shaLiveB]: { sha256: shaLiveB, size: 100, storedAt: oldIso, owners: { 'local-owner': true } },
+      [shaOrphan]: { sha256: shaOrphan, size: 200, storedAt: oldIso, owners: { 'local-owner': true } },
+      [shaUnrefRecent]: { sha256: shaUnrefRecent, size: 300, storedAt: oldIso, unreferencedAt: recentIso, owners: { 'local-owner': true } },
+      [shaUploading]: { sha256: shaUploading, size: 400, storedAt: oldIso, owners: { 'local-owner': true } }
+    }
+  };
+  const uploadSessionDir = path.join(syncStore.syncDir, 'uploads', 'a'.repeat(32));
+  await fs.mkdir(uploadSessionDir, { recursive: true });
+  await fs.writeFile(path.join(uploadSessionDir, 'meta.json'), JSON.stringify({ sha256: shaUploading }));
+
+  const callRoute = async (route, body, who = { role: 'owner' }) => {
+    let replyData;
+    await handleSyncV1({
+      req: { method: 'POST', headers: {} }, res: {}, url: new URL('http://127.0.0.1' + route), route, who,
+      owner: () => {}, fail: (msg, status = 400) => Object.assign(new Error(msg), { status }),
+      identifier: s => typeof s === 'string' && s.length > 0, bounded: (s, n) => typeof s === 'string' && s.length <= n,
+      jsonBody: async () => body, transact: async fn => fn(state), getState: () => state, log: () => {}, syncStore,
+      reply: data => { replyData = data; }
+    });
+    return replyData;
+  };
+
+  try {
+    // 1. Uncovered E2EE space-B -> dryRun blocked & real delete rejected with 409
+    const dryBlocked = await callRoute('/api/sync/v1/blobs/gc', { liveHashes: [], dryRun: true, graceHours: 24, coveredProfiles: ['space-A'], expectedCursors: { 'space-A': 2 } });
+    assert.equal(dryBlocked.blocked, true);
+    assert.equal(dryBlocked.reclaimableCount, 0);
+    await assert.rejects(() => callRoute('/api/sync/v1/blobs/gc', { liveHashes: [], dryRun: false, graceHours: 24 }), err => err.status === 409);
+
+    // 2. Stale cursor -> blocked
+    const staleCursor = await callRoute('/api/sync/v1/blobs/gc', { liveHashes: [shaLiveB], dryRun: true, graceHours: 24, coveredProfiles: ['space-A', 'space-B'], expectedCursors: { 'space-A': 2, 'space-B': 1 } });
+    assert.equal(staleCursor.blocked, true);
+
+    // 3. Complete valid scope -> protects shaLiveB, shaUploading, shaUnrefRecent; reclaims only shaOrphan
+    const fullDry = await callRoute('/api/sync/v1/blobs/gc', { liveHashes: [shaLiveB], dryRun: true, graceHours: 24, coveredProfiles: ['space-A', 'space-B'], expectedCursors: { 'space-A': 2, 'space-B': 3 } });
+    assert.equal(fullDry.blocked, false);
+    assert.equal(fullDry.reclaimableCount, 1);
+    assert.equal(fullDry.reclaimableBytes, 200);
+
+    const fullDel = await callRoute('/api/sync/v1/blobs/gc', { liveHashes: [shaLiveB], dryRun: false, graceHours: 24, coveredProfiles: ['space-A', 'space-B'], expectedCursors: { 'space-A': 2, 'space-B': 3 } });
+    assert.equal(fullDel.deletedCount, 1);
+    assert.equal(Boolean(state.syncBlobs[shaOrphan]), false);
+    assert.equal(Boolean(state.syncBlobs[shaLiveB]), true);
+    assert.equal(Boolean(state.syncBlobs[shaUnrefRecent]), true);
+    assert.equal(Boolean(state.syncBlobs[shaUploading]), true);
+
+    // 4. Server metaEnvelope guard: sinceSeq=0 cannot blind-overwrite existing cloud metaEnvelope
+    const env1 = { v: 1, salt: 's1', iv: 'i1', ct: 'cloud-meta-v1' };
+    const env2 = { v: 1, salt: 's2', iv: 'i2', ct: 'empty-client-overwrite' };
+    const env3 = { v: 1, salt: 's3', iv: 'i3', ct: 'merged-meta-v2' };
+    const r1 = await callRoute('/api/sync/v1/delta', { profileId: 'space-M', deviceId: 'dev1', deviceName: 'D1', sinceSeq: 0, metaEnvelope: { updatedAt: '2026-10-01T00:00:00Z', e2ee: env1 } });
+    assert.equal(r1.metaAccepted, true);
+    assert.equal(r1.metaSeq, 1);
+
+    const r2 = await callRoute('/api/sync/v1/delta', { profileId: 'space-M', deviceId: 'dev2', deviceName: 'D2', sinceSeq: 0, metaEnvelope: { updatedAt: '2026-12-21T00:00:00Z', e2ee: env2 } });
+    assert.equal(r2.metaAccepted, false, 'sinceSeq=0 must not blind-overwrite existing cloud metaEnvelope');
+    assert.deepEqual(r2.metaEnvelope.e2ee, env1, 'Server must return original cloud metaEnvelope');
+
+    const r3 = await callRoute('/api/sync/v1/delta', { profileId: 'space-M', deviceId: 'dev2', deviceName: 'D2', sinceSeq: 1, metaEnvelope: { updatedAt: '2026-12-21T00:01:00Z', baseMetaSeq: 1, e2ee: env3 } });
+    assert.equal(r3.metaAccepted, true, 'Merged meta with matching baseMetaSeq must succeed');
+    assert.deepEqual(state.syncSpaces['space-M'].metaEnvelope.e2ee, env3);
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
 }
 
 await testDeterministicIdempotentCrdt();
 await testCrossAccountBlobIsolation();
 await testBaseSeqAndStorageLimits();
 await testE2eeScopeAndSafeOrphanGc();
-console.log('PASS test-sync-and-crdt: CRDT + 403 isolation + baseSeq-409 + 413/507 + URL-independent E2EE GC guard verified');
+await testServerGcAndMetaGuards();
+console.log('PASS test-sync-and-crdt: CRDT + 403 isolation + baseSeq-409 + 413/507 + r194 GC/checkpoint/meta guards verified');

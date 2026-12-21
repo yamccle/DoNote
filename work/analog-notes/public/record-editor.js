@@ -12,7 +12,7 @@ const recordTypePicker=$('recordTypePicker');
 const recordTypeChoices=$('recordTypeChoices');
 const editorTypePills=$('editorTypePills');
 const referenceRecordType=type=>type==='paper'||type==='resource';
-let editorRecordType, defaultRecordBody, planFieldsInitialized, autoSaveTimer, editorBaselineSig='';
+let editorRecordType, defaultRecordBody, planFieldsInitialized, autoSaveTimer, editorBaselineSig='', editorProfileId=null, editorBaseRev=0;
 const editorTypeFields=new Map();
 const editorFolders=new Map();
 
@@ -109,6 +109,8 @@ function openEditor(type='paper',note=null){
  discardMinimizedWorkspaceDialog('editor');
  if(!statusOptions[type])type=defaultRecordType();
  editing=note?.id||null;
+ editorProfileId=appState.activeId;
+ editorBaseRev=Number(note?.syncMeta?.rev||0);
  recordForm.reset();
  for(const id of ['editorMetadata','editorResources','editorFormatting'])$(id).open=false;
  $('type').value=note?.type||type;
@@ -150,6 +152,12 @@ function openEditor(type='paper',note=null){
 }
 
 function buildEditorNote({allowAutoTitle=true}={}){
+ const boundProfileId=editorProfileId||appState.activeId;
+ if(boundProfileId!==appState.activeId){
+  const err=new Error('当前用户已切换，未向新用户写入记录。');
+  err.code='PROFILE_CHANGED';
+  throw err;
+ }
  syncRichBody();
  const type=$('type').value;
  const previous=records.find(record=>record.id===editing);
@@ -216,7 +224,8 @@ function hasSubstantiveEditorChange(){
 
 async function autoSaveRecord(){
  clearTimeout(autoSaveTimer);
- if(busy||!ready||!editorDialog.open||!hasSubstantiveEditorChange())return false;
+ if(busy||!ready||!editorDialog.open||!editorProfileId||editorProfileId!==appState.activeId||!hasSubstantiveEditorChange())return false;
+ const targetProfileId=editorProfileId;
  let built;
  try{
   built=buildEditorNote({allowAutoTitle:true});
@@ -229,18 +238,19 @@ async function autoSaveRecord(){
   const {note,previous}=built;
   const deletions=(previous?.attachments||[])
    .filter(attachment=>!draftAttachments.some(draft=>draft.id===attachment.id))
-   .map(attachment=>fileKey(appState.activeId,attachment.id));
-  const writes=[...stagedFiles].map(([id,blob])=>({key:fileKey(appState.activeId,id),blob}));
-  await put(note,writes,deletions);
+   .map(attachment=>fileKey(targetProfileId,attachment.id));
+  const writes=[...stagedFiles].map(([id,blob])=>({key:fileKey(targetProfileId,id),blob}));
+  await put(note,writes,deletions,{expectedProfileId:targetProfileId});
   editing=note.id;
+  editorBaseRev=Number(note?.syncMeta?.rev||editorBaseRev+1);
   rememberLastRecordType(note.type);
   stagedFiles.clear();
   defaultRecordBody=null;
   if(!$('title').value.trim()&&note.title)$('title').value=note.title;
   $('editorTitle').textContent='编辑记录';
-  await clearSavedDraft();
+  await clearSavedDraft(targetProfileId);
   beginDraftSession();
-  editorBaselineSig=draftSignature(captureEditorDraft());
+  editorBaselineSig=draftSignature(captureEditorDraft(targetProfileId));
   if(!editorDialog.open)render();
   else window.__donoteEditorNeedsRender=true;
   const hhmm=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
@@ -248,7 +258,7 @@ async function autoSaveRecord(){
   $('formMessage').textContent='';
   return true;
  }catch(error){
-  $('saveHint').textContent='自动保存暂缓，可手动点击保存';
+  $('saveHint').textContent=error?.code==='PROFILE_CHANGED'?'用户已切换，自动保存已中止':'自动保存暂缓，可手动点击保存';
   return false;
  }finally{
   busy=false;
@@ -257,7 +267,7 @@ async function autoSaveRecord(){
 
 function scheduleEditorAutoSave(){
  clearTimeout(autoSaveTimer);
- if(!ready||!editorDialog.open||busy)return;
+ if(!ready||!editorDialog.open||busy||!editorProfileId||editorProfileId!==appState.activeId)return;
  if(!hasSubstantiveEditorChange())return;
  autoSaveTimer=setTimeout(()=>{void autoSaveRecord()},1500);
 }
@@ -266,17 +276,25 @@ async function saveRecordEditor(event){
  event.preventDefault();
  clearTimeout(autoSaveTimer);
  if(busy)return;
+ if(!editorProfileId||editorProfileId!==appState.activeId){
+  $('formMessage').textContent='当前用户已切换，已阻止向其他用户保存。请切回原用户恢复草稿。';
+  if(editorDialog.open)editorDialog.close();
+  editorProfileId=null;
+  return;
+ }
+ const targetProfileId=editorProfileId;
  busy=true;
  $('saveBtn').disabled=true;
  try{
   const {note,previous}=buildEditorNote({allowAutoTitle:true});
   const deletions=(previous?.attachments||[])
    .filter(attachment=>!draftAttachments.some(draft=>draft.id===attachment.id))
-   .map(attachment=>fileKey(appState.activeId,attachment.id));
-  const writes=[...stagedFiles].map(([id,blob])=>({key:fileKey(appState.activeId,id),blob}));
-  await put(note,writes,deletions);
+   .map(attachment=>fileKey(targetProfileId,attachment.id));
+  const writes=[...stagedFiles].map(([id,blob])=>({key:fileKey(targetProfileId,id),blob}));
+  await put(note,writes,deletions,{expectedProfileId:targetProfileId});
   rememberLastRecordType(note.type);
-  await clearSavedDraft();
+  await clearSavedDraft(targetProfileId);
+  editorProfileId=null;
   editorDialog.close();
   stagedFiles.clear();
   render();
@@ -292,13 +310,33 @@ async function saveRecordEditor(event){
 async function closeRecordEditor(){
  clearTimeout(autoSaveTimer);
  if(busy)return;
- if(hasSubstantiveEditorChange()){
+ if(editorProfileId&&editorProfileId===appState.activeId&&hasSubstantiveEditorChange()){
   const saved=await autoSaveRecord();
   if(!saved&&!await flushEditorDraft()){toast('草稿尚未保存，请先保存记录。');return}
  }
  if(!busy&&editorDialog.open)editorDialog.close();
+ editorProfileId=null;
  if(window.__donoteEditorNeedsRender){window.__donoteEditorNeedsRender=false;render();}
 }
+
+window.handleExternalProfileSwitch=function handleExternalProfileSwitch(prevProfileId,nextProfileId){
+ clearTimeout(autoSaveTimer);
+ if(!editorDialog.open||!editorProfileId||editorProfileId===nextProfileId)return;
+ const originProfileId=editorProfileId||prevProfileId;
+ try{
+  if(hasSubstantiveEditorChange()){
+   const snap=captureEditorDraft(originProfileId);
+   writeEmergencyDraftSync(snap);
+   if(typeof saveDraftSnapshotNow==='function')void saveDraftSnapshotNow(snap);
+  }
+ }catch{}
+ editorProfileId=null;
+ editing=null;
+ stagedFiles.clear();
+ window.__donoteEditorNeedsRender=false;
+ editorDialog.close();
+ toast('其他窗口已切换用户，原编辑草稿已暂存至原用户并关闭表单。');
+};
 
 $('type').onchange=()=>{
  const type=$('type').value;

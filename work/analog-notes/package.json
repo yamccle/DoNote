@@ -13,6 +13,8 @@
   },
   "devDependencies": {
     "eslint": "9.39.4",
+    "fflate": "0.8.2",
+    "playwright": "1.62.1",
     "typescript": "5.9.3"
   }
 }

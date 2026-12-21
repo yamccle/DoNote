@@ -54,6 +54,21 @@ assert.equal(
   latest.version,
   `web/site/releases.json latestVersion (${siteReleases.latestVersion}) != runtime-lock.json (${latest.version}); run: node tools/sync-site-release.mjs`
 );
+assert.match(siteReleases.latestDate || '', /^\d{4}-\d{2}-\d{2}$/, 'web/site/releases.json latestDate must be YYYY-MM-DD');
+assert.ok(
+  typeof siteReleases.latestSummary === 'string' && siteReleases.latestSummary.trim().length > 0,
+  'web/site/releases.json latestSummary must be non-empty'
+);
+assert.notEqual(
+  siteReleases.latestSummary.trim(),
+  siteReleases.latestDate,
+  'web/site/releases.json latestSummary must not equal latestDate'
+);
+assert.doesNotMatch(
+  siteReleases.latestSummary.trim(),
+  /^\d{4}-\d{2}-\d{2}$/,
+  'web/site/releases.json latestSummary must describe the release, not a bare ISO date'
+);
 const siteHtml = readFileSync(path.join(repoRoot, 'web/site/index.html'), 'utf8');
 assert.ok(
   siteHtml.includes(`/releases/tag/${latest.revision}`) && siteHtml.includes(`v${latest.version}`),

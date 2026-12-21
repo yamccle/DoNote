@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收经过管理令牌鉴权的 HTTP 请求、持久化状态目录与原子事务函数。
- * [OUTPUT]: 提供 handleSyncV1，实现 /status、/events(SSE 实时推送)、/blobs/check、/blobs/:sha256 与 /delta（含 PDF/PPT 批注合并与 E2EE 密文信封）。
+ * [OUTPUT]: 提供 handleSyncV1，实现 /status、/events(SSE 实时推送)、/blobs/check、/blobs/:sha256、安全范围 /blobs/gc 与 /delta（含 PDF/PPT 批注合并、E2EE 密文信封、metaEnvelope baseMetaSeq 与首拉防盲覆保护）。
  * [POS]: 多端在线工作台服务端同步层，支持零信任端到端加密信封存储、批注级细粒度合并与密文冲突留存、条件写入与变更广播。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -156,7 +156,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     reply({
       ok: true,
       protocol: PROTOCOL_VERSION,
-      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'sharded-cas-v1', 'device-revoke-v1', 'annotation-base-seq-v1'],
+      capabilities: ['delta-v1', 'crdt-annotations', 'md-annotations-v1', 'reading-v1', 'sse-events', 'e2ee-v1', 'chunked-uploads-v1', 'blob-gc-v1', 'blob-gc-scoped-v2', 'sharded-cas-v1', 'device-revoke-v1', 'annotation-base-seq-v1', 'meta-base-seq-v1'],
       profileId,
       cursor: space?.cursor || 0,
       recordCount: Object.keys(space?.records || {}).length,
@@ -216,7 +216,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
     return true;
   }
 
-  if (await handleBlobRoutes({ req, res, route, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply })) {
+  if (await handleBlobRoutes({ req, res, route, who, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply })) {
     return true;
   }
 
@@ -279,6 +279,8 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         usage: existingSpace.usage || null,
         achievements: existingSpace.achievements || null,
         metaEnvelope: (existingSpace.metaSeq || 0) > sinceSeq ? existingSpace.metaEnvelope : null,
+        metaSeq: existingSpace.metaSeq || 0,
+        metaAccepted: true,
         records: deltaRecords,
         annotations: deltaAnnotations,
         mdAnnotations: deltaMdAnnotations,
@@ -322,10 +324,20 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         lastSeenAt: new Date().toISOString()
       };
 
+      let metaAccepted = true;
       if (input.metaEnvelope && validE2eeEnvelope(input.metaEnvelope.e2ee)) {
         const prevMetaTime = String(space.metaEnvelope?.updatedAt || '');
         const nextMetaTime = String(input.metaEnvelope.updatedAt || new Date().toISOString());
-        if (!space.metaEnvelope || nextMetaTime >= prevMetaTime && JSON.stringify(input.metaEnvelope.e2ee) !== JSON.stringify(space.metaEnvelope.e2ee)) {
+        const hasBaseMetaSeq = Number.isInteger(input.metaEnvelope.baseMetaSeq) && input.metaEnvelope.baseMetaSeq >= 0;
+        const curMetaSeq = space.metaSeq || 0;
+        const canAcceptMeta = !space.metaEnvelope
+          ? (!hasBaseMetaSeq || input.metaEnvelope.baseMetaSeq === curMetaSeq)
+          : (hasBaseMetaSeq
+              ? input.metaEnvelope.baseMetaSeq === curMetaSeq
+              : (sinceSeq > 0 && nextMetaTime >= prevMetaTime));
+        if (!canAcceptMeta) {
+          metaAccepted = false;
+        } else if (!space.metaEnvelope || JSON.stringify(input.metaEnvelope.e2ee) !== JSON.stringify(space.metaEnvelope.e2ee)) {
           space.metaEnvelope = { updatedAt: nextMetaTime, e2ee: input.metaEnvelope.e2ee };
           space.e2eeActive = true;
           space.topics = [];
@@ -420,6 +432,24 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         }
       }
 
+      const markDetachedPlainBlobs = (prevRec, nextRec, stamp) => {
+        if (!prevRec || prevRec.e2ee || !Array.isArray(prevRec.attachments) || !s.syncBlobs) return;
+        const kept = new Set();
+        if (nextRec && !nextRec.e2ee && Array.isArray(nextRec.attachments)) {
+          for (const a of nextRec.attachments) {
+            if (a?.sha256) kept.add(String(a.sha256).toLowerCase());
+            if (a?.e2eeBlob?.cipherSha256) kept.add(String(a.e2eeBlob.cipherSha256).toLowerCase());
+          }
+        }
+        for (const a of prevRec.attachments) {
+          for (const h of [a?.sha256, a?.e2eeBlob?.cipherSha256]) {
+            const sha = String(h || '').toLowerCase();
+            if (sha && !kept.has(sha) && s.syncBlobs[sha]) s.syncBlobs[sha].unreferencedAt = stamp;
+          }
+        }
+      };
+
+      const nowIso = new Date().toISOString();
       let accepted = 0;
       for (const rec of incomingRecords) {
         if (!rec || !identifier(rec.id)) continue;
@@ -430,6 +460,15 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         if (tomb && String(tomb.deletedAt || '') > String(rec.updatedAt || '')) continue;
         const existing = space.records[rec.id];
         if (!existing || isNewerRevision(rec, existing) && JSON.stringify(rec) !== JSON.stringify(existing)) {
+          markDetachedPlainBlobs(existing, rec, nowIso);
+          if (!hasE2ee && Array.isArray(rec.attachments) && s.syncBlobs) {
+            for (const a of rec.attachments) {
+              for (const h of [a?.sha256, a?.e2eeBlob?.cipherSha256]) {
+                const sha = String(h || '').toLowerCase();
+                if (sha && s.syncBlobs[sha]?.unreferencedAt) delete s.syncBlobs[sha].unreferencedAt;
+              }
+            }
+          }
           space.cursor += 1;
           space.records[rec.id] = rec;
           space.recordSeq[rec.id] = space.cursor;
@@ -443,6 +482,7 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         const curRec = space.records[tomb.id];
         if (!curRec || String(tomb.deletedAt) > String(curRec.updatedAt || '')) {
           if (curRec || !space.tombstones[tomb.id]) {
+            markDetachedPlainBlobs(curRec, null, nowIso);
             delete space.records[tomb.id];
             space.cursor += 1;
             space.tombstones[tomb.id] = { id: tomb.id, deletedAt: tomb.deletedAt, seq: space.cursor, deviceId };
@@ -556,7 +596,9 @@ export async function handleSyncV1({ req, res, url, route, who, owner, fail, ide
         profile: space.profile || null,
         usage: space.usage || null,
         achievements: space.achievements || null,
-        metaEnvelope: (space.metaSeq || 0) > sinceSeq ? space.metaEnvelope : null,
+        metaEnvelope: ((space.metaSeq || 0) > sinceSeq || !metaAccepted) ? space.metaEnvelope : null,
+        metaSeq: space.metaSeq || 0,
+        metaAccepted,
         records: deltaRecords,
         annotations: deltaAnnotations,
         mdAnnotations: deltaMdAnnotations,

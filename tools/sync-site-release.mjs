@@ -39,17 +39,27 @@ function dateFromVersion(version) {
 }
 
 function parseLatestReadmeRow(readmeText, revision) {
-  const rx = new RegExp(`\\|\\s*${revision}\\s*\\|\\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\s*\\|\\s*([^|]+)\\|\\s*([^|]+)\\|`);
-  const m = readmeText.match(rx);
-  if (!m) return null;
-  const ver = m[1].trim();
-  const col3 = m[2].trim();
-  const isoDate = /^\d{4}-\d{2}-\d{2}$/.test(col3) ? col3 : dateFromVersion(ver);
-  return {
-    version: ver,
-    date: isoDate,
-    summary: m[3].trim()
-  };
+  const lines = String(readmeText || '').split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.trim().startsWith('|')) continue;
+    const cells = line.split('|').slice(1, -1).map(c => c.trim());
+    if (cells.length < 4 || cells[0] !== revision) continue;
+    const ver = cells[1];
+    if (!/^\d+\.\d+\.\d+$/.test(ver)) continue;
+    let isoDate = '';
+    let rawSummary = '';
+    if (cells.length >= 5) {
+      isoDate = /^\d{4}-\d{2}-\d{2}$/.test(cells[3]) ? cells[3] : dateFromVersion(ver);
+      rawSummary = cells.slice(4).join(' | ').trim();
+    } else {
+      isoDate = /^\d{4}-\d{2}-\d{2}$/.test(cells[2]) ? cells[2] : dateFromVersion(ver);
+      rawSummary = cells[3].trim();
+    }
+    const cleanSummary = rawSummary.replace(/\*\*/g, '').replace(/`([^`]+)`/g, '$1').trim();
+    const summary = cleanSummary && !/^\d{4}-\d{2}-\d{2}$/.test(cleanSummary) ? cleanSummary : '';
+    return { version: ver, date: isoDate, summary };
+  }
+  return null;
 }
 
 function previousRevisionFromReadme(readmeText, revision) {
@@ -70,7 +80,11 @@ const readmeRow = parseLatestReadmeRow(readmeText, latest.revision);
 const tag = latest.revision;
 const version = latest.version;
 const date = args.date || readmeRow?.date || new Date().toISOString().slice(0, 10);
-const summary = args.summary || readmeRow?.summary || `发布 ${tag} (v${version}) 正式版更新。`;
+const rawSummary = String(args.summary || readmeRow?.summary || `发布 ${tag} (v${version}) 正式版更新。`).trim();
+if (!rawSummary || rawSummary === date || /^\d{4}-\d{2}-\d{2}$/.test(rawSummary)) {
+  throw new Error(`无效的发布摘要（不能留空或为日期）：${rawSummary}`);
+}
+const summary = rawSummary.length > 220 ? rawSummary.slice(0, 219).trimEnd() + '…' : rawSummary;
 const prevTag = args['prev-tag'] || previousRevisionFromReadme(readmeText, tag) || `r${Math.max(1, Number(tag.slice(1)) - 1)}`;
 const patchSize = args['patch-size'] || '';
 const releaseUrl = `https://github.com/yamccle/DoNote/releases/tag/${tag}`;

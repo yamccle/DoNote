@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 接收工作台 state 与控制器回调，依赖 att-preview.js、session-store.js 与 ui-views.js。
- * [OUTPUT]: 驱动单文档阅读台、离线网页 Schema v2（纯净正文与沙盒快照切换）、分屏 KaTeX 编辑器、快捷保存与右侧附件批注抽屉交互。
- * [POS]: web/app 文档阅读与编辑控制器，从 app.js 拆分，严格控制在 450 行以内。
+ * [OUTPUT]: 驱动单文档阅读台、离线网页 Schema v2（纯净正文与沙盒快照切换）、按空间/记录/令牌隔离的编辑会话与不可变快照自动保存（含离开前冲刷与草稿恢复）、快捷保存与右侧附件批注抽屉交互。
+ * [POS]: web/app 文档阅读与编辑控制器，从 app.js 拆分，严格控制在 800 行以内。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {
@@ -33,11 +33,75 @@ import {
 } from './ui-views.js';
 
 let autoSaveTimer = null;
+let activeEditSession = null;
+let editSessionSeq = 0;
+const editDrafts = new Map();
+const DRAFT_STORAGE_PREFIX = 'donote-web-edit-draft:';
 const $ = (id) => document.getElementById(id);
 
 export function clearDocAutoSaveTimer() {
   clearTimeout(autoSaveTimer);
   autoSaveTimer = null;
+}
+
+export function clearEditDrafts() {
+  clearDocAutoSaveTimer();
+  activeEditSession = null;
+  editDrafts.clear();
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(DRAFT_STORAGE_PREFIX)) sessionStorage.removeItem(k);
+    }
+  } catch {}
+}
+
+function makeDraftKey(profileId, recordId) {
+  return `${profileId || 'default'}::${recordId || ''}`;
+}
+
+function saveEditDraft(profileId, recordId, snap) {
+  if (!recordId || !snap) return;
+  const key = makeDraftKey(profileId, recordId);
+  editDrafts.set(key, structuredClone(snap));
+  try { sessionStorage.setItem(DRAFT_STORAGE_PREFIX + key, JSON.stringify(snap)); } catch {}
+}
+
+function loadEditDraft(profileId, recordId) {
+  if (!recordId) return null;
+  const key = makeDraftKey(profileId, recordId);
+  if (editDrafts.has(key)) return structuredClone(editDrafts.get(key));
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      editDrafts.set(key, parsed);
+      return structuredClone(parsed);
+    }
+  } catch {}
+  return null;
+}
+
+function removeEditDraft(profileId, recordId, expectedSavedAt = '') {
+  if (!recordId) return;
+  const key = makeDraftKey(profileId, recordId);
+  const cur = editDrafts.get(key);
+  if (expectedSavedAt && cur && cur.savedAt && cur.savedAt !== expectedSavedAt) return;
+  editDrafts.delete(key);
+  try { sessionStorage.removeItem(DRAFT_STORAGE_PREFIX + key); } catch {}
+}
+
+function readEditorFormSnapshot() {
+  return {
+    title: $('editTitle')?.value ?? '',
+    type: $('editType')?.value || 'journal',
+    status: $('editStatus')?.value ?? '进行中',
+    folderId: $('editFolder')?.value || '',
+    tagsRaw: $('editTags')?.value ?? '',
+    body: $('editBody')?.value ?? '',
+    savedAt: new Date().toISOString()
+  };
 }
 
 export function createDocumentController(ctx) {
@@ -214,10 +278,36 @@ export function createDocumentController(ctx) {
     });
   }
 
+  function isRecordContentEquivalent(a, b) {
+    if (!a || !b) return false;
+    const normTags = (r) => [...(r.tags || [])].map((t) => String(t || '').trim()).filter(Boolean).join(',');
+    return String(a.title || '') === String(b.title || '')
+      && String(a.body ?? '') === String(b.body ?? '')
+      && String(a.type || '') === String(b.type || '')
+      && String(a.status || '') === String(b.status || '')
+      && String(a.folderId || '') === String(b.folderId || '')
+      && normTags(a) === normTags(b);
+  }
+
   async function quickPushRecord(updated, successMsg) {
     try {
       delete updated._isDraft;
-      const { record, delta } = await state.client.pushRecord(updated);
+      const { record, accepted, delta } = await state.client.pushRecord(updated);
+      if (accepted === 0) {
+        let remoteRec = (delta?.records || []).find((r) => r.id === record.id);
+        if (!remoteRec) {
+          const full = await state.client.pullIncremental(0).catch(() => null);
+          remoteRec = (full?.records || []).find((r) => r.id === record.id);
+        }
+        if (remoteRec && !isRecordContentEquivalent(remoteRec, record)) {
+          const idx = state.records.findIndex((r) => r.id === remoteRec.id);
+          if (idx >= 0) state.records[idx] = remoteRec;
+          mergeDeltaIntoState(delta);
+          renderAll();
+          showToast('远端已有更新版本，快捷修改未覆盖云端，已刷新为最新内容');
+          return;
+        }
+      }
       const idx = state.records.findIndex((r) => r.id === record.id);
       if (idx >= 0) state.records[idx] = record;
       mergeDeltaIntoState(delta, record.id);
@@ -237,45 +327,121 @@ export function createDocumentController(ctx) {
     }
   }
 
-  async function persistEditor(originalRec, exitAfter) {
-    clearDocAutoSaveTimer();
-    const title = $('editTitle')?.value.trim();
-    if (!title) { if (exitAfter) showToast('标题不能为空'); return; }
-    const noteEl = $('autoSaveNote');
+  async function persistEditor(originalRecOrSession, exitAfter, explicitSnapshot = null) {
+    const isSession = Boolean(originalRecOrSession && typeof originalRecOrSession === 'object' && 'token' in originalRecOrSession && 'recordId' in originalRecOrSession);
+    const session = isSession
+      ? originalRecOrSession
+      : (activeEditSession && activeEditSession.recordId === originalRecOrSession?.id
+          ? activeEditSession
+          : { token: -1, profileId: state.profileId || 'default', recordId: originalRecOrSession?.id || '' });
+    const isCurrentSession = () => Boolean(activeEditSession && activeEditSession.token === session.token && state.editingId === session.recordId);
+
+    if (isCurrentSession()) clearDocAutoSaveTimer();
+    let snap = explicitSnapshot ? structuredClone(explicitSnapshot) : null;
+    if (!snap) {
+      if (!isCurrentSession()) return;
+      snap = readEditorFormSnapshot();
+    }
+    const reqClient = state.client;
+    const reqProfileId = session.profileId || state.profileId || 'default';
+    if (!reqClient || !session.recordId || (state.profileId || 'default') !== reqProfileId) return;
+
+    const title = String(snap.title || '').trim();
+    if (!title) {
+      if (exitAfter && isCurrentSession()) showToast('标题不能为空');
+      return;
+    }
+    const noteEl = isCurrentSession() ? $('autoSaveNote') : null;
     if (noteEl) noteEl.textContent = '正在加密同步…';
     try {
-      const latestRec = state.records.find((r) => r.id === originalRec.id) || originalRec;
+      const latestRec = state.records.find((r) => r.id === session.recordId) || (isSession ? null : originalRecOrSession);
+      if (!latestRec) return;
       const updated = structuredClone(latestRec);
       delete updated._isDraft;
+      const prevBody = latestRec.body ?? '';
+      const nextBody = snap.body ?? '';
       updated.title = title;
-      updated.type = $('editType')?.value || updated.type || 'journal';
-      updated.status = $('editStatus')?.value.trim() || '进行中';
-      const fld = $('editFolder')?.value || '';
+      updated.type = snap.type || updated.type || 'journal';
+      updated.status = String(snap.status || '').trim() || '进行中';
+      const fld = snap.folderId || '';
       if (fld) updated.folderId = fld;
       else delete updated.folderId;
-      updated.tags = ($('editTags')?.value || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean).slice(0, 30);
-      updated.body = $('editBody')?.value ?? '';
-      delete updated.bodyHtml;
+      updated.tags = String(snap.tagsRaw || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean).slice(0, 30);
+      updated.body = nextBody;
+      // Only discard desktop rich-text HTML when body text actually changed; metadata/tag edits preserve bodyHtml byte-for-byte.
+      if (nextBody !== prevBody) delete updated.bodyHtml;
 
-      const { record, delta } = await state.client.pushRecord(updated);
+      const { record, accepted, delta } = await reqClient.pushRecord(updated);
+      if (state.client !== reqClient || (state.profileId || 'default') !== reqProfileId) return;
+
+      if (accepted === 0) {
+        let remoteRec = (delta?.records || []).find((r) => r.id === record.id);
+        if (!remoteRec) {
+          const full = await reqClient.pullIncremental(0).catch(() => null);
+          remoteRec = (full?.records || []).find((r) => r.id === record.id);
+        }
+        if (state.client !== reqClient || (state.profileId || 'default') !== reqProfileId) return;
+        const isIdempotentMatch = Boolean(remoteRec && isRecordContentEquivalent(remoteRec, updated));
+        if (!isIdempotentMatch) {
+          saveEditDraft(reqProfileId, session.recordId, snap);
+          if (remoteRec) {
+            const rIdx = state.records.findIndex((r) => r.id === remoteRec.id);
+            if (rIdx >= 0) state.records[rIdx] = remoteRec;
+            else state.records.unshift(remoteRec);
+          }
+          mergeDeltaIntoState(delta);
+          const conflictMsg = '版本冲突：云端已有其他设备更新，本次写入未生效，已保留本地草稿';
+          if (isCurrentSession()) {
+            state.autoSaveState = conflictMsg;
+            if ($('autoSaveNote')) $('autoSaveNote').textContent = conflictMsg;
+          }
+          renderChrome();
+          showToast(conflictMsg);
+          return;
+        }
+      }
+
       const idx = state.records.findIndex((r) => r.id === record.id);
       if (idx >= 0) state.records[idx] = record;
       else state.records.unshift(record);
       mergeDeltaIntoState(delta, record.id);
+      removeEditDraft(reqProfileId, session.recordId, snap.savedAt);
 
-      state.autoSaveState = '已加密同步 · ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      if (noteEl) noteEl.textContent = state.autoSaveState;
-      if (exitAfter) {
-        state.editingId = '';
-        renderAll();
-        showToast('已加密并推送至私有云');
+      const savedText = '已加密同步 · ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (isCurrentSession()) {
+        if (activeEditSession && activeEditSession.snapshot?.savedAt === snap.savedAt) activeEditSession.dirty = false;
+        state.autoSaveState = savedText;
+        if ($('autoSaveNote')) $('autoSaveNote').textContent = state.autoSaveState;
+        if (exitAfter) {
+          activeEditSession = null;
+          state.editingId = '';
+          renderAll();
+          showToast('已加密并推送至私有云');
+        } else {
+          renderChrome();
+        }
       } else {
         renderChrome();
       }
     } catch (err) {
-      const msg = formatSyncError(err, '自动保存失败，请点击立即保存重试');
-      if (noteEl) noteEl.textContent = msg;
-      if (exitAfter || err?.noRetry) showToast(msg);
+      saveEditDraft(reqProfileId, session.recordId, snap);
+      if (state.client !== reqClient || (state.profileId || 'default') !== reqProfileId) return;
+      const msg = formatSyncError(err, '自动保存失败，已保留本地草稿，请点击立即保存重试');
+      if (isCurrentSession()) {
+        if ($('autoSaveNote')) $('autoSaveNote').textContent = msg;
+        if (exitAfter || err?.noRetry) showToast(msg);
+      }
+    }
+  }
+
+  function flushBeforeLeave({ persist = true } = {}) {
+    clearDocAutoSaveTimer();
+    const leaving = activeEditSession;
+    activeEditSession = null;
+    if (!leaving || !leaving.dirty || !leaving.snapshot) return;
+    saveEditDraft(leaving.profileId, leaving.recordId, leaving.snapshot);
+    if (persist && state.client && String(leaving.snapshot.title || '').trim()) {
+      void persistEditor(leaving, false, structuredClone(leaving.snapshot));
     }
   }
 
@@ -363,29 +529,46 @@ export function createDocumentController(ctx) {
   }
 
   function renderDocumentStage(rec) {
+    clearDocAutoSaveTimer();
     const isEditing = state.editingId === rec.id;
-    const folderOptions = renderFolderOptionsHtml(state.folders, rec.folderId || '');
+    const savedDraft = isEditing ? loadEditDraft(state.profileId, rec.id) : null;
+    const initType = savedDraft?.type || rec.type || 'journal';
+    const initStatus = savedDraft ? savedDraft.status : (rec.status || '进行中');
+    const initFolder = savedDraft ? savedDraft.folderId : (rec.folderId || '');
+    const initTitle = savedDraft ? savedDraft.title : (rec.title || '');
+    const initTags = savedDraft ? savedDraft.tagsRaw : (rec.tags || []).join(', ');
+    const initBody = savedDraft ? savedDraft.body : (rec.body || '');
+    const folderOptions = renderFolderOptionsHtml(state.folders, initFolder);
 
     if (isEditing) {
+      const session = {
+        token: ++editSessionSeq,
+        profileId: state.profileId || 'default',
+        recordId: rec.id,
+        dirty: Boolean(savedDraft),
+        snapshot: null
+      };
+      activeEditSession = session;
+      const statusBanner = savedDraft ? '已恢复未保存草稿 · 停顿 3 秒自动保存' : (state.autoSaveState || '停顿 3 秒自动加密保存');
       $('stageScroll').innerHTML = `
         <div class="stage-inner">
           <div class="doc-toolbar">
             <div class="doc-toolbar-left">
               <select id="editType" class="select">
-                ${Object.entries(TYPE_META).map(([k, m]) => `<option value="${k}" ${rec.type === k ? 'selected' : ''}>${m.label}</option>`).join('')}
+                ${Object.entries(TYPE_META).map(([k, m]) => `<option value="${k}" ${initType === k ? 'selected' : ''}>${m.label}</option>`).join('')}
               </select>
-              <input id="editStatus" class="input" value="${escapeHtml(rec.status || '进行中')}" style="width:110px;padding:5px 9px;font-size:0.8rem" maxlength="30" />
+              <input id="editStatus" class="input" value="${escapeHtml(initStatus)}" style="width:110px;padding:5px 9px;font-size:0.8rem" maxlength="30" />
               <select id="editFolder" class="select">${folderOptions}</select>
             </div>
             <div class="doc-toolbar-right">
-              <span id="autoSaveNote" class="autosave-note">${escapeHtml(state.autoSaveState || '停顿 3 秒自动加密保存')}</span>
+              <span id="autoSaveNote" class="autosave-note">${escapeHtml(statusBanner)}</span>
               <button id="toggleSplitBtn" type="button" class="btn btn-secondary">${state.splitPreview ? '切为纯写' : '开启分屏预览'}</button>
               <button id="saveNowBtn" type="button" class="btn btn-primary">立即保存并完成</button>
             </div>
           </div>
 
-          <div class="field"><input id="editTitle" class="input" value="${escapeHtml(rec.title)}" maxlength="240" placeholder="记录标题" style="font-size:1.15rem;font-weight:700" /></div>
-          <div class="field"><input id="editTags" class="input" value="${escapeHtml((rec.tags || []).join(', '))}" placeholder="标签（逗号分隔，如：模拟IC, 噪声分析）" /></div>
+          <div class="field"><input id="editTitle" class="input" value="${escapeHtml(initTitle)}" maxlength="240" placeholder="记录标题" style="font-size:1.15rem;font-weight:700" /></div>
+          <div class="field"><input id="editTags" class="input" value="${escapeHtml(initTags)}" placeholder="标签（逗号分隔，如：模拟IC, 噪声分析）" /></div>
 
           <div class="editor-bar">
             <div class="editor-tools">
@@ -401,13 +584,14 @@ export function createDocumentController(ctx) {
           </div>
 
           <div class="split-editor ${state.splitPreview ? '' : 'write-only'}">
-            <textarea id="editBody" class="textarea" placeholder="在此输入 Markdown 正文与公式…">${escapeHtml(rec.body || '')}</textarea>
+            <textarea id="editBody" class="textarea" placeholder="在此输入 Markdown 正文与公式…">${escapeHtml(initBody)}</textarea>
             ${state.splitPreview ? '<div id="livePreview" class="split-preview md-body"></div>' : ''}
           </div>
         </div>`;
 
       const bodyInput = $('editBody');
       const previewEl = $('livePreview');
+      session.snapshot = savedDraft || readEditorFormSnapshot();
       const syncPreview = () => {
         if (!previewEl) return;
         renderMarkdownInto(previewEl, bodyInput.value);
@@ -416,22 +600,38 @@ export function createDocumentController(ctx) {
       syncPreview();
 
       const scheduleAutoSave = () => {
+        if (activeEditSession?.token !== session.token) return;
         syncPreview();
         clearDocAutoSaveTimer();
+        const snap = readEditorFormSnapshot();
+        session.snapshot = snap;
+        session.dirty = true;
+        saveEditDraft(session.profileId, session.recordId, snap);
         state.autoSaveState = '有未保存修改…';
         if ($('autoSaveNote')) $('autoSaveNote').textContent = state.autoSaveState;
-        autoSaveTimer = setTimeout(() => persistEditor(rec, false), 3000);
+        autoSaveTimer = setTimeout(() => {
+          if (activeEditSession?.token !== session.token) return;
+          void persistEditor(session, false, structuredClone(snap));
+        }, 3000);
       };
 
       ['editTitle', 'editStatus', 'editTags', 'editBody'].forEach((id) => $(id)?.addEventListener('input', scheduleAutoSave));
       ['editType', 'editFolder'].forEach((id) => $(id)?.addEventListener('change', scheduleAutoSave));
       $('toggleSplitBtn')?.addEventListener('click', () => {
-        rec.title = $('editTitle').value;
-        rec.body = $('editBody').value;
+        if (activeEditSession?.token === session.token) {
+          const snap = readEditorFormSnapshot();
+          session.snapshot = snap;
+          if (session.dirty) saveEditDraft(session.profileId, session.recordId, snap);
+        }
         state.splitPreview = !state.splitPreview;
         renderDocumentStage(rec);
       });
-      $('saveNowBtn')?.addEventListener('click', () => persistEditor(rec, true));
+      $('saveNowBtn')?.addEventListener('click', () => {
+        if (activeEditSession?.token !== session.token) return;
+        const snap = readEditorFormSnapshot();
+        session.snapshot = snap;
+        void persistEditor(session, true, snap);
+      });
       document.querySelectorAll('[data-md-insert]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const start = bodyInput.selectionStart;
@@ -457,6 +657,7 @@ export function createDocumentController(ctx) {
       return;
     }
 
+    activeEditSession = null;
     const meta = TYPE_META[rec.type] || { short: rec.type, color: 'var(--muted)' };
     const tone = detectRecordFileTone(rec);
     const folderTrail = rec.folderId ? getFolderTrail(state.folders, rec.folderId) : [];
@@ -548,5 +749,5 @@ export function createDocumentController(ctx) {
     });
   }
 
-  return { renderDocumentStage, refreshInspector, persistEditor, quickPushRecord };
+  return { renderDocumentStage, refreshInspector, persistEditor, quickPushRecord, flushBeforeLeave };
 }

@@ -110,9 +110,11 @@ function videoSubtitleSend(job,message,seq){return new Promise((resolve,reject)=
 async function videoSubtitleSave(job){
  const snapshot=structuredClone(job.cues);
  readingSaveQueue=readingSaveQueue.catch(()=>{}).then(async()=>{
-  const next=structuredClone(appState),note=next.profiles.find(p=>p.id===job.profileId)?.records.find(n=>n.id===job.ownerId);
-  if(!note||!note.attachments?.some(a=>a.id===job.fileId))throw new Error('原视频已删除，字幕无法保存。');
-  note.videoSubtitles??={};note.videoSubtitles[job.fileId]=snapshot;await commitState(next);
+  await commitStatePatch(next=>{
+   const note=next.profiles.find(p=>p.id===job.profileId)?.records.find(n=>n.id===job.ownerId);
+   if(!note||!note.attachments?.some(a=>a.id===job.fileId))throw new Error('原视频已删除，字幕无法保存。');
+   note.videoSubtitles??={};note.videoSubtitles[job.fileId]=snapshot;
+  });
  });return readingSaveQueue;
 }
 async function videoSubtitleStream(job,blob,model){

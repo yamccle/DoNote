@@ -31,8 +31,8 @@
 - app/scripts/pdf-reader.js: 基于 `PDFDataRangeTransport` 的 DNE2 256 KiB 流式 PDF 阅读器
 - app/scripts/pptx-reader.js: 懒加载同源 `@web-ppt/core` 的零知识 PPTX 阅读器
 - app/scripts/ui-views.js: 纯渲染视图层（9 类文件语义色、学者成长卡、嵌套目录树、多标签、总览看板与隐藏 `webRole=asset` 内嵌配图的抽屉）
-- app/scripts/doc-stage.js: 文档阅读与分屏 KaTeX 编辑器控制器，内置离线网页 Schema v2 纯净正文与沙盒快照切换
+- app/scripts/doc-stage.js: 文档阅读与分屏 KaTeX 编辑器控制器，内置离线网页 Schema v2 纯净正文与沙盒快照切换、按空间/记录/令牌隔离的不可变快照自动保存与离开前草稿冲刷、基于 `accepted` 校验的版本冲突草稿留存，以及正文未改时逐字节保留桌面富文本 `bodyHtml`
 - app/scripts/workspace-modals.js: Ctrl+K 聚光灯检索与云端空间/设备/能力状态弹窗
-- app/scripts/app.js: 网页端主状态与交互协调入口
+- app/scripts/app.js: 网页端主状态与交互协调入口（全部切页/新建/登出路径均先收口编辑会话并隔离草稿）
 
 [PROTOCOL]: Update this header on change, then check ../AGENTS.md

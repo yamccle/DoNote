@@ -31,10 +31,17 @@ const STATE_WINDOW_ID=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.rand
 const stateSyncChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('donote-state-sync-v1'):null;
 async function reloadLatestStateFromDb(){
  if(!database)return appState;
+ const prevActiveId=appState?.activeId||'';
  const latest=await reqResult(database.transaction('workspace').objectStore('workspace').get('state'));
  if(latest&&(latest.revision||0)>=(appState?.revision||0)){
+  const profileSwitched=Boolean(prevActiveId&&latest.activeId&&latest.activeId!==prevActiveId);
+  if(profileSwitched)window.handleExternalProfileSwitch?.(prevActiveId,latest.activeId);
   appState=latest;
   records=activeProfile()?.records||[];
+  if(profileSwitched){
+   updateIdentity();
+   render();
+  }
  }
  return appState;
 }
@@ -44,13 +51,15 @@ stateSyncChannel?.addEventListener('message',ev=>{
  if(!database||!appState||(msg.revision||0)<=(appState.revision||0))return;
  void reloadLatestStateFromDb().catch(()=>{});
 });
-async function commitState(next,writes=[],deletions=[],workspaceDeletions=[]){
+async function commitState(next,writes=[],deletions=[],workspaceDeletions=[],options={}){
  const expectedRevision=next.revision||0;
+ const expectedProfileId=options?.expectedProfileId||'';
  const tx=database.transaction(['workspace','files'],'readwrite'),done=transactionDone(tx);
  const workspace=tx.objectStore('workspace'),files=tx.objectStore('files');
- let conflict=false;
+ let conflict=false,profileConflict=false;
  const stored=workspace.get('state');
  stored.onsuccess=()=>{
+  if(expectedProfileId&&stored.result?.activeId&&stored.result.activeId!==expectedProfileId){profileConflict=true;tx.abort();return}
   if((stored.result?.revision||0)!==expectedRevision){conflict=true;tx.abort();return}
   next.revision=expectedRevision+1;
   workspace.put(next,'state');
@@ -58,7 +67,11 @@ async function commitState(next,writes=[],deletions=[],workspaceDeletions=[]){
   for(const id of deletions)files.delete(id);
   for(const key of workspaceDeletions)workspace.delete(key);
  };
- try{await done}catch(error){if(conflict){const err=new Error('另一个窗口已修改资料，请刷新后再操作，避免覆盖记录。');err.code='STATE_REVISION_CONFLICT';throw err}throw storageError(error)}
+ try{await done}catch(error){
+  if(profileConflict){const err=new Error('当前用户已在其他窗口切换，已阻止跨用户写入。');err.code='PROFILE_CHANGED';throw err}
+  if(conflict){const err=new Error('另一个窗口已修改资料，请刷新后再操作，避免覆盖记录。');err.code='STATE_REVISION_CONFLICT';throw err}
+  throw storageError(error);
+ }
  appState=next;records=activeProfile().records;
  try{stateSyncChannel?.postMessage({type:'state-committed',windowId:STATE_WINDOW_ID,revision:next.revision})}catch{}
  document.dispatchEvent(new CustomEvent('workspace-records-changed'));
@@ -179,8 +192,14 @@ function addNewTopicTags(profile,tags,note=null){
  const existing=new Set(profile.records.flatMap(entry=>entry.tags));
  profile.topics.push(...candidates.filter(tag=>!existing.has(tag)).slice(0,MAX_TOPICS-profile.topics.length));
 }
-async function put(note,writes=[],deletions=[]){
+async function put(note,writes=[],deletions=[],options={}){
  if(!ready)throw new Error('记录库尚未就绪，请重新打开页面。');
+ const expectedProfileId=options?.expectedProfileId||appState.activeId;
+ if(expectedProfileId!==appState.activeId){
+  const err=new Error('当前用户已切换，已阻止向其他用户写入记录。');
+  err.code='PROFILE_CHANGED';
+  throw err;
+ }
  const saved=normalizeRichNote({...note,attachments:note.attachments||[],updatedAt:new Date().toISOString()});
  if(saved.attachments.length>MAX_ATTACHMENTS)throw new Error('每条记录最多保存 '+MAX_ATTACHMENTS+' 个附件。');
  if(saved.folderId&&!scopedFolderId(saved.type,saved.folderId))throw new Error('请选择当前栏目的文件夹。');
@@ -200,6 +219,14 @@ async function put(note,writes=[],deletions=[]){
  if(previous?.webArticle){
   saved.webArticle=previous.webArticle;saved.webAnnotations=previous.webAnnotations;saved.webReading=previous.webReading;
  }
+ const keptAttIds=new Set((saved.attachments||[]).map(a=>a?.id).filter(Boolean));
+ const mergedSubtitles={};
+ for(const src of [previous?.videoSubtitles,saved.videoSubtitles]){
+  if(!src||typeof src!=='object')continue;
+  for(const [fid,cues] of Object.entries(src))if(keptAttIds.has(fid))mergedSubtitles[fid]=structuredClone(cues);
+ }
+ if(Object.keys(mergedSubtitles).length)saved.videoSubtitles=mergedSubtitles;
+ else delete saved.videoSubtitles;
  if(saved.type==='resource'&&activeProfile().reading?.[saved.id])saved.readerProgress=activeProfile().reading[saved.id];
  window.DoNoteSync?.stampRecordMutation?.(saved,previous);
  const next=structuredClone(appState),p=next.profiles.find(p=>p.id===next.activeId);
@@ -209,7 +236,7 @@ async function put(note,writes=[],deletions=[]){
  const unreferenced=deletions.filter(key=>!p.records.some(n=>n.attachments?.some(a=>fileKey(p.id,a.id)===key)));
  const orphanKeys=[...unreferenced,...unreferenced.map(key=>key.slice(0,key.lastIndexOf('/')+1)+'search:'+key.slice(key.lastIndexOf('/')+1))];
  const removedFrameNotes=unreferenced.flatMap(key=>{const fid=key.slice(key.lastIndexOf('/')+1);return [videoFrameNotesKey(p.id,fid),window.DoNoteMdAnnotations?.mdMarksKey?.(p.id,fid)].filter(Boolean)});
- await commitState(next,writes,orphanKeys,removedFrameNotes);return saved;
+ await commitState(next,writes,orphanKeys,removedFrameNotes,{expectedProfileId});return saved;
 }
 function ensureReady(){if(!ready){toast('存储未就绪，请重新打开页面。');return false}return true}
 
@@ -681,17 +708,19 @@ $('importFile').onchange=async event=>{
  input.value='';
 };
 function backupContentSignature(note){
- const attachments=(note.attachments||[]).map(a=>[a.name,a.size,a.mime].join('|')).sort().join('\n');
- return [note.type,note.title.trim(),note.date,note.author||'',note.body||'',attachments].join('\u001f');
+ const attachments=(note.attachments||[]).map(a=>[a.name,a.size,a.mime,String(a.sha256||'').toLowerCase()].join('|')).sort().join('\n');
+ const tags=[...(note.tags||[])].map(t=>String(t||'').trim()).filter(Boolean).sort().join(',');
+ return [note.type,note.title.trim(),note.date,note.status||'',note.author||'',note.reference||'',note.url||'',tags,note.body||'',note.bodyHtml||'',attachments].join('\u001f');
 }
 function analyzeBackupDuplicates(sourceRecords,profile){
- const ids=new Set(profile.records.map(note=>note.id)),signatures=new Set(profile.records.map(backupContentSignature));
+ const ids=new Set(profile.records.map(note=>note.id));
+ const isEmptyTarget=profile.records.length===0;
+ const existingSignatures=isEmptyTarget?null:new Set(profile.records.map(backupContentSignature));
  const records=[];let existing=0,content=0;
  for(const note of sourceRecords){
   if(ids.has(note.id)){existing++;continue}
-  const signature=backupContentSignature(note);
-  if(signatures.has(signature)){content++;continue}
-  ids.add(note.id);signatures.add(signature);records.push(note);
+  if(existingSignatures&&existingSignatures.has(backupContentSignature(note))){content++;continue}
+  ids.add(note.id);records.push(note);
  }
  return {records,existing,content};
 }

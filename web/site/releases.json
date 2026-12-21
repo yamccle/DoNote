@@ -2,7 +2,7 @@
   "latestTag": "r193",
   "latestVersion": "26.1221.003",
   "latestDate": "2026-12-21",
-  "latestSummary": "2026-12-21",
+  "latestSummary": "仅发布增量补丁（r192 → r193，674 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 DoNote-r193-release.json 与 SHA256SUMS.txt）：多端同步全链路深度加固（8 项实测修复 + Web/Apple 同源补齐）——新增 resolveExistingEncryptedBlob 上传前确定性密文预检（含 DNE2 → 旧 DNE1 回退，0 字…",
   "latestReleaseUrl": "https://github.com/yamccle/DoNote/releases/tag/r193",
   "fullBaselineTag": "r172",
   "fullBaselineVersion": "26.1172.0118",

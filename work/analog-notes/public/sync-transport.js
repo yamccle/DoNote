@@ -178,19 +178,24 @@
     return hex.slice(0, 20);
   }
 
+  let cachedE2eeObj = null;
+  function invalidateE2eeBlobCache() { cachedE2eeObj = null; }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', ev => { if (!ev?.key || ev.key === E2EE_BLOB_MAP_KEY) invalidateE2eeBlobCache(); });
+  }
+
   function readAllE2eeMaps() {
+    if (cachedE2eeObj) return cachedE2eeObj;
     try {
       const parsed = JSON.parse(localStorage.getItem(E2EE_BLOB_MAP_KEY) || '{}');
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
+      cachedE2eeObj = parsed && typeof parsed === 'object' ? parsed : {};
+      return cachedE2eeObj;
+    } catch { cachedE2eeObj = {}; return cachedE2eeObj; }
   }
 
   function getE2eeBlobMap(scopeKey) {
     if (!scopeKey) return {};
-    const all = readAllE2eeMaps();
-    const bucket = all[scopeKey];
+    const bucket = readAllE2eeMaps()[scopeKey];
     return bucket && typeof bucket === 'object' ? { ...bucket } : {};
   }
 
@@ -201,20 +206,17 @@
     const cipher = String(all[scopeKey]?.[plain] || '').toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(cipher)) return null;
     const fmt = String(all[scopeKey + ':fmt']?.[plain] || '').toUpperCase();
-    return fmt === 'DNE2'
-      ? { v: 2, format: 'DNE2', cipherSha256: cipher }
-      : { v: 1, cipherSha256: cipher };
+    return fmt === 'DNE2' ? { v: 2, format: 'DNE2', cipherSha256: cipher } : { v: 1, cipherSha256: cipher };
   }
 
   function rememberE2eeBlobsBatch(scopeKey, entries) {
     if (!scopeKey || !Array.isArray(entries) || !entries.length) return;
-    const all = readAllE2eeMaps();
+    const all = structuredClone(readAllE2eeMaps());
     if (!all[scopeKey] || typeof all[scopeKey] !== 'object') all[scopeKey] = {};
     const fmtKey = scopeKey + ':fmt';
     let touched = false;
     for (const item of entries) {
-      const plain = String(item?.plain || '').toLowerCase();
-      const cipher = String(item?.cipher || '').toLowerCase();
+      const plain = String(item?.plain || '').toLowerCase(), cipher = String(item?.cipher || '').toLowerCase();
       if (!/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) continue;
       all[scopeKey][plain] = cipher;
       const fmt = String(item?.format || '').toUpperCase();
@@ -226,7 +228,9 @@
       }
       touched = true;
     }
-    if (touched) { try { localStorage.setItem(E2EE_BLOB_MAP_KEY, JSON.stringify(all)); } catch {} }
+    if (touched) {
+      try { localStorage.setItem(E2EE_BLOB_MAP_KEY, JSON.stringify(all)); cachedE2eeObj = all; } catch {}
+    }
   }
 
   function rememberE2eeBlob(scopeKey, plainSha256, cipherSha256, format = '') {
@@ -493,6 +497,23 @@
     });
   }
 
+  const BLOB_CHECK_BATCH_SIZE = 1500;
+
+  async function checkMissingBlobsBatched(base, token, profileId, hashes, { signal, batchSize = BLOB_CHECK_BATCH_SIZE } = {}) {
+    const uniq = [...new Set((Array.isArray(hashes) ? hashes : []).map(h => String(h || '').toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)))];
+    const missingSet = new Set();
+    const step = Math.max(1, Math.min(4000, Number(batchSize) || BLOB_CHECK_BATCH_SIZE));
+    for (let i = 0; i < uniq.length; i += step) {
+      if (signal?.aborted) throw Object.assign(new Error('同步已暂停'), { name: 'AbortError', code: 'SYNC_ABORTED' });
+      const slice = uniq.slice(i, i + step);
+      const { missing = [] } = await withRetry(() => requestJson(base, token, '/api/sync/v1/blobs/check', {
+        method: 'POST', body: { profileId, hashes: slice }, signal
+      }), { retries: 2, signal });
+      for (const h of missing) missingSet.add(String(h || '').toLowerCase());
+    }
+    return missingSet;
+  }
+
   async function uploadMissingBlobs({
     base, token, profileId, localProfileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi, onProgress, onBatchCheckpoint
   }) {
@@ -514,6 +535,7 @@
 
     const items = [...byPlain.values()].sort((a, b) => (Number(a.att.size) || 0) - (Number(b.att.size) || 0));
     const scopeKey = passphrase ? await computeE2eeScope(base, passphrase) : '';
+    invalidateE2eeBlobCache();
     const savedMap = passphrase ? getE2eeBlobMap(scopeKey) : {};
 
     let toUpload = [];
@@ -528,10 +550,7 @@
       let missingKnown = new Set();
       if (knownCiphers.size) {
         onProgress?.('正在预检云端已上传的加密附件…', 28);
-        const { missing = [] } = await withRetry(() => requestJson(base, token, '/api/sync/v1/blobs/check', {
-          method: 'POST', body: { profileId, hashes: [...knownCiphers.keys()] }, signal
-        }), { retries: 2, signal });
-        missingKnown = new Set(missing.map(h => String(h || '').toLowerCase()));
+        missingKnown = await checkMissingBlobsBatched(base, token, profileId, [...knownCiphers.keys()], { signal });
       }
       for (const item of items) {
         if (item.cipherSha256 && !missingKnown.has(item.cipherSha256)) {
@@ -549,10 +568,7 @@
       }
     } else {
       onProgress?.('正在比对远端去重附件库…', 28);
-      const { missing = [] } = await withRetry(() => requestJson(base, token, '/api/sync/v1/blobs/check', {
-        method: 'POST', body: { profileId, hashes: items.map(x => x.plain) }, signal
-      }), { retries: 2, signal });
-      const missingSet = new Set(missing.map(h => String(h || '').toLowerCase()));
+      const missingSet = await checkMissingBlobsBatched(base, token, profileId, items.map(x => x.plain), { signal });
       toUpload = items.filter(x => missingSet.has(x.plain));
       skippedCount = items.length - toUpload.length;
     }
@@ -567,6 +583,7 @@
     let batchCount = 0;
     let batchBytes = 0;
     const touchedIds = new Set();
+    const touchedPlainMeta = new Map();
     let stoppedByStorageLimit = false;
     let storageLimitMessage = '';
     const failed = [];
@@ -624,14 +641,15 @@
           const nextMeta = uploadFormat === 'DNE2' ? { v: 2, format: 'DNE2', cipherSha256: uploadHash } : { v: 1, cipherSha256: uploadHash };
           for (const ref of item.refs) ref.e2eeBlob = structuredClone(nextMeta);
           rememberE2eeBlob(scopeKey, item.plain, uploadHash, uploadFormat);
+          touchedPlainMeta.set(item.plain, nextMeta);
           for (const rid of item.recordIds) touchedIds.add(rid);
         }
         if (onBatchCheckpoint && touchedIds.size && (batchCount >= 15 || batchBytes >= 25 * 1024 * 1024)) {
-          await onBatchCheckpoint([...touchedIds]); touchedIds.clear(); batchCount = 0; batchBytes = 0;
+          await onBatchCheckpoint([...touchedIds], new Map(touchedPlainMeta)); touchedIds.clear(); touchedPlainMeta.clear(); batchCount = 0; batchBytes = 0;
         }
       } catch (err) {
         if (isAbortError(err)) {
-          if (onBatchCheckpoint && touchedIds.size) await onBatchCheckpoint([...touchedIds]).catch(() => {});
+          if (onBatchCheckpoint && touchedIds.size) await onBatchCheckpoint([...touchedIds], new Map(touchedPlainMeta)).catch(() => {});
           throw err;
         }
         failed.push({ name, error: err?.message || '上传失败', status: Number(err?.status || 0), noRetry: Boolean(err?.noRetry) });
@@ -647,7 +665,7 @@
 
     if (onBatchCheckpoint && touchedIds.size) {
       try {
-        await onBatchCheckpoint([...touchedIds]);
+        await onBatchCheckpoint([...touchedIds], new Map(touchedPlainMeta));
       } catch (err) {
         if (isAbortError(err)) throw err;
         failed.push({ name: '云端记录元数据回写', error: err?.message || '检查点回写失败', status: Number(err?.status || 0) });
@@ -657,10 +675,9 @@
     return { uploadedCount, skippedCount, failed, uploadedBytes, stoppedByStorageLimit, storageLimitMessage };
   }
 
-  async function runBlobGc(base, token, { liveHashes = [], dryRun = true, graceHours = 0, signal } = {}) {
-    return requestJson(base, token, '/api/sync/v1/blobs/gc', {
-      method: 'POST', body: { liveHashes, dryRun, graceHours }, signal, timeoutMs: 60000
-    });
+  async function runBlobGc(base, token, { liveHashes = [], dryRun = true, graceHours = 24, profileId = '', coveredProfiles = null, expectedCursors = null, signal } = {}) {
+    const body = { liveHashes, dryRun, graceHours, ...(profileId ? { profileId } : {}), ...(Array.isArray(coveredProfiles) ? { coveredProfiles } : {}), ...(expectedCursors && typeof expectedCursors === 'object' ? { expectedCursors } : {}) };
+    return requestJson(base, token, '/api/sync/v1/blobs/gc', { method: 'POST', body, signal, timeoutMs: 60000 });
   }
 
   async function probeHealth(base) {
@@ -761,35 +778,11 @@
   }
 
   window.DoNoteSyncTransport = {
-    DEFAULT_POLICY,
-    hasDesktopHost,
-    getSyncPolicy,
-    setSyncPolicy,
-    classifyAttachment,
-    shouldUploadAttachment,
-    getActivityLog,
-    appendActivity,
-    clearActivityLog,
-    computeE2eeScope,
-    getE2eeBlobMap,
-    getE2eeBlobMeta,
-    rememberE2eeBlob,
-    rememberE2eeBlobsBatch,
-    withRetry,
-    isAbortError,
-    formatSpeedEta,
-    uploadMissingBlobs,
-    runBlobGc,
-    setAuthRefreshHandler,
-    probeHealth,
-    loginAccount,
-    refreshSession,
-    revokeDevices,
-    logoutAccount,
-    requestJson,
-    putBlob,
-    getBlob,
-    loadHostConfig,
-    saveHostConfig
+    DEFAULT_POLICY, hasDesktopHost, getSyncPolicy, setSyncPolicy,
+    classifyAttachment, shouldUploadAttachment, getActivityLog, appendActivity, clearActivityLog,
+    computeE2eeScope, getE2eeBlobMap, getE2eeBlobMeta, rememberE2eeBlob, rememberE2eeBlobsBatch, invalidateE2eeBlobCache,
+    withRetry, isAbortError, formatSpeedEta, checkMissingBlobsBatched, uploadMissingBlobs, runBlobGc,
+    setAuthRefreshHandler, probeHealth, loginAccount, refreshSession, revokeDevices, logoutAccount,
+    requestJson, putBlob, getBlob, loadHostConfig, saveHostConfig
   };
 })();

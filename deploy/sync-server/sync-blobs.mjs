@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 接收 sync-v1.mjs 委托的附件存储、4MB 分片长度校验、磁盘预留、断点续传与孤儿块垃圾回收请求。
- * [OUTPUT]: 暴露 createBlobStore、cleanupStaleStorage、computeStorageBreakdown 与 handleBlobRoutes，提供两级分桶 CAS、分片续传与安全 GC。
+ * [OUTPUT]: 暴露 createBlobStore、cleanupStaleStorage、computeStorageBreakdown 与 handleBlobRoutes，提供两级分桶 CAS、分片续传，以及全所有者跨空间范围校验、活跃上传保护、解除引用宽限期与 fail-closed 防误删 GC。
  * [POS]: 同步服务端二进制附件与生命周期管理层，与 sync-v1.mjs、server.mjs 协同工作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -147,7 +147,111 @@ async function listUploadedParts(sessionDir) {
   return indices.sort((a, b) => a - b);
 }
 
-export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply }) {
+async function collectActiveUploadShas(uploadsDir) {
+  const active = new Set();
+  if (!uploadsDir) return active;
+  let entries;
+  try { entries = await fs.readdir(uploadsDir, { withFileTypes: true }); } catch { return active; }
+  for (const ent of entries) {
+    if (!ent.isDirectory() || !UPLOAD_ID_RE.test(ent.name)) continue;
+    try {
+      const meta = JSON.parse(await fs.readFile(path.join(uploadsDir, ent.name, 'meta.json'), 'utf8'));
+      const sha = String(meta?.sha256 || '').toLowerCase();
+      if (SHA_RE.test(sha)) active.add(sha);
+    } catch {}
+  }
+  return active;
+}
+
+function collectRecordAttachmentHashes(rec, outSet) {
+  if (!rec || rec.e2ee || !Array.isArray(rec.attachments)) return;
+  for (const att of rec.attachments) {
+    const plain = String(att?.sha256 || '').toLowerCase();
+    if (SHA_RE.test(plain)) outSet.add(plain);
+    const cipher = String(att?.e2eeBlob?.cipherSha256 || '').toLowerCase();
+    if (SHA_RE.test(cipher)) outSet.add(cipher);
+  }
+}
+
+function evaluateOwnerBlobGc(state, { ownerKey, accountId, body, activeUploadShas, dryRun, graceHours, nowMs }) {
+  const protectedLive = new Set(activeUploadShas || []);
+  for (const h of body.liveHashes || []) {
+    const sha = String(h || '').toLowerCase();
+    if (SHA_RE.test(sha)) protectedLive.add(sha);
+  }
+  const hasExplicitCursors = Boolean(body.expectedCursors && typeof body.expectedCursors === 'object' && !Array.isArray(body.expectedCursors));
+  const expectedCursors = hasExplicitCursors ? body.expectedCursors : {};
+  const coveredProfiles = new Set(Array.isArray(body.coveredProfiles) ? body.coveredProfiles.map(v => String(v || '').trim()).filter(Boolean) : []);
+  for (const pid of Object.keys(expectedCursors)) if (pid) coveredProfiles.add(pid);
+
+  const ownerSpaces = [];
+  for (const [pid, space] of Object.entries(state?.syncSpaces || {})) {
+    if (!space || typeof space !== 'object') continue;
+    if (accountId && pid !== accountId) continue;
+    ownerSpaces.push([pid, space]);
+  }
+
+  const uncoveredProfiles = [];
+  const cursorMismatchProfiles = [];
+  for (const [pid, space] of ownerSpaces) {
+    const recs = Object.values(space.records || {});
+    let hasE2eeRecords = false;
+    for (const rec of recs) {
+      if (rec?.e2ee) hasE2eeRecords = true;
+      else collectRecordAttachmentHashes(rec, protectedLive);
+    }
+    const spaceCursor = Number(space.cursor || 0);
+    const hasFreshSpaceRefs = Array.isArray(space.blobRefs?.hashes) && Number(space.blobRefs.cursor) === spaceCursor;
+    if (hasFreshSpaceRefs) {
+      for (const h of space.blobRefs.hashes) {
+        const sha = String(h || '').toLowerCase();
+        if (SHA_RE.test(sha)) protectedLive.add(sha);
+      }
+    }
+    if (hasExplicitCursors && Object.hasOwn(expectedCursors, pid)) {
+      if (Number(expectedCursors[pid]) !== spaceCursor) cursorMismatchProfiles.push(pid);
+    }
+    if (hasE2eeRecords) {
+      const coveredWithCursor = coveredProfiles.has(pid) && hasExplicitCursors && Object.hasOwn(expectedCursors, pid) && Number(expectedCursors[pid]) === spaceCursor;
+      if (!coveredWithCursor && !hasFreshSpaceRefs) uncoveredProfiles.push(pid);
+    } else if (!dryRun && recs.length > 0 && (!hasExplicitCursors || !Object.hasOwn(expectedCursors, pid))) {
+      uncoveredProfiles.push(pid);
+    }
+  }
+
+  let blocked = false;
+  let blockedReason = '';
+  if (cursorMismatchProfiles.length > 0) {
+    blocked = true;
+    blockedReason = `扫描后云端空间版本已变更（${cursorMismatchProfiles.join(', ')}），已暂停孤儿清理以防误删。`;
+  } else if (uncoveredProfiles.length > 0) {
+    blocked = true;
+    blockedReason = `存在未完整核对引用清单的空间（${uncoveredProfiles.join(', ')}），已暂停孤儿清理以防误删。`;
+  } else if (!dryRun && !hasExplicitCursors && ownerSpaces.length > 0) {
+    blocked = true;
+    blockedReason = '拒绝范围不完整的真实清理请求，请升级客户端并完成全空间同步后再执行清理。';
+  }
+
+  const cutoffMs = graceHours > 0 ? nowMs - graceHours * 3600 * 1000 : Infinity;
+  const candidates = [];
+  let totalBytes = 0;
+  let totalCount = 0;
+  for (const [sha, meta] of Object.entries(state?.syncBlobs || {})) {
+    if (!meta || !hasBlobOwnerAccess(meta, ownerKey)) continue;
+    const size = Number(meta.size) || 0;
+    totalBytes += size;
+    totalCount++;
+    if (blocked || protectedLive.has(sha)) continue;
+    const storedMs = Date.parse(meta.storedAt || '') || 0;
+    const unrefMs = Date.parse(meta.unreferencedAt || '') || 0;
+    const refMs = Math.max(storedMs, unrefMs);
+    if (graceHours > 0 && refMs > cutoffMs) continue;
+    candidates.push({ sha, size });
+  }
+  return { candidates, totalBytes, totalCount, blocked, blockedReason, uncoveredProfiles, cursorMismatchProfiles };
+}
+
+export async function handleBlobRoutes({ req, res, route, who, ownerKey, maxAccountQuota, fail, bounded, jsonBody, transact, getState, log, syncStore, reply }) {
   const { syncDir, blobsDir } = syncStore;
   const uploadsDir = path.join(syncDir, 'uploads');
 
@@ -170,45 +274,35 @@ export async function handleBlobRoutes({ req, res, route, ownerKey, maxAccountQu
   if (route === '/api/sync/v1/blobs/gc' && req.method === 'POST') {
     const body = await jsonBody(req, 4 * 1024 * 1024);
     if (!Array.isArray(body.liveHashes) || body.liveHashes.length > 50000) throw fail('活跃哈希列表格式无效。');
-    const liveSet = new Set();
-    for (const h of body.liveHashes) {
-      const sha = String(h || '').toLowerCase();
-      if (SHA_RE.test(sha)) liveSet.add(sha);
-    }
     const dryRun = body.dryRun !== false;
-    const graceHours = Math.max(0, Math.min(720, Number(body.graceHours ?? 0) || 0));
-    const cutoffMs = graceHours > 0 ? Date.now() - graceHours * 3600 * 1000 : Infinity;
-
-    const inspectCandidates = blobs => {
-      const candidates = [];
-      let totalBytes = 0;
-      let totalCount = 0;
-      for (const [sha, meta] of Object.entries(blobs || {})) {
-        if (!meta || !hasBlobOwnerAccess(meta, ownerKey)) continue;
-        const size = Number(meta.size) || 0;
-        totalBytes += size;
-        totalCount++;
-        if (liveSet.has(sha)) continue;
-        const storedMs = Date.parse(meta.storedAt || '') || 0;
-        if (graceHours > 0 && storedMs > cutoffMs) continue;
-        candidates.push({ sha, size });
-      }
-      return { candidates, totalBytes, totalCount };
-    };
+    const graceHours = Math.max(0, Math.min(720, Number(body.graceHours ?? 24) || 0));
+    const accountId = who?.accountId ? String(who.accountId) : '';
+    const activeUploadShas = await collectActiveUploadShas(uploadsDir);
+    const nowMs = Date.now();
 
     if (dryRun) {
-      const { candidates, totalBytes, totalCount } = inspectCandidates(getState().syncBlobs);
-      const reclaimableBytes = candidates.reduce((acc, c) => acc + c.size, 0);
-      reply({ ok: true, dryRun: true, reclaimableCount: candidates.length, reclaimableBytes, totalBlobCount: totalCount, totalBytes });
+      const evalRes = evaluateOwnerBlobGc(getState(), { ownerKey, accountId, body, activeUploadShas, dryRun: true, graceHours, nowMs });
+      const reclaimableBytes = evalRes.candidates.reduce((acc, c) => acc + c.size, 0);
+      reply({
+        ok: true,
+        dryRun: true,
+        blocked: evalRes.blocked,
+        ...(evalRes.blocked ? { message: evalRes.blockedReason, uncoveredProfiles: evalRes.uncoveredProfiles, cursorMismatchProfiles: evalRes.cursorMismatchProfiles } : {}),
+        reclaimableCount: evalRes.candidates.length,
+        reclaimableBytes,
+        totalBlobCount: evalRes.totalCount,
+        totalBytes: evalRes.totalBytes
+      });
       return true;
     }
 
     const toUnlink = [];
     const summary = await transact(s => {
-      const { candidates } = inspectCandidates(s.syncBlobs);
+      const evalRes = evaluateOwnerBlobGc(s, { ownerKey, accountId, body, activeUploadShas, dryRun: false, graceHours, nowMs: Date.now() });
+      if (evalRes.blocked) throw fail(evalRes.blockedReason || '孤儿清理范围校验未通过，已拒绝删除。', 409);
       let freedBytes = 0;
       let deletedCount = 0;
-      for (const { sha, size } of candidates) {
+      for (const { sha, size } of evalRes.candidates) {
         const meta = s.syncBlobs?.[sha];
         if (!meta) continue;
         if (meta.owners && typeof meta.owners === 'object') {
