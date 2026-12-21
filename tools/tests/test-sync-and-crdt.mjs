@@ -257,7 +257,78 @@ async function testBaseSeqAndStorageLimits() {
   assert.equal(proto.readAnnotationSeqMap('prof-a')['ann:pdf-1'], 6);
 }
 
+async function testE2eeScopeAndSafeOrphanGc() {
+  const cryptoCode = await fs.readFile(path.join(repoRoot, 'work/analog-notes/public/sync-crypto.js'), 'utf8');
+  const protoCode = await fs.readFile(path.join(repoRoot, 'work/analog-notes/public/sync-protocol.js'), 'utf8');
+  const transCode = await fs.readFile(path.join(repoRoot, 'work/analog-notes/public/sync-transport.js'), 'utf8');
+  const store = new Map();
+  const win = {
+    crypto: globalThis.crypto,
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k)
+    }
+  };
+  const ctx = {
+    window: win, crypto: globalThis.crypto, localStorage: win.localStorage,
+    structuredClone: globalThis.structuredClone, TextEncoder, TextDecoder,
+    Uint8Array, Array, Map, Set, Object, String, Number, Boolean, JSON, Math, Date,
+    btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    atob: s => Buffer.from(s, 'base64').toString('binary')
+  };
+  vm.runInNewContext(cryptoCode, ctx);
+  vm.runInNewContext(protoCode, ctx);
+  vm.runInNewContext(transCode, ctx);
+
+  const cryptoApi = win.DoNoteSyncCrypto;
+  const proto = win.DoNoteSyncProtocol;
+  const trans = win.DoNoteSyncTransport;
+  const pass = 'test-passphrase-123';
+
+  // 1. URL switch must yield the exact same E2EE blob-map scopeKey
+  const scopeHttp = await trans.computeE2eeScope('http://47.102.62.49:4318', pass);
+  const scopeHttps = await trans.computeE2eeScope('https://sync.donote.top', pass);
+  assert.equal(scopeHttp, scopeHttps, 'E2EE scopeKey must be independent of server URL');
+  const scopeOther = await trans.computeE2eeScope('https://sync.donote.top', 'other-pass');
+  assert.notEqual(scopeHttps, scopeOther, 'Different passphrases must isolate E2EE scopeKey');
+
+  // 2. Cold localStorage + server has cipherSha256 -> must self-heal and report 0 unresolved
+  const plainSha = 'a'.repeat(64);
+  const cipherSha = 'b'.repeat(64);
+  const localRecords = [{ id: 'rec-1', updatedAt: '2026-12-21T00:00:00.000Z', attachments: [{ id: 'att-1', sha256: plainSha }] }];
+  const remotePlainRec = { id: 'rec-1', updatedAt: '2026-12-21T00:00:00.000Z', attachments: [{ id: 'att-1', sha256: plainSha, e2eeBlob: { v: 2, format: 'DNE2', cipherSha256: cipherSha } }] };
+  const sealedRemote = await cryptoApi.sealRecord(remotePlainRec, pass);
+  let pullCount = 0;
+  const safeRes = await proto.collectLiveBlobHashesSafe({
+    records: localRecords,
+    passphrase: pass,
+    transport: trans,
+    scopeKey: scopeHttps,
+    cryptoApi,
+    pullFullDelta: async () => { pullCount++; return { records: [sealedRemote] }; }
+  });
+  assert.equal(pullCount, 1, 'Must hydrate missing E2EE cipher map from server');
+  assert.equal(safeRes.unresolvedCount, 0);
+  assert.deepEqual([...safeRes.liveHashes], [cipherSha]);
+  assert.equal(trans.getE2eeBlobMeta(scopeHttps, plainSha)?.cipherSha256, cipherSha);
+  assert.equal(trans.getE2eeBlobMeta(scopeHttps, plainSha)?.format, 'DNE2');
+
+  // 3. Un-synced local attachment lacking remote cipherSha256 -> must fail closed (unresolvedCount=1)
+  const localWithUnsynced = [{ id: 'rec-2', updatedAt: '2026-12-21T00:00:00.000Z', attachments: [{ id: 'att-2', sha256: 'c'.repeat(64) }] }];
+  const blocked = await proto.collectLiveBlobHashesSafe({
+    records: localWithUnsynced,
+    passphrase: pass,
+    transport: trans,
+    scopeKey: scopeHttps,
+    cryptoApi,
+    pullFullDelta: async () => ({ records: [sealedRemote] })
+  });
+  assert.equal(blocked.unresolvedCount, 1, 'Must report unresolved attachment so GC refuses to delete');
+}
+
 await testDeterministicIdempotentCrdt();
 await testCrossAccountBlobIsolation();
 await testBaseSeqAndStorageLimits();
-console.log('PASS test-sync-and-crdt: CRDT + 403 isolation + baseSeq-409 merge retry + 413/507 noRetry verified');
+await testE2eeScopeAndSafeOrphanGc();
+console.log('PASS test-sync-and-crdt: CRDT + 403 isolation + baseSeq-409 + 413/507 + URL-independent E2EE GC guard verified');

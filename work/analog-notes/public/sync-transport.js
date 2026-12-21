@@ -170,8 +170,9 @@
     return [];
   }
 
-  async function computeE2eeScope(base, passphrase) {
-    const raw = new TextEncoder().encode(String(base || '') + '|' + String(passphrase || ''));
+  async function computeE2eeScope(_base, passphrase) {
+    // 作用域仅绑定加密口令（不绑定节点 URL），避免 http://ip:port 切换 https://域名 后丢失全部 cipherSha256 映射引发全量重传与误判孤儿
+    const raw = new TextEncoder().encode('donote-e2ee-pass-v2|' + String(passphrase || ''));
     const digest = await crypto.subtle.digest('SHA-256', raw);
     const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
     return hex.slice(0, 20);

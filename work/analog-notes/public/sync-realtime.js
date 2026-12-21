@@ -558,11 +558,13 @@
       if (gcDismiss) gcDismiss.textContent = '关闭';
       if (gcMsg) gcMsg.textContent = '正在扫描云端未引用的孤儿附件…';
       try {
-        const res = await syncApi().runOrphanGc({ dryRun: true, graceHours: 0 });
-        if (!res.reclaimableCount) {
-          if (gcMsg) gcMsg.textContent = `云端非常干净，无孤儿文件（当前共 ${res.totalBlobCount || 0} 个有效附件）。`;
+        const res = await syncApi().runOrphanGc({ dryRun: true, graceHours: 24 });
+        if (res.blocked) {
+          if (gcMsg) gcMsg.textContent = res.message || '尚有附件未完成云端密文指纹校验，已暂停扫描以防误删。';
+        } else if (!res.reclaimableCount) {
+          if (gcMsg) gcMsg.textContent = `云端非常干净，无孤儿文件（当前共 ${res.totalBlobCount || 0} 个有效附件；保留 24 小时内新上传文件）。`;
         } else {
-          if (gcMsg) gcMsg.textContent = `发现 ${res.reclaimableCount} 个云端孤儿附件（共 ${formatBytes(res.reclaimableBytes)}），确认释放空间？`;
+          if (gcMsg) gcMsg.textContent = `发现 ${res.reclaimableCount} 个超过 24 小时的云端孤儿附件（共 ${formatBytes(res.reclaimableBytes)}），确认释放空间？`;
           if (gcConfirm) gcConfirm.hidden = false;
           if (gcDismiss) gcDismiss.textContent = '取消';
         }
@@ -577,7 +579,7 @@
       gcConfirm.disabled = true;
       if (gcMsg) gcMsg.textContent = '正在清理云端孤儿附件…';
       try {
-        const res = await syncApi().runOrphanGc({ dryRun: false, graceHours: 0 });
+        const res = await syncApi().runOrphanGc({ dryRun: false, graceHours: 24 });
         if (gcMsg) gcMsg.textContent = `已释放 ${res.deletedCount || 0} 个孤儿附件（共 ${formatBytes(res.freedBytes)}）。`;
         gcConfirm.hidden = true;
         if (gcDismiss) gcDismiss.textContent = '关闭';

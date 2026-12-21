@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 localStorage、cryptoApi（mergeAnnotationBundle / sealJson / openJson / readMarkTombstones / writeMarkTombstones）与私有云 /api/sync/v1 响应契约。
- * [OUTPUT]: 暴露 window.DoNoteSyncProtocol，统一管理同步能力检测（annotation-base-seq-v1）、按空间与批注类型持久化的 serverSeq/baseSeq 映射、409/413/507 错误分类（含 noRetry 判定）与批注并发冲突 CRDT 合并重试助手。
+ * [OUTPUT]: 暴露 window.DoNoteSyncProtocol，统一管理同步能力检测（annotation-base-seq-v1）、按空间与批注类型持久化的 serverSeq/baseSeq 映射、409/413/507 错误分类（含 noRetry 判定）、批注并发冲突 CRDT 合并重试助手、URL 无关 E2EE 索引回填与防误删 GC 门禁。
  * [POS]: Windows 桌面端私有云同步协议辅助层（位于 sync-crypto.js 与 sync-transport.js 之间），解耦协议边界与传输/编排层并保持各文件 <= 800 行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -202,6 +202,80 @@
     throw new Error('批注并发冲突重试次数已达上限，请刷新后重试。');
   }
 
+  function countUnresolvedE2eeAttachments(records, savedMap) {
+    let missing = 0;
+    for (const note of Array.isArray(records) ? records : []) {
+      for (const att of note?.attachments || []) {
+        const plain = String(att?.sha256 || '').toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(plain)) continue;
+        const cipher = String(att?.e2eeBlob?.cipherSha256 || savedMap?.[plain] || '').toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(cipher)) missing++;
+      }
+    }
+    return missing;
+  }
+
+  async function hydrateE2eeIndexFromServer({ pullFullDelta, records, passphrase, cryptoApi, transport, scopeKey }) {
+    if (!passphrase || !transport?.rememberE2eeBlob || !cryptoApi?.openRecord) return 0;
+    const savedMap = transport.getE2eeBlobMap ? transport.getE2eeBlobMap(scopeKey) : {};
+    if (countUnresolvedE2eeAttachments(records, savedMap) === 0) return 0;
+    const full = await pullFullDelta();
+    const rawRecords = Array.isArray(full?.records) ? full.records : [];
+    const byPlain = new Map();
+    let learned = 0;
+    for (const raw of rawRecords) {
+      if (!raw?.id) continue;
+      let opened = raw;
+      if (raw.e2ee) {
+        try { opened = await cryptoApi.openRecord(raw, passphrase); } catch { continue; }
+      }
+      for (const att of opened?.attachments || []) {
+        const plain = String(att?.sha256 || '').toLowerCase();
+        const cipher = String(att?.e2eeBlob?.cipherSha256 || '').toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) continue;
+        const fmt = att.e2eeBlob?.format || (att.e2eeBlob?.v === 2 ? 'DNE2' : '');
+        transport.rememberE2eeBlob(scopeKey, plain, cipher, fmt);
+        byPlain.set(plain, fmt === 'DNE2' ? { v: 2, format: 'DNE2', cipherSha256: cipher } : { v: 1, cipherSha256: cipher });
+        learned++;
+      }
+    }
+    for (const note of Array.isArray(records) ? records : []) {
+      for (const att of note?.attachments || []) {
+        const plain = String(att?.sha256 || '').toLowerCase();
+        const meta = byPlain.get(plain);
+        if (meta && !att?.e2eeBlob?.cipherSha256) att.e2eeBlob = structuredClone(meta);
+      }
+    }
+    return learned;
+  }
+
+  async function collectLiveBlobHashesSafe({ records, passphrase, transport, scopeKey, pullFullDelta, cryptoApi }) {
+    if (!passphrase) {
+      const hashes = new Set();
+      for (const note of Array.isArray(records) ? records : []) {
+        for (const att of note?.attachments || []) {
+          const plain = String(att?.sha256 || '').toLowerCase();
+          if (/^[a-f0-9]{64}$/.test(plain)) hashes.add(plain);
+        }
+      }
+      return { liveHashes: [...hashes], unresolvedCount: 0 };
+    }
+    await hydrateE2eeIndexFromServer({ pullFullDelta, records, passphrase, cryptoApi, transport, scopeKey });
+    const savedMap = transport?.getE2eeBlobMap ? transport.getE2eeBlobMap(scopeKey) : {};
+    const hashes = new Set();
+    let unresolvedCount = 0;
+    for (const note of Array.isArray(records) ? records : []) {
+      for (const att of note?.attachments || []) {
+        const plain = String(att?.sha256 || '').toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(plain)) continue;
+        const cipher = String(att?.e2eeBlob?.cipherSha256 || savedMap[plain] || '').toLowerCase();
+        if (/^[a-f0-9]{64}$/.test(cipher)) hashes.add(cipher);
+        else unresolvedCount++;
+      }
+    }
+    return { liveHashes: [...hashes], unresolvedCount };
+  }
+
   window.DoNoteSyncProtocol = {
     CAP_ANNOTATION_BASE_SEQ,
     parseSyncError,
@@ -213,6 +287,9 @@
     recordAnnotationSeqs,
     attachBaseSeq,
     buildOutboundAnnotations,
-    executeDeltaWithConflictRetry
+    executeDeltaWithConflictRetry,
+    countUnresolvedE2eeAttachments,
+    hydrateE2eeIndexFromServer,
+    collectLiveBlobHashesSafe
   };
 })();

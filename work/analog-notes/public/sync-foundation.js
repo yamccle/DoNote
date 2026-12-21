@@ -351,37 +351,31 @@
     return false;
   }
 
-  async function collectLiveBlobHashes(base, passphrase) {
+  async function runOrphanGc({ dryRun = true, graceHours = 24 } = {}) {
+    const { base, token } = await ensureActiveConnection();
     const p = activeProfile();
     const t = transport();
-    const hashes = new Set();
-    if (passphrase) {
-      const scopeKey = t?.computeE2eeScope ? await t.computeE2eeScope(base, passphrase) : '';
-      const savedMap = t?.getE2eeBlobMap ? t.getE2eeBlobMap(scopeKey) : {};
-      for (const note of p.records || []) {
-        for (const att of note.attachments || []) {
-          const cipher = att.e2eeBlob?.cipherSha256 || savedMap[String(att.sha256 || '').toLowerCase()];
-          if (cipher && /^[a-f0-9]{64}$/i.test(cipher)) hashes.add(cipher.toLowerCase());
-        }
-      }
-    } else {
-      for (const note of p.records || []) {
-        for (const att of note.attachments || []) {
-          if (att.sha256 && /^[a-f0-9]{64}$/i.test(att.sha256)) hashes.add(att.sha256.toLowerCase());
-        }
-      }
+    const proto = window.DoNoteSyncProtocol;
+    const cryptoApi = window.DoNoteSyncCrypto;
+    const passphrase = cryptoApi?.getPassphrase?.() || '';
+    const scopeKey = passphrase && t?.computeE2eeScope ? await t.computeE2eeScope(base, passphrase) : '';
+    const remoteProfileId = (() => { try { return localStorage.getItem(ACCOUNT_ID_KEY) || ''; } catch { return ''; } })() || p?.id || 'default';
+    const pullFullDelta = () => syncFetchJson(base, token, '/api/sync/v1/delta', {
+      method: 'POST',
+      body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: 0, records: [], annotations: [], mdAnnotations: [], tombstones: [] }
+    });
+    const safe = proto?.collectLiveBlobHashesSafe
+      ? await proto.collectLiveBlobHashesSafe({ records: p?.records || [], passphrase, transport: t, scopeKey, pullFullDelta, cryptoApi })
+      : { liveHashes: [], unresolvedCount: (p?.records || []).length };
+    if (safe.unresolvedCount > 0) {
+      const msg = `检测到 ${safe.unresolvedCount} 个本地附件尚未同步云端密文指纹，已暂停孤儿清理以防误删。请先完成一次「立即同步」。`;
+      if (!dryRun) throw new Error(msg);
+      return { ok: true, dryRun: true, blocked: true, unresolvedCount: safe.unresolvedCount, reclaimableCount: 0, reclaimableBytes: 0, message: msg };
     }
-    return [...hashes];
-  }
-
-  async function runOrphanGc({ dryRun = true, graceHours = 0 } = {}) {
-    const { base, token } = await ensureActiveConnection();
-    const passphrase = window.DoNoteSyncCrypto?.getPassphrase?.() || '';
-    const liveHashes = await collectLiveBlobHashes(base, passphrase);
-    const res = await transport().runBlobGc(base, token, { liveHashes, dryRun, graceHours });
+    const res = await t.runBlobGc(base, token, { liveHashes: safe.liveHashes, dryRun, graceHours });
     if (!dryRun && res?.storage) {
       await probeNode(base, token).catch(() => {});
-      transport()?.appendActivity?.({ tone: 'ok', title: '清理云端孤儿空间', detail: `释放 ${res.deletedCount || 0} 个文件（${((res.freedBytes || 0) / 1048576).toFixed(1)} MB）` });
+      t?.appendActivity?.({ tone: 'ok', title: '清理云端孤儿空间', detail: `释放 ${res.deletedCount || 0} 个文件（${((res.freedBytes || 0) / 1048576).toFixed(1)} MB）` });
     }
     return res;
   }
@@ -698,7 +692,11 @@
         }
       }
 
-      // Phase 2: Streaming chunked blob upload with failure isolation + batch checkpointing
+      // Phase 2: Hydrate missing E2EE cipher map from server (self-heal URL switch / fresh PC) before uploading
+      if (useE2ee && proto?.hydrateE2eeIndexFromServer) {
+        updateTask('正在校准云端密文索引以防重复上传…', 26);
+        await proto.hydrateE2eeIndexFromServer({ pullFullDelta: () => pullOnlyDelta(0), records: preparedRecords, passphrase, cryptoApi, transport: transport(), scopeKey });
+      }
       const blobRes = await transport().uploadMissingBlobs({
         base, token, profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi,
         onProgress: (detail, pct) => updateTask(detail, pct),
