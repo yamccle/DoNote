@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r192%20(v26.1221.002)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r192)
+[![Latest Release](https://img.shields.io/badge/Release-r193%20(v26.1221.003)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r193)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,9 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r192`（`v26.1221.002` · 紧急修复切换节点 URL 触发 E2EE 重复上传与误判孤儿附件）
+## 最新版本亮点：`r193`（`v26.1221.003` · 多端同步全链路深度加固 · 上传前确定性密文秒过去重 · 跨端同源修复）
 
-> **[r192 · v26.1221.002](https://github.com/yamccle/DoNote/releases/tag/r192)** 已发布 `r191 → r192` 增量补丁（651 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r191` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r193 · v26.1221.003](https://github.com/yamccle/DoNote/releases/tag/r193)** 已发布 `r192 → r193` 增量补丁（674 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r192` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+
+- **多端同步全链路 8 项深度加固与跨端同源修护（`r193`）**：上传前新增确定性密文预检 `resolveExistingEncryptedBlob`（含 `>= 8 MiB` 文件 `DNE2 → 旧 DNE1` 回退，云端已存在时 0 字节秒过并自动回写自愈服务端 `e2eeBlob`）；将 `hydrateE2eeIndexFromServer` 提前至 Phase 0、支持批量单次 `localStorage` 刷盘并在全量口令解密失败时速错；`onBatchCheckpoint` 自动对齐远端 `updatedAt`/`rev` 并接入取消信号与重试；严格分离 `localProfileId` 与 `remoteProfileId`（兼容存量 `metaEnvelope`）；`409` 批注合并重试同步回写本地库与摘要；分离真实网络速率统计并修复「已跳过」计数横跳、`25.0 GB` 配额兜底与换节点清缓存；同步修补 Web 端（`app.donote.top`）与 Apple 端同源孤儿 GC fail-closed 及 `409` 拉取游标边界。
 
 - **E2EE 密文索引解耦与防误删孤儿 GC 门禁（`r192`）**：修复切换节点地址（如 `http://IP:端口` → `https://域名`）或换机冷启动后本地 `cipherSha256` 映射丢失导致的重复加密上传与误判大量有效云端附件为孤儿的严重缺陷——作用域仅绑定加密口令；在上传与孤儿扫描前自动向服务端零写入回填权威密文指纹；孤儿清理增加 24 小时宽限期并在仍有未解析附件时 fail-closed 拦截删除。
 

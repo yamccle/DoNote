@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 版本清单、源码标签和已验证包
-[OUTPUT]: 正式版 r192 与历史版本索引
+[OUTPUT]: 正式版 r193 与历史版本索引
 [POS]: Windows 发布与重建记录
 [PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
 -->
@@ -46,6 +46,7 @@ pwsh -File tools/release.ps1 -Revision r160 -Version 26.1160.0106 `
 
 | 修订 | 版本 | 标签 / 提交 | 日期 | 备注 |
 | --- | --- | --- | --- | --- |
+| r193 | 26.1221.003 | tag `r193` → `cfec652` | 2026-12-21 | **仅发布增量补丁（`r192 → r193`，674 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r193-release.json` 与 `SHA256SUMS.txt`）**：**多端同步全链路深度加固（8 项实测修复 + Web/Apple 同源补齐）**——新增 `resolveExistingEncryptedBlob` 上传前确定性密文预检（含 `DNE2 → 旧 DNE1` 回退，0 字节秒过并自愈服务端缺失的 `e2eeBlob`）；将 `hydrateE2eeIndexFromServer` 提前至 Phase 0、批量单次写盘 `localStorage` 并对全量口令解密失败立即抛出 `E2EE_PASSPHRASE_MISMATCH`；`onBatchCheckpoint` 通过 `bumpRecordRevisionForCheckpoint` 对齐远端 `updatedAt`/`rev` 并接入 `signal`/`withRetry` 且不静默吞错；严格分离 `localProfileId` 与 `remoteProfileId`（兼容旧 `metaEnvelope` AAD）；`409` 批注合并重试同步刷新 `pushedDigests` 并回写本地；分离真实网络速率统计、修复 `skipTag()` 横跳、对齐 `25.0 GB` 配额与切换节点清缓存；同步修复 Web `sync-client.js`（已热发布至 `app.donote.top`）与 Apple `LocalSQLiteStore` / `AppViewModel` 孤儿 GC fail-closed 与 `409` 拉取游标。基于 r192（26.1221.002） |
 | r192 | 26.1221.002 | tag `r192` → `4517bfe` | 2026-12-21 | **仅发布增量补丁（`r191 → r192`，651 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r192-release.json` 与 `SHA256SUMS.txt`）**：**紧急修复切换节点 URL 后 E2EE 密文索引丢失导致误判孤儿附件与全量重传的严重缺陷**——将 `computeE2eeScope` 改为仅绑定加密口令（不再绑定节点 URL）；在 `sync-protocol.js` 新增 `hydrateE2eeIndexFromServer` 与 `collectLiveBlobHashesSafe`，在上传附件和孤儿扫描前自动向服务端零写入回填权威 `cipherSha256` 映射（回填失败中断上传以防盲目重传）；孤儿清理默认保留 24 小时宽限期并对未解析附件 fail-closed 拦截误删。基于 r191（26.1221.001） |
 | r191 | 26.1221.001 | tag `r191` → `5ff35c3` | 2026-12-21 | **仅发布增量补丁（`r190 → r191`，645 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r191-release.json` 与 `SHA256SUMS.txt`）**：**Windows 端补齐 `annotation-base-seq-v1` 条件写入、`409` CRDT 合并重试、`413`/`507` 非循环停传与 12-19~12-21 合规及交互动效修护**——新增 `sync-protocol.js`，按空间与批注类型持久化 `serverSeq`/`baseSeq`，遇 `409` 自动拉取并做 CRDT 合并后有限重试（同步补齐 MD 批注重推）；遇账号配额 `413` 或磁盘保护 `507` 立即停传并保留本地原件（不再重试 3 次或循环压垮剩余队列，仍支持单文件超 `2 GiB` 跳过）；合入 `donote.top` 静态备案直出与三站 `robots.txt`、`web/app/styles/controls.css` 与 `workspace-transitions.css` 数字纸墨交互动效；修复 3 处 `<12px` 字号门禁、复合搜索框双圈焦点环与 Spotlight 鼠标聚焦外框。基于 r190（26.1218.005） |
 | r190 | 26.1218.005 | tag `r190` → `2f9d093` | 2026-12-18 | **仅发布增量补丁（`r188 → r190`，720 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r190-release.json` 与 `SHA256SUMS.txt`）**：**真·离线网页收藏（Schema v2）全栈上线与微信/代理环境深度修复**——支持内容寻址配图去重（SHA-256 前 16 位 `assetKey`）、SVG/MathML/KaTeX 离线公式保真、画廊真实封面、独立 WebView2 渲染兜底、独立登录窗口采集与 A4 PDF 精读版；并根治微信公众号 `img.currentSrc` 末尾带 `#imgIndex=N` 锚点导致全量丢图、WebView2 `repair` 补图页被拦截、老图床非标 MIME（`image/jpg`/`pjpeg`/`x-png`/`application/octet-stream`）误丢及补图/升级后后台任务永久卡在 `5%` 的缺陷（实测微信 15 图长文首抓与补图均为 `15/15`、0 缺图）。基于 r188（26.1218.003） |
