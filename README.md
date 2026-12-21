@@ -1,6 +1,6 @@
 # DoNote · 本地优先的多模态知识精读与课题研究工作台
 
-[![Latest Release](https://img.shields.io/badge/Release-r190%20(v26.1218.005)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r190)
+[![Latest Release](https://img.shields.io/badge/Release-r191%20(v26.1221.001)-2e5984?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r191)
 [![Base Installer](https://img.shields.io/badge/Full%20Installer-r172-35639c?style=flat-square)](https://github.com/yamccle/DoNote/releases/tag/r172)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-1f6f54?style=flat-square)](https://github.com/yamccle/DoNote/releases/latest)
 [![Architecture](https://img.shields.io/badge/Stack-WinForms%20%2B%20WebView2%20%2B%20Node%20%2B%20Python-475569?style=flat-square)](#系统架构与仓库导览)
@@ -14,9 +14,11 @@
 
 ---
 
-## 最新版本亮点：`r190`（`v26.1218.005` · 真·离线网页收藏 Schema v2 · 微信/防盗链全图离线与补图修复）
+## 最新版本亮点：`r191`（`v26.1221.001` · `annotation-base-seq-v1` 并发批注保护 · `413`/`507` 非循环停传 · 数字纸墨交互精修）
 
-> **[r190 · v26.1218.005](https://github.com/yamccle/DoNote/releases/tag/r190)** 已发布 `r188 → r190` 增量补丁（720 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r188` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+> **[r191 · v26.1221.001](https://github.com/yamccle/DoNote/releases/tag/r191)** 已发布 `r190 → r191` 增量补丁（645 KB；完整基线安装包见 **[r172](https://github.com/yamccle/DoNote/releases/tag/r172)**），已安装 `r172`–`r190` 用户可在软件内「设置 → 存储与更新 → 检查在线更新」自动按链无损热升级。
+
+- **批注并发条件写入与存储限额非循环停传（`r191`）**：新增独立协议层 `sync-protocol.js`，全面对齐服务端 `annotation-base-seq-v1` 能力——按空间与批注类型持久化 `serverSeq`/`baseSeq`，遇并发 `409` 自动拉取远端最新修订并做确定性 CRDT 合并后有限重试（同步补齐 Markdown 批注重推）；遇账号配额不足（`413`）或服务器磁盘写入保护（`507`）立即停止重试与剩余队列上传，保留本机原件与已传检查点并给出明确提示（单文件超 `2 GiB` 仍支持跳过继续）；同步合入数字纸墨交互动效与焦点环/字号门禁精修。
 
 - **真·离线网页收藏（Schema v2）全栈升级与微信/代理全图修复（`r190`）**：全新内容寻址离线媒体架构（按最终图片字节 SHA-256 前 16 位 `assetKey` 存储去重、正文与沙盒快照零重复冗余、兼容 SVG/MathML/KaTeX 离线公式渲染、资料库画廊自动取封面图、支持按需「补抓缺失图片」、独立登录窗采集需鉴权页面及一键导出 A4 离线 PDF 精读版）；根治微信公众号 `img.currentSrc` 末尾带 `#imgIndex=N` 锚点导致 WebView2 采集全量丢图、补图页被拦截、老图床非标 MIME（`image/jpg`/`pjpeg`/`x-png`/`application/octet-stream`）误丢及补图/升级后后台任务永久卡在 `5%` 的缺陷（支持三策略 Referer 自动轮换与魔数嗅探，实测微信 15 图技术长文首抓与补图均 15/15 完整离线）。
 

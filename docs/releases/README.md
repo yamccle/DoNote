@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 版本清单、源码标签和已验证包
-[OUTPUT]: 正式版 r190 与历史版本索引
+[OUTPUT]: 正式版 r191 与历史版本索引
 [POS]: Windows 发布与重建记录
 [PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
 -->
@@ -46,6 +46,7 @@ pwsh -File tools/release.ps1 -Revision r160 -Version 26.1160.0106 `
 
 | 修订 | 版本 | 标签 / 提交 | 日期 | 备注 |
 | --- | --- | --- | --- | --- |
+| r191 | 26.1221.001 | tag `r191` → `5ff35c3` | 2026-12-21 | **仅发布增量补丁（`r190 → r191`，645 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r191-release.json` 与 `SHA256SUMS.txt`）**：**Windows 端补齐 `annotation-base-seq-v1` 条件写入、`409` CRDT 合并重试、`413`/`507` 非循环停传与 12-19~12-21 合规及交互动效修护**——新增 `sync-protocol.js`，按空间与批注类型持久化 `serverSeq`/`baseSeq`，遇 `409` 自动拉取并做 CRDT 合并后有限重试（同步补齐 MD 批注重推）；遇账号配额 `413` 或磁盘保护 `507` 立即停传并保留本地原件（不再重试 3 次或循环压垮剩余队列，仍支持单文件超 `2 GiB` 跳过）；合入 `donote.top` 静态备案直出与三站 `robots.txt`、`web/app/styles/controls.css` 与 `workspace-transitions.css` 数字纸墨交互动效；修复 3 处 `<12px` 字号门禁、复合搜索框双圈焦点环与 Spotlight 鼠标聚焦外框。基于 r190（26.1218.005） |
 | r190 | 26.1218.005 | tag `r190` → `2f9d093` | 2026-12-18 | **仅发布增量补丁（`r188 → r190`，720 KB；本地同步产出完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r190-release.json` 与 `SHA256SUMS.txt`）**：**真·离线网页收藏（Schema v2）全栈上线与微信/代理环境深度修复**——支持内容寻址配图去重（SHA-256 前 16 位 `assetKey`）、SVG/MathML/KaTeX 离线公式保真、画廊真实封面、独立 WebView2 渲染兜底、独立登录窗口采集与 A4 PDF 精读版；并根治微信公众号 `img.currentSrc` 末尾带 `#imgIndex=N` 锚点导致全量丢图、WebView2 `repair` 补图页被拦截、老图床非标 MIME（`image/jpg`/`pjpeg`/`x-png`/`application/octet-stream`）误丢及补图/升级后后台任务永久卡在 `5%` 的缺陷（实测微信 15 图长文首抓与补图均为 `15/15`、0 缺图）。基于 r188（26.1218.003） |
 | r189 | 26.1218.004 | tag `r189` → `159c170` | 2026-12-18 | 本机覆盖，未推送。离线网页 Schema v2、配图去重与补图、公式、封面、浏览器兜底、登录采集与 PDF 精读。r188 增量包 732,400 字节，另含便携包、安装器、RSA-SHA256 签名清单和校验和。运行依赖锁仍为 r122。 |
 | r188 | 26.1218.003 | tag `r188` → `40509c6` | 2026-12-18 | **仅发布增量补丁（`r187 → r188`，750 KB；便携完整包 933 MB、安装向导 933 MB、RSA-2048 签名记录 `DoNote-r188-release.json` 与 `SHA256SUMS.txt`）**：**全站三层语义色彩体系、三档可选强度（克制微光 / 清晰直觉 / 高辨识色条）、三项外观设置、栏目自选识别色与外置皮肤包 SDK v1.2**——新增全站单一真源语义色彩层 `semantic-colors.css` 与 `semantic-tones.js`，统一 8 类文件格式令牌（`--ft-pdf`..`--ft-web`）与 7 大栏目 + 创作三台 + 8 组自定义栏目自动哈希槽（`--cat-*`），全量通过亮/暗四底色 WCAG AA `>=4.5:1` 校验；消除 `workspace-polish.css`、`workspace-home.css`、`knowledge-tree.css` 与 `knowledge-tree-extras.css` 历史硬编码跨页撞色，贯通资料库画廊/列表（含 8 类专属占位 SVG 图标）、总览继续阅读、侧栏主导航、栏目顶栏色标、文件夹栏目色继承、阅读器多开标签、写作台列表、研究工坊来源芯片与记录详情附件行；在「设置 → 外观与阅读」新增「语义色标强度」「栏目与文件夹身份着色」「文件格式与阅读标签着色」及「自定义栏目识别色」快捷入口（支持在栏目管理器为任意栏目挑选 8 色/自动默认色点并完成双语覆盖）；将外置皮肤规范演进至向后兼容 `schemaVersion: 1` 的 **Theme Pack SDK v1.2**（`docs/THEME-SDK.md`、`create-theme-pack.mjs` 与 `test-theme-packs.mjs` 防 `!important` 劫持守卫）。基于 r187（26.1218.002） |

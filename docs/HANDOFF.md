@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 本地构建、版本标签与发布门禁
-[OUTPUT]: Windows r190 状态和下一版操作指引
+[OUTPUT]: Windows r191 状态和下一版操作指引
 [POS]: 维护者换手说明
 [PROTOCOL]: 变更后核对 AGENTS.md 和版本一致性门禁
 -->
@@ -36,7 +36,8 @@ DoNote：本地优先的跨学科知识精读、文献管理与课题研究工�
 
 ## 当前状态（换手时）
 
-- 正式最新版 **r190 / 26.1218.005**（`outputs/r190/`，tag `r190` 指向 `2f9d093`，以 `r188` 为增量基线生成 720 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。上线真·离线网页收藏 Schema v2，并根治微信公众号 `#imgIndex=N` 锚点全量丢图、WebView2 补图拦截与三策略 Referer 自适应、图片 MIME 归一化与魔数嗅探，以及补图/升级后台任务永久卡 5%。已推送 GitHub Release `r190` 并覆盖本机 `H:\DoNote`，Apple 端同步加固 `WebAssetDownloader.swift`（待回 Mac 编译与真机验收）。
+- 正式最新版 **r191 / 26.1221.001**（`outputs/r191/`，tag `r191` 指向 `5ff35c3`，以 `r190` 为增量基线生成 645 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。新增 `sync-protocol.js` 补齐 `annotation-base-seq-v1` 条件写入、`409` CRDT 合并重试与 `413`/`507` 非循环停传（并补齐 MD 批注重推）；合入 12-19~12-21 合规、三站 `robots.txt` 与数字纸墨交互动效（`web/app/styles/controls.css` 已热发布至 `https://app.donote.top`），修复 3 处 `<12px` 门禁、复合搜索框双圈焦点环与 Spotlight 聚焦外框。
+- 上一版 **r190 / 26.1218.005**（`outputs/r190/`，tag `r190` 指向 `2f9d093`，以 `r188` 为增量基线生成 720 KB 增量包，完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt` 全绿）。上线真·离线网页收藏 Schema v2，并根治微信公众号 `#imgIndex=N` 锚点全量丢图、WebView2 补图拦截与三策略 Referer 自适应、图片 MIME 归一化与魔数嗅探，以及补图/升级后台任务永久卡 5%。已推送 GitHub Release `r190` 并覆盖本机 `H:\DoNote`，Apple 端同步加固 `WebAssetDownloader.swift`（待回 Mac 编译与真机验收）。
 - 历史本地版 **r189 / 26.1218.004**（`outputs/r189/`，本地标签 `r189` 指向 `159c170`，未推送远程，由 `r190` 完整接替）。
 - 上一版 **r188 / 26.1218.003**（`outputs/r188/`；包含 `r187 → r188` 增量补丁 750 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；落地全站三层语义色彩体系 `semantic-colors.css` / `semantic-tones.js`，统一 8 类文件格式色与 7 大栏目 + 8 组自定义栏目色，全站贯通资料库/侧栏/文件夹/阅读器多标签/写作台/研究工坊/知识脉络/详情附件；新增 A/B/C 三档语义色标强度与两项独立着色开关及栏目管理器 8 色自选器；将外置皮肤包规范演进至向后兼容 Schema v1 的 Theme Pack SDK v1.2）。
 - 历史版本 **r187 / 26.1218.002**（`outputs/r187/`；包含 `r186 → r187` 增量补丁 642 KB、完整便携包 933 MB、安装向导 933 MB、RSA-2048 签名记录与 `SHA256SUMS.txt`；改造底部悬浮托盘支持一键折叠、自由拖拽定位、双击复位与状态持久化；新增跨窗口 `BroadcastChannel` 状态修订同步与 `commitStatePatch` 冲突自愈重试，根治阅读位置修订冲突反复弹窗；同步并入 2026-12-17 SQLite 生产服务端与运维控制台源码）。
