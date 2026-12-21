@@ -12,7 +12,7 @@ body {
   font-size: 15.5px;
   line-height: 1.72;
   color: var(--ink);
-  background: var(--bg);
+  background: var(--canvas);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -34,7 +34,7 @@ code {
 /* ── 1. 极简博客顶栏 ── */
 .site-nav {
   position: sticky; top: 0; z-index: 40;
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  background: color-mix(in srgb, var(--canvas) 90%, transparent);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
@@ -239,7 +239,7 @@ code {
 
 /* ── 5. 合规页脚 ── */
 .site-footer {
-  border-top: 1px solid var(--line); padding: 26px 0 36px; background: var(--bg);
+  border-top: 1px solid var(--line); padding: 26px 0 36px; background: var(--canvas);
 }
 .footer-bottom {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;

@@ -149,14 +149,26 @@ function initSiteLinks() {
 
   const comp = document.getElementById('complianceLinks');
   if (!comp) return;
-  const parts = [];
+  comp.textContent = '';
+  const addLink = (href, text) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = text;
+    comp.appendChild(a);
+  };
   if (SITE_CONFIG.icpNumber) {
-    parts.push(`<a href="${SITE_CONFIG.icpUrl}" target="_blank" rel="noopener noreferrer">${SITE_CONFIG.icpNumber}</a>`);
+    addLink(SITE_CONFIG.icpUrl, SITE_CONFIG.icpNumber);
   }
   if (SITE_CONFIG.mpsNumber && SITE_CONFIG.mpsCode) {
-    parts.push(`<a href="https://beian.mps.gov.cn/#/query/webSearch?code=${encodeURIComponent(SITE_CONFIG.mpsCode)}" target="_blank" rel="noopener noreferrer">${SITE_CONFIG.mpsNumber}</a>`);
+    addLink(`https://beian.mps.gov.cn/#/query/webSearch?code=${encodeURIComponent(SITE_CONFIG.mpsCode)}`, SITE_CONFIG.mpsNumber);
   }
-  comp.innerHTML = parts.length ? parts.join('') : '<span>donote.top · 个人非经营性静态博客</span>';
+  if (!comp.children.length) {
+    const span = document.createElement('span');
+    span.textContent = 'donote.top · 个人非经营性静态博客';
+    comp.appendChild(span);
+  }
 }
 
 function initMobileMenu() {

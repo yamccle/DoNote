@@ -1,0 +1,216 @@
+/**
+ * [INPUT]: 继承 app.css 与 semantic-colors.css 的亮暗主题令牌。
+ * [OUTPUT]: 补齐 Web 私人空间统一圆角/动效令牌、焦点环、按压手感、定制复选框、骨架屏、Spotlight 图标与按键提示、检查器与非聚光灯弹窗过渡及减弱动效兜底。
+ * [POS]: web/app/styles/controls.css（在 semantic-colors.css 之后加载；不触碰任何业务逻辑与 Ctrl+K 瞬开瞬关零延迟约束）。
+ * [PROTOCOL]: Update this header on change, then check ../AGENTS.md
+ */
+
+:root {
+  --radius-xs: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-float: 16px;
+  --radius-pill: 999px;
+  --motion-fast: 150ms;
+  --motion-slow: 240ms;
+  --ease-standard: cubic-bezier(0.22, 0.75, 0.21, 1);
+  --ease-spring: cubic-bezier(0.28, 1.22, 0.45, 1);
+}
+
+/* ── 1 · 全局键盘焦点环 & 输入框焦点响应 ── */
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent);
+}
+.input, .select, .textarea {
+  border-radius: var(--radius-control);
+  transition: border-color var(--motion-fast) cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow var(--motion-fast) cubic-bezier(0.4, 0, 0.2, 1),
+              background-color var(--motion-fast) ease;
+}
+.input:focus, .select:focus, .textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* ── 2 · 按压手感与 Hover 质感（零抖动）── */
+:is(.btn, .icon-btn, .tool-btn, .pager-btn, .crumb-btn, .spotlight-trigger, .filter-tab, .subfolder-chip) {
+  transition: background-color var(--motion-fast) ease,
+              border-color var(--motion-fast) ease,
+              color var(--motion-fast) ease,
+              box-shadow var(--motion-fast) ease,
+              transform 70ms ease-out;
+}
+:is(.nav-item, .rec-row, .continue-item, .metric-card, .panel-card) {
+  transition: background-color var(--motion-fast) ease,
+              border-color var(--motion-fast) ease,
+              box-shadow var(--motion-fast) ease,
+              opacity var(--motion-fast) ease,
+              transform 120ms ease-out;
+}
+:is(.nav-item, .metric-card, .continue-item):hover {
+  border-color: var(--line-strong);
+}
+
+/* 导航选中左竖条（绑定真实 .active 状态，绝不依赖 :focus）*/
+.nav-item { position: relative; }
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+/* KPI 磁贴同级克制聚焦弱化（零模糊）*/
+.metric-grid:hover > .metric-card:not(:hover),
+.dash-bento:hover > .metric-card:not(:hover) {
+  opacity: 0.8;
+}
+.metric-card:hover { transform: scale(1.01); }
+
+/* ── 3 · 定制复选框（Uiverse green-bobcat-29 精简版）── */
+input[type="checkbox"]:not(.native-check) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 5px;
+  border: 1.4px solid var(--line-strong);
+  background: var(--surface);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform 80ms ease-out;
+}
+input[type="checkbox"]:not(.native-check)::after {
+  content: "";
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translateY(-1px) scale(0);
+  transition: transform 180ms var(--ease-spring);
+}
+input[type="checkbox"]:not(.native-check):checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input[type="checkbox"]:not(.native-check):checked::after {
+  transform: rotate(-45deg) translateY(-1px) scale(1);
+}
+
+/* ── 4 · Spotlight 聚光灯强化（保持瞬开瞬关零入场延迟！）── */
+.spotlight-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.spotlight-search-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+  transition: color var(--motion-fast) ease;
+}
+.spotlight-head:focus-within .spotlight-search-icon {
+  color: var(--accent);
+}
+.spotlight-head #spotlightInput {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 2px;
+  flex: 1;
+  min-width: 0;
+}
+.spotlight-head #spotlightInput:focus,
+.spotlight-head #spotlightInput:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
+}
+.spotlight-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-soft);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.spotlight-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.spotlight-foot kbd {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+}
+
+/* ── 5 · 复制确认态、骨架屏与等宽数字 ── */
+.btn.is-copied, .tool-btn.is-copied {
+  background: var(--ok-soft, rgba(21, 128, 61, 0.12)) !important;
+  color: var(--ok) !important;
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent) !important;
+}
+@keyframes dn-web-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.dn-skeleton {
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--surface-soft) 25%, var(--surface-hover) 50%, var(--surface-soft) 75%);
+  background-size: 200% 100%;
+  animation: dn-web-shimmer 1.4s linear infinite;
+}
+.metric-val, .rec-date, .pager-info, .storage-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 6 · 动效执行（严禁给 #spotlightModal 加进场延迟）── */
+@keyframes dn-web-nav-bar-in {
+  from { transform: translateY(-50%) scaleY(0.25); opacity: 0; }
+  to { transform: translateY(-50%) scaleY(1); opacity: 1; }
+}
+@keyframes dn-web-inspector-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, .icon-btn, .tool-btn, .pager-btn, .crumb-btn, .spotlight-trigger, .filter-tab):not(:disabled):active {
+    transform: scale(0.97);
+  }
+  :is(.nav-item, .rec-row, .continue-item):active {
+    transform: scale(0.992);
+  }
+  input[type="checkbox"]:not(.native-check):active {
+    transform: scale(0.9);
+  }
+  .nav-item.active::before {
+    animation: dn-web-nav-bar-in var(--motion-slow) var(--ease-spring) both;
+  }
+  .inspector.mobile-open {
+    animation: dn-web-inspector-in 180ms var(--ease-standard) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

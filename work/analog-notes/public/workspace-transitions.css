@@ -5,20 +5,21 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
-/* ── 1 · 按压反馈：全站按钮此前只有 hover，没有按下态，点击瞬间毫无确认感 ── */
+/* ── 1 · 按压反馈：统一使用 scale 收敛（避免与 workspace-bento.css 的 scale 叠成 translate+scale 抖动）── */
 @media (prefers-reduced-motion: no-preference) {
   :is(button, .icon-button, .tab, .quick, [role="button"]):not(:disabled, .library-folder-more, .library-folder-card):active {
-    translate: 0 1px;
+    translate: none;
+    transform: scale(.97);
     transition-duration: 60ms;
   }
   /* 卡片按压只做极轻微的收缩，避免与 hover 抬升叠加成抖动 */
   :is(.card, .library-gallery .card, .dashboard-card):active {
-    scale: .995;
+    transform: scale(.992);
     transition-duration: 60ms;
   }
   /* 开关类控件用缩放回弹，比位移更贴合「拨动」的直觉 */
   :is([role="switch"], [aria-pressed]):not(:disabled):active {
-    scale: .96;
+    transform: scale(.95);
   }
 }
 
@@ -34,15 +35,16 @@
   }
 }
 
-/* ── 3 · 弹出层进场：此前只有阅读器内的三个菜单有动画，工作台菜单与任务中心都是硬切 ── */
+/* ── 3 · 弹出层进场：源点感知展开（scale .95→1，160ms ease-out，避免 scale(0) 与居中硬冒）── */
 @keyframes donote-popover-in {
-  from { opacity: 0; translate: 0 -4px; scale: .98; }
+  from { opacity: 0; translate: 0 -3px; scale: .95; }
   to { opacity: 1; translate: none; scale: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(#pdfViewMenu, #pdfReaderMore, #pdfMarkTools, #libraryAdd, #libraryMore, #workspaceMore,
       .library-toolbar-popup, .task-center-popover, .pdf-selection-menu:not([hidden])) {
-    animation: donote-popover-in var(--motion-fast) var(--ease-standard) both;
+    animation: donote-popover-in 160ms ease-out both;
+    transform-origin: top center;
   }
 }
 
@@ -87,6 +89,200 @@
 
 /* 退场动画由 workspace-exit-motion.js 用 WAAPI 播放；进场动画必须同时停掉，否则两条动画会争夺同一个 opacity */
 dialog.donote-closing, dialog.donote-closing::backdrop { animation: none !important; }
+
+/* ── 8 · 引用回跳脉冲、高亮扫光与入库轻抬（吸收自官网 v2 交互规范）── */
+@keyframes donote-cite-pulse {
+  0%   { background-color: transparent; }
+  30%  { background-color: color-mix(in srgb, var(--accent) 13%, transparent); }
+  100% { background-color: transparent; }
+}
+@keyframes donote-folder-collected {
+  0%   { transform: translateY(0) scale(1); }
+  40%  { transform: translateY(-3px) scale(1.015); }
+  100% { transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .donote-pulse-target {
+    animation: donote-cite-pulse 860ms cubic-bezier(.22, .75, .21, 1) 1;
+  }
+  .donote-highlight-sweep {
+    background-image: linear-gradient(color-mix(in srgb, var(--accent) 18%, transparent), color-mix(in srgb, var(--accent) 18%, transparent));
+    background-repeat: no-repeat;
+    background-position: left center;
+    background-size: 100% 100%;
+    transition: background-size 360ms cubic-bezier(.22, .75, .21, 1);
+  }
+  .donote-folder-collected {
+    animation: donote-folder-collected 380ms var(--ease-spring) 1;
+  }
+  .donote-tabular-num { font-variant-numeric: tabular-nums; }
+}
+
+/* ── 9 · 安静仪器呼吸、页边墨点、书脊与墨线牵引（吸收自数字纸墨深度调研）──
+ * 反向克制原则（零延迟）：#spotlight / 右键菜单 / PDF 连续滚轮翻页绝不添加进场延迟或 stagger。 */
+@keyframes donote-sync-breath {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  100% { box-shadow: 0 0 0 7px transparent; }
+}
+@keyframes donote-ink-trace-fade {
+  0%   { opacity: 0; stroke-dashoffset: 1; }
+  35%  { opacity: .55; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+.donote-spine-rail {
+  width: 34px; flex: none; display: flex; flex-direction: column; gap: 4px;
+  padding: 6px 3px; border-right: 1px solid var(--border, rgba(0, 0, 0, .08));
+}
+.donote-spine-tab {
+  writing-mode: vertical-rl; text-orientation: mixed;
+  padding: 8px 4px; border-radius: 7px; font-size: 12px; line-height: 1.2;
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+.donote-ink-trace-path {
+  stroke-dasharray: 1; stroke-dashoffset: 1; fill: none;
+  pointer-events: none;
+}
+.donote-ink-dot {
+  width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 18%, transparent);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+}
+.donote-ink-dot:hover, .donote-ink-dot:focus-visible {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, currentColor 26%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .donote-sync-breath { animation: donote-sync-breath 600ms ease-out 1; }
+  .donote-origin-pop { animation: donote-popover-in 160ms ease-out both; transform-origin: top left; }
+  .donote-ink-trace-path.is-active { animation: donote-ink-trace-fade 520ms cubic-bezier(.22, .75, .21, 1) 1; }
+}
+
+/* ── 10 · Uiverse × 数字纸墨补完：统一圆角令牌、全局焦点环、输入框光环、定制复选框/进度条、骨架扫光、危险确认态 ── */
+:root {
+  --radius-xs: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-float: 16px;
+  --radius-pill: 999px;
+}
+
+/* 补齐 27 处 outline:none 后遗漏的键盘焦点环，不影响鼠标点击 */
+:is(button, a, input, select, textarea, [tabindex], [role="tab"], [role="button"]):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+/* 全站搜索框统一焦点光环与过渡（零重排）*/
+:is(.searchbox, .settings-search-box, .ppt-search-wrap, .kt-search-wrap, .folder-manager-search) {
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms ease;
+}
+:is(.searchbox, .settings-search-box, .ppt-search-wrap):focus-within {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+:is(.ns-search-input, .kt-search, #pdfFindInput, #pdfAnnotationSearch, .pdf-excerpt-target-search):focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* 复合搜索框已由容器 :focus-within 绘制统一光环，清除内层 input 焦点环防止双圈叠加 */
+:is(.searchbox, .settings-search-box, .ppt-search-wrap) input:focus-visible {
+  box-shadow: none;
+}
+
+/* 危险按钮从容易误点的下划线灰字升级为克制的语义红胶囊 Hover */
+button.danger:not(.donote-confirm-ok), a.danger {
+  color: var(--danger-ink, #c5304a);
+  text-decoration: none;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+button.danger:not(.donote-confirm-ok):hover, a.danger:hover {
+  background-color: color-mix(in srgb, var(--danger-ink, #c5304a) 11%, transparent);
+}
+
+/* 复制确认态 */
+:is(button, .icon-button).is-copied {
+  background-color: color-mix(in srgb, var(--ok, #267359) 14%, transparent) !important;
+  color: var(--ok, #267359) !important;
+  border-color: color-mix(in srgb, var(--ok, #267359) 36%, transparent) !important;
+}
+
+/* 统一剩余裸原生复选框（Uiverse green-bobcat-29 精简版）*/
+:is(#weeklyOnly, #captureWebFastMode, #pinned, #bridgeIncludeBody, #pdfAutoTranslate) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.4px solid var(--field-border, var(--line));
+  background: var(--surface);
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease-out;
+}
+:is(#weeklyOnly, #captureWebFastMode, #pinned, #bridgeIncludeBody, #pdfAutoTranslate)::after {
+  content: "";
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translateY(-1px) scale(0);
+  transition: transform 180ms cubic-bezier(0.28, 1.22, 0.45, 1);
+}
+:is(#weeklyOnly, #captureWebFastMode, #pinned, #bridgeIncludeBody, #pdfAutoTranslate):checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+:is(#weeklyOnly, #captureWebFastMode, #pinned, #bridgeIncludeBody, #pdfAutoTranslate):checked::after {
+  transform: rotate(-45deg) translateY(-1px) scale(1);
+}
+
+/* 统一原生 <progress> 轨道与平滑填充 */
+:is(#onlineUpdateProgress, #backupProgressBar, #cloudBackupProgress, .video-subtitles-progress) {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--surface-soft);
+}
+:is(#onlineUpdateProgress, #backupProgressBar, #cloudBackupProgress, .video-subtitles-progress)::-webkit-progress-bar {
+  background: var(--surface-soft);
+  border-radius: var(--radius-pill);
+}
+:is(#onlineUpdateProgress, #backupProgressBar, #cloudBackupProgress, .video-subtitles-progress)::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+  transition: width 220ms cubic-bezier(0.22, 0.75, 0.21, 1);
+}
+
+/* 冷静 Shimmer 骨架屏（供异步加载/重排复用）*/
+@keyframes donote-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.dn-skeleton {
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--surface-soft) 25%, var(--surface-hover) 50%, var(--surface-soft) 75%);
+  background-size: 200% 100%;
+  animation: donote-shimmer 1.4s linear infinite;
+}
+
+/* 总览 KPI 磁贴同级克制聚焦弱化（零模糊）*/
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-metrics:hover > .dashboard-card:not(:hover) {
+    opacity: 0.82;
+    transition: opacity 150ms ease;
+  }
+  .dashboard-card {
+    transition: opacity 150ms ease, transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .dashboard-card:hover { transform: scale(1.01); }
+}
 
 /* ── 7 · 减弱动效：原降级只覆盖 button/a/.nav/.tab/.card，弹出层、抽屉、指示条仍会运动 ── */
 @media (prefers-reduced-motion: reduce) {

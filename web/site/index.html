@@ -6,7 +6,7 @@
   <title>读咯学习笔记 · 站长个人学习记录与随笔</title>
   <meta name="description" content="读咯学习笔记是个人维护的非商业静态学习博客，记录日常文献精读、模拟集成电路与信号链读书笔记；不提供公开注册、评论留言或在线交互服务。" />
   <meta property="og:title" content="读咯学习笔记 · 站长个人学习记录与随笔" />
-  <meta property="og:description" content="个人学习笔记、文献精读随笔与站长个人空间入口。" />
+  <meta property="og:description" content="个人学习笔记、模拟集成电路与信号链文献精读随笔。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://donote.top" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand-icon-32.png" />
@@ -37,7 +37,6 @@
       </nav>
 
       <div class="nav-actions">
-        <a class="nav-space-link" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">站长个人空间 →</a>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="切换明暗主题">
           <svg data-icon="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
             <circle cx="12" cy="12" r="4"></circle>
@@ -60,7 +59,6 @@
     <a href="#notes">笔记随笔</a>
     <a href="#about">关于本站</a>
     <a href="#tools">自用开源工具</a>
-    <a data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入站长个人空间 →</a>
   </nav>
 
   <main id="top" class="blog-main">
@@ -74,26 +72,10 @@
         </p>
       </section>
 
-      <!-- ── 博客双栏主体：左栏（个人空间 + 笔记随笔） / 右栏（关于 + 靠边开源工具附栏）── -->
+      <!-- ── 博客双栏主体：左栏（笔记随笔） / 右栏（关于 + 靠边开源工具附栏）── -->
       <div class="blog-layout">
         <div class="blog-primary">
-          <!-- 核心主体之一：站长个人空间 -->
-          <section class="space-card" aria-label="站长个人空间入口">
-            <div class="space-card-body">
-              <div class="space-card-head">
-                <h2>站长个人空间</h2>
-                <span class="space-badge">仅限站长本人 · 私有空间</span>
-              </div>
-              <p>
-                站长个人多端查阅与同步学习资料的加密私有工作台（<code>app.donote.top</code>）。仅限站长本人账号访问，不对外开放注册，无任何公共发布、评论或社区交互功能。
-              </p>
-            </div>
-            <div class="space-card-action">
-              <a class="btn btn-primary" data-webapp-link href="https://app.donote.top" target="_blank" rel="noopener noreferrer">进入站长个人空间 →</a>
-            </div>
-          </section>
-
-          <!-- 核心主体之二：博客笔记随笔目录 -->
+          <!-- 核心主体：博客笔记随笔目录 -->
           <section id="notes" class="notes-section">
             <div class="notes-header">
               <h2>近期学习笔记与随笔</h2>
@@ -181,7 +163,7 @@
                   <div class="post-body">
                     <p><strong>1. 本地文件优先于任何云服务：</strong>Markdown 纯文本、原始 PDF 与本地图片目录哪怕过十年也能被任何系统直接打开，不会被单一软件或订阅服务锁死。</p>
                     <p><strong>2. 网页收藏一定要落盘快照与配图：</strong>很多优质技术长文过一两年就会 404 或图床失效，收藏时同步将正文与图片缓存到本地目录，断网复习也踏实。</p>
-                    <p><strong>3. 顺手开源自用桌面工具：</strong>为了配合自己的阅读和批注习惯，业余时间用 Electron 写了一套本地桌面整理工具（DoNote），源码与发行包都公开放在 GitHub，有兴趣的朋友可从右侧「自用开源工具」栏查看，仅作免费学习交流。</p>
+                    <p><strong>3. 顺手开源自用桌面工具：</strong>为了配合自己的阅读和批注习惯，业余时间用 C# WinForms 与 WebView2 写了一套本地桌面整理工具（DoNote），源码与发行包都公开放在 GitHub，有兴趣的朋友可从右侧「自用开源工具」栏查看，仅作免费学习交流。</p>
                   </div>
                 </details>
               </article>
@@ -199,6 +181,7 @@
             <ul class="side-meta-list">
               <li><span>站点性质</span><strong>个人非经营性静态博客</strong></li>
               <li><span>交互说明</span><strong>无公开注册 / 无评论留言</strong></li>
+              <li><span>个人空间</span><strong>独立子域仅站长本人访问</strong></li>
               <li><span>笔记归属</span><strong>本机硬盘优先 · 开放格式</strong></li>
             </ul>
           </section>
@@ -243,7 +226,9 @@
     <div class="container">
       <div class="footer-bottom">
         <div>© <span id="copyrightYear">2026</span> 读咯学习笔记 · 个人非商业静态学习博客 · 不提供公开注册、评论留言或在线交互服务</div>
-        <div id="complianceLinks" class="compliance-links"></div>
+        <div id="complianceLinks" class="compliance-links">
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">渝ICP备2026033706号-1</a>
+        </div>
       </div>
     </div>
   </footer>

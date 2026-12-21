@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./vendor/katex/katex.min.css" />
   <link rel="stylesheet" href="./styles/app.css" />
   <link rel="stylesheet" href="./styles/semantic-colors.css" />
+  <link rel="stylesheet" href="./styles/controls.css" />
   <script>
     (function () {
       var t = localStorage.getItem('donote-web-theme') || 'light';
@@ -189,11 +190,20 @@
   <!-- ── Ctrl+K 聚光灯检索 ── -->
   <div id="spotlightModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="全库聚光灯检索">
     <div class="modal-box">
-      <div class="modal-head">
+      <div class="modal-head spotlight-head">
+        <svg class="spotlight-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
         <input id="spotlightInput" class="input" type="search" placeholder="输入关键词瞬时检索全部已解密记录、标签或附件…" />
         <button type="button" class="btn btn-ghost" data-close-modal>ESC</button>
       </div>
       <div id="spotlightResults" class="modal-body"></div>
+      <div class="spotlight-foot">
+        <span class="spotlight-hints">
+          <span><kbd>↑↓</kbd> 导航</span>
+          <span><kbd>Enter</kbd> 打开</span>
+          <span><kbd>Esc</kbd> 关闭</span>
+        </span>
+        <span>聚光灯检索</span>
+      </div>
     </div>
   </div>
 
