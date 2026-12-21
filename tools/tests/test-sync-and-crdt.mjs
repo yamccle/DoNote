@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 加载 work/analog-notes/public/sync-crypto.js 与 work/ai-bridge/sync-v1.mjs。
- * [OUTPUT]: 验证批注 CRDT 合并的零墙钟确定性/交换律/幂等性，以及服务端多账号同步附件归属隔离（403）与配额门禁。
+ * [INPUT]: 加载 work/analog-notes/public/sync-crypto.js、sync-protocol.js 与 work/ai-bridge/sync-v1.mjs。
+ * [OUTPUT]: 验证批注 CRDT 合并的零墙钟确定性/交换律/幂等性、服务端多账号同步附件归属隔离（403）与配额门禁，以及 Windows 端 annotation-base-seq-v1 (409 合并重试) 与 413/507 非循环停传判定。
  * [POS]: 多端同步与并发批注安全性的独立单元回归门禁，无需启动浏览器即可在 CI 中运行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -170,6 +170,94 @@ async function testCrossAccountBlobIsolation() {
   }
 }
 
+async function testBaseSeqAndStorageLimits() {
+  const cryptoCode = await fs.readFile(path.join(repoRoot, 'work/analog-notes/public/sync-crypto.js'), 'utf8');
+  const protoCode = await fs.readFile(path.join(repoRoot, 'work/analog-notes/public/sync-protocol.js'), 'utf8');
+  const store = new Map();
+  const win = {
+    crypto: globalThis.crypto,
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k)
+    }
+  };
+  const ctx = {
+    window: win, crypto: globalThis.crypto, localStorage: win.localStorage,
+    structuredClone: globalThis.structuredClone, TextEncoder, TextDecoder,
+    Uint8Array, Array, Map, Set, Object, String, Number, Boolean, JSON, Math, Date,
+    btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    atob: s => Buffer.from(s, 'base64').toString('binary')
+  };
+  vm.runInNewContext(cryptoCode, ctx);
+  vm.runInNewContext(protoCode, ctx);
+
+  const proto = win.DoNoteSyncProtocol;
+  assert.ok(proto?.executeDeltaWithConflictRetry, 'DoNoteSyncProtocol missing');
+  assert.equal(proto.hasCapability({ capabilities: ['delta-v1', 'annotation-base-seq-v1'] }, proto.CAP_ANNOTATION_BASE_SEQ), true);
+  assert.equal(proto.hasCapability({ capabilities: ['delta-v1'] }, proto.CAP_ANNOTATION_BASE_SEQ), false);
+
+  const errQuota = proto.parseSyncError(JSON.stringify({ error: '当前账号同步附件存储配额不足。' }), 413);
+  assert.equal(errQuota.noRetry, true);
+  assert.equal(proto.isStorageLimitError(errQuota), true);
+  assert.equal(proto.isRetryableSyncError(errQuota), false);
+
+  const errSingleFile = proto.parseSyncError(JSON.stringify({ error: '单个同步附件超过 2 GiB 上限。' }), 413);
+  assert.equal(errSingleFile.fileTooLarge, true);
+  assert.equal(errSingleFile.noRetry, false);
+  assert.equal(proto.isStorageLimitError(errSingleFile), false);
+
+  const errDisk = proto.parseSyncError(JSON.stringify({ error: '服务器剩余空间不足，已保留原文件，请稍后重试。' }), 507);
+  assert.equal(errDisk.noRetry, true);
+  assert.equal(proto.isStorageLimitError(errDisk), true);
+  assert.equal(proto.isRetryableSyncError(errDisk), false);
+
+  assert.equal(proto.isRetryableSyncError({ status: 409 }), false);
+  assert.equal(proto.isRetryableSyncError({ status: 429 }), true);
+  assert.equal(proto.isRetryableSyncError({ status: 503 }), true);
+
+  // Verify baseSeq optimistic conflict loop: 409 -> pull -> CRDT merge -> retry with fresh baseSeq
+  const seqMap = {};
+  proto.recordAnnotationSeqs(seqMap, [{ fileId: 'pdf-1', serverSeq: 1 }], []);
+  const sentBaseSeqs = [];
+  let pulledSince = null;
+  let attempts = 0;
+  const localMark = { id: 'm-local', kind: 'highlight', page: 1, quote: 'L', note: '', color: '#77cfa0', rects: [], points: [], createdAt: '2026-12-21T01:00:00.000Z', updatedAt: '2026-12-21T01:00:00.000Z' };
+  const remoteMark = { id: 'm-remote', kind: 'underline', page: 2, quote: 'R', note: '', color: '#7eb6f3', rects: [], points: [], createdAt: '2026-12-21T01:01:00.000Z', updatedAt: '2026-12-21T01:01:00.000Z' };
+
+  const res = await proto.executeDeltaWithConflictRetry({
+    sendDelta: async annOut => {
+      attempts++;
+      sentBaseSeqs.push(annOut[0].baseSeq);
+      if (attempts === 1) throw proto.parseSyncError('{}', 409);
+      assert.equal(annOut[0].marks.length, 2, '409 retry must CRDT-merge local + remote marks');
+      return { cursor: 6, annotations: [{ fileId: 'pdf-1', serverSeq: 6, marks: annOut[0].marks, tombstones: [] }], mdAnnotations: [] };
+    },
+    pullDelta: async reqSince => {
+      pulledSince = reqSince;
+      return { cursor: 5, annotations: [{ fileId: 'pdf-1', serverSeq: 5, marks: [remoteMark], tombstones: [] }], mdAnnotations: [] };
+    },
+    sinceSeq: 4,
+    localAnnBundles: [{ fileId: 'pdf-1', updatedAt: '2026-12-21T01:00:00.000Z', marks: [localMark], tombstones: [] }],
+    localMdBundles: [],
+    seqMap,
+    useBaseSeq: true,
+    useE2ee: false,
+    passphrase: '',
+    cryptoApi: win.DoNoteSyncCrypto,
+    deviceId: 'win-test'
+  });
+
+  assert.equal(attempts, 2);
+  assert.deepEqual(sentBaseSeqs, [1, 5], 'Must send initial baseSeq=1 then merged baseSeq=5');
+  assert.equal(pulledSince, 1, 'Must pull from min(sinceSeq, minSentBaseSeq) to guarantee seeing conflicting seq');
+  assert.equal(seqMap['ann:pdf-1'], 6, 'Must persist returned serverSeq=6');
+  assert.equal(res.delta.cursor, 6);
+  proto.writeAnnotationSeqMap('prof-a', seqMap);
+  assert.equal(proto.readAnnotationSeqMap('prof-a')['ann:pdf-1'], 6);
+}
+
 await testDeterministicIdempotentCrdt();
 await testCrossAccountBlobIsolation();
-console.log('PASS test-sync-and-crdt: wall-clock-free commutative/idempotent CRDT + cross-account blob 403 isolation');
+await testBaseSeqAndStorageLimits();
+console.log('PASS test-sync-and-crdt: CRDT + 403 isolation + baseSeq-409 merge retry + 413/507 noRetry verified');

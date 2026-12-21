@@ -410,6 +410,12 @@
 
     try {
       const { base, token } = await ensureActiveConnection(rawUrl, rawToken);
+      const proto = window.DoNoteSyncProtocol;
+      if (!Array.isArray(lastServerStatus?.capabilities)) {
+        try { await probeNode(base, token); } catch (err) { if (err?.code === 'DEVICE_REVOKED') throw err; }
+      }
+      const useBaseSeq = Boolean(proto?.hasCapability?.(lastServerStatus, proto.CAP_ANNOTATION_BASE_SEQ));
+      const annSeqMap = proto?.readAnnotationSeqMap ? proto.readAnnotationSeqMap(profileId) : {};
       updateTask('正在校验本机附件内容寻址指纹…', 6);
       await ensureAttachmentHashes({
         onProgress: (done, total, name) => updateTask('正在计算附件指纹 ' + (done + 1) + '/' + total + ' · ' + name, 6 + Math.round((done / Math.max(1, total)) * 8))
@@ -464,25 +470,30 @@
       });
       const metaDirty = sinceSeq === 0 || pushedDigests.__meta !== metaSig;
       const outboundRecords = useE2ee ? await Promise.all(dirtyRecords.map(r => cryptoApi.sealRecord(r, passphrase))) : dirtyRecords;
-      const outboundAnnotations = useE2ee
-        ? await Promise.all(dirtyAnnBundles.map(async b => ({ fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt }, e2ee: await cryptoApi.sealJson({ marks: b.marks, tombstones: b.tombstones }, passphrase, 'ann:' + b.fileId) })))
-        : dirtyAnnBundles;
-      const outboundMdAnnotations = useE2ee
-        ? await Promise.all(dirtyMdBundles.map(async b => ({ fileId: b.fileId, updatedAt: b.updatedAt, syncMeta: { rev: 1, deviceId: getDeviceId(), updatedAt: b.updatedAt }, e2ee: await cryptoApi.sealJson({ marks: b.marks, tombstones: b.tombstones }, passphrase, 'mdann:' + b.fileId) })))
-        : dirtyMdBundles;
       const metaEnvelope = useE2ee && metaDirty
         ? { updatedAt: new Date().toISOString(), e2ee: await cryptoApi.sealJson(metaPayload, passphrase, 'meta:' + profileId) }
         : null;
-
-      const delta = await transport().withRetry(() => syncFetchJson(base, token, '/api/sync/v1/delta', {
-        method: 'POST',
-        signal,
+      const sendDeltaReq = (annOut, mdOut, reqSinceSeq = sinceSeq) => transport().withRetry(() => syncFetchJson(base, token, '/api/sync/v1/delta', {
+        method: 'POST', signal,
         body: {
-          profileId: remoteProfileId, profileName: useE2ee ? '[E2EE]' : p.name, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq,
+          profileId: remoteProfileId, profileName: useE2ee ? '[E2EE]' : p.name, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: reqSinceSeq,
           ...(useE2ee ? (metaEnvelope ? { metaEnvelope } : {}) : (metaDirty ? { categories: p.categories, topics: p.topics, folders: p.folders || [], reading: readingOut, profile: profileOut, ...(usageOut ? { usage: usageOut } : {}), achievements: achOut } : {})),
-          records: outboundRecords, annotations: outboundAnnotations, mdAnnotations: outboundMdAnnotations, tombstones: readTombstones(profileId)
+          records: outboundRecords, annotations: annOut, mdAnnotations: mdOut, tombstones: readTombstones(profileId)
         }
       }), { retries: 2, signal });
+      const pullOnlyDelta = reqSinceSeq => syncFetchJson(base, token, '/api/sync/v1/delta', {
+        method: 'POST', signal,
+        body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: reqSinceSeq, records: [], annotations: [], mdAnnotations: [], tombstones: [] }
+      });
+      const phase1 = proto?.executeDeltaWithConflictRetry
+        ? await proto.executeDeltaWithConflictRetry({
+            sendDelta: (a, m) => sendDeltaReq(a, m, sinceSeq), pullDelta: pullOnlyDelta, sinceSeq,
+            localAnnBundles: dirtyAnnBundles, localMdBundles: dirtyMdBundles, seqMap: annSeqMap,
+            useBaseSeq, useE2ee, passphrase, cryptoApi, deviceId: getDeviceId()
+          })
+        : { delta: await sendDeltaReq(dirtyAnnBundles, dirtyMdBundles, sinceSeq) };
+      const delta = phase1.delta;
+      if (proto?.writeAnnotationSeqMap) proto.writeAnnotationSeqMap(profileId, annSeqMap);
 
       let finalCursor = delta.cursor || sinceSeq;
       for (const rec of dirtyRecords) pushedDigests[rec.id] = recordDigest(rec);
@@ -638,15 +649,12 @@
           }
         }
         if (useE2ee && merged.remoteNeedsUpdate) {
-          const nowIso = new Date().toISOString();
-          repushBundles.push({
-            fileId: rawAnn.fileId, updatedAt: nowIso, syncMeta: { rev: Number(rawAnn.syncMeta?.rev || 1) + 1, deviceId: getDeviceId(), updatedAt: nowIso },
-            e2ee: await cryptoApi.sealJson({ marks: merged.marks, tombstones: merged.tombstones }, passphrase, 'ann:' + rawAnn.fileId)
-          });
+          repushBundles.push({ fileId: rawAnn.fileId, updatedAt: new Date().toISOString(), rev: Number(rawAnn.syncMeta?.rev || 1) + 1, marks: merged.marks, tombstones: merged.tombstones });
         }
       }
 
       const mdCore = window.DoNoteMdAnnotationsCore;
+      const repushMdBundles = [];
       for (const rawMd of incomingMdAnnRaw) {
         if (!rawMd?.fileId || !cryptoApi?.mergeAnnotationBundle || !mdCore?.mdMarksKey || !mdCore?.checkedMdAnnotations) continue;
         const remotePlain = rawMd.e2ee
@@ -660,20 +668,33 @@
           const validated = mdCore.checkedMdAnnotations(merged.marks);
           if (await putWorkspaceForFile(profileId, rawMd.fileId, mdCore.mdMarksKey(profileId, rawMd.fileId), validated)) mergedMdCount++;
         }
+        if (useE2ee && merged.remoteNeedsUpdate) {
+          repushMdBundles.push({ fileId: rawMd.fileId, updatedAt: new Date().toISOString(), rev: Number(rawMd.syncMeta?.rev || 1) + 1, marks: merged.marks, tombstones: merged.tombstones });
+        }
       }
 
       if (appState.activeId !== profileId) throw new Error('工作台已切换，同步进度未确认，下次将从原游标重试。');
       writePushedDigests(profileId, pushedDigests);
       writeSyncCursor(profileId, finalCursor);
 
-      if (repushBundles.length) {
-        const repushRes = await syncFetchJson(base, token, '/api/sync/v1/delta', {
-          method: 'POST', signal, body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: [], annotations: repushBundles, tombstones: [] }
-        });
-        const hasConcurrent = (repushRes.records?.length || repushRes.annotations?.length || repushRes.mdAnnotations?.length || repushRes.tombstones?.length);
-        if (!hasConcurrent && appState.activeId === profileId) {
-          finalCursor = repushRes.cursor || finalCursor;
-          writeSyncCursor(profileId, finalCursor);
+      if (repushBundles.length || repushMdBundles.length) {
+        const repushOut = proto?.executeDeltaWithConflictRetry
+          ? await proto.executeDeltaWithConflictRetry({
+              sendDelta: (a, m) => syncFetchJson(base, token, '/api/sync/v1/delta', {
+                method: 'POST', signal, body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: [], annotations: a, mdAnnotations: m, tombstones: [] }
+              }),
+              pullDelta: pullOnlyDelta, sinceSeq: finalCursor, localAnnBundles: repushBundles, localMdBundles: repushMdBundles,
+              seqMap: annSeqMap, useBaseSeq, useE2ee, passphrase, cryptoApi, deviceId: getDeviceId()
+            })
+          : null;
+        const repushRes = repushOut?.delta;
+        if (repushRes) {
+          if (proto?.writeAnnotationSeqMap) proto.writeAnnotationSeqMap(profileId, annSeqMap);
+          const hasConcurrent = (repushRes.records?.length || repushRes.annotations?.length || repushRes.mdAnnotations?.length || repushRes.tombstones?.length);
+          if (!hasConcurrent && appState.activeId === profileId) {
+            finalCursor = repushRes.cursor || finalCursor;
+            writeSyncCursor(profileId, finalCursor);
+          }
         }
       }
 
@@ -703,20 +724,22 @@
         }
       });
 
+      const limitNote = blobRes.stoppedByStorageLimit ? ` · 已暂停续传（${blobRes.storageLimitMessage || '配额或磁盘空间不足'}）` : '';
       const failPart = blobRes.failed.length ? `，${blobRes.failed.length} 个附件待重试` : '';
       const uploadPart = blobRes.uploadedCount ? `，新传附件 ${blobRes.uploadedCount} 个` : '';
       const skipPart = blobRes.skippedCount ? `，秒过 ${blobRes.skippedCount} 个` : '';
       const summary = `同步完成 · 游标 #${finalCursor}${uploadPart}${skipPart}，拉取 ${pulledCount} 条`
         + (mergedAnnotationsCount ? `，PDF 批注 ${mergedAnnotationsCount} 份` : '')
         + (mergedMdCount ? `，MD 高亮 ${mergedMdCount} 份` : '')
-        + failPart + (useE2ee ? '（E2EE）' : '');
+        + failPart + (useE2ee ? '（E2EE）' : '') + limitNote;
       try { localStorage.setItem(LAST_SYNC_KEY, summary + ' · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })); } catch {}
-      transport()?.appendActivity?.({ tone: blobRes.failed.length ? 'warn' : 'ok', title: blobRes.failed.length ? '同步完成（部分附件跳过）' : (useE2ee ? '双向加密同步成功' : '双向增量同步成功'), detail: summary });
+      transport()?.appendActivity?.({ tone: blobRes.stoppedByStorageLimit ? 'error' : (blobRes.failed.length ? 'warn' : 'ok'), title: blobRes.stoppedByStorageLimit ? '云端空间不足，已暂停重试' : (blobRes.failed.length ? '同步完成（部分附件跳过）' : (useE2ee ? '双向加密同步成功' : '双向增量同步成功')), detail: summary });
       void probeNode(base, token).catch(() => {});
-      emitSyncStatus('synced', summary, 100);
+      emitSyncStatus(blobRes.stoppedByStorageLimit ? 'error' : 'synced', summary, 100);
       window.DoNoteSync.refreshSettingsCard?.();
-      updateTask(summary, 100, 'done');
-      return { cursor: finalCursor, pulledCount, deletedCount, uploadedCount: blobRes.uploadedCount, skippedCount: blobRes.skippedCount, failedCount: blobRes.failed.length, mergedAnnotationsCount, mergedMdCount, readingChanged, e2ee: useE2ee, serverRecords: delta.totalRecords || target.records.length };
+      updateTask(summary, 100, blobRes.stoppedByStorageLimit ? 'error' : 'done');
+      if (blobRes.stoppedByStorageLimit) autoSyncPendingProfileId = '';
+      return { cursor: finalCursor, pulledCount, deletedCount, uploadedCount: blobRes.uploadedCount, skippedCount: blobRes.skippedCount, failedCount: blobRes.failed.length, stoppedByStorageLimit: Boolean(blobRes.stoppedByStorageLimit), mergedAnnotationsCount, mergedMdCount, readingChanged, e2ee: useE2ee, serverRecords: delta.totalRecords || target.records.length };
     } catch (error) {
       if (transport()?.isAbortError?.(error)) {
         const pausedMsg = '同步已暂停（已上传分片与笔记进度已自动保存，下次一键续传）';

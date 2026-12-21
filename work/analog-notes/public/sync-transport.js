@@ -36,6 +36,8 @@
   }
 
   const resolveDeviceId = () => window.DoNoteSyncAuth?.getDeviceId?.() || '';
+  const proto = () => window.DoNoteSyncProtocol;
+  const parseHttpErr = (raw, status, prefix) => proto()?.parseSyncError ? proto().parseSyncError(raw, status, prefix) : Object.assign(new Error(prefix + status), { status: Number(status || 0) });
 
   async function runWithAuthRetry(base, token, execFn) {
     try { return await execFn(token); } catch (err) {
@@ -264,9 +266,8 @@
       } catch (err) {
         lastErr = err;
         if (isAbortError(err)) throw err;
-        const status = Number(err?.status || 0);
-        if (status >= 400 && status < 500 && status !== 408 && status !== 429) throw err;
-        if (attempt >= retries) break;
+        const canRetry = proto()?.isRetryableSyncError ? proto().isRetryableSyncError(err) : !(Number(err?.status) === 507 || (Number(err?.status) >= 400 && Number(err?.status) < 500 && Number(err?.status) !== 408 && Number(err?.status) !== 429));
+        if (!canRetry || attempt >= retries) break;
         await sleepAbortable(RETRY_DELAYS[attempt] || 8000, signal);
       }
     }
@@ -363,22 +364,14 @@
           signal,
           timeoutMs
         });
-        if (!res.ok) {
-          let msg = '同步服务返回 HTTP ' + res.status, code = '';
-          try { const d = await res.json(); msg = d.error || msg; code = d.code || ''; } catch {}
-          throw Object.assign(new Error(msg), { status: res.status, code });
-        }
+        if (!res.ok) throw parseHttpErr(await res.text().catch(() => ''), res.status, '同步服务返回 HTTP ');
         return res.json();
       }
       const reply = await callDesktopHost({
         action: 'request', base, token: activeToken, route, method, deviceId: resolveDeviceId(),
         bodyText: body !== undefined ? JSON.stringify(body) : null, binaryResponse: false
       }, timeoutMs);
-      if (!reply.ok) {
-        let msg = '同步服务返回 HTTP ' + reply.status, code = '';
-        try { const d = JSON.parse(reply.bodyText || '{}'); msg = d.error || msg; code = d.code || ''; } catch {}
-        throw Object.assign(new Error(msg), { status: reply.status, code });
-      }
+      if (!reply.ok) throw parseHttpErr(reply.bodyText, reply.status, '同步服务返回 HTTP ');
       return JSON.parse(reply.bodyText || '{}');
     });
   }
@@ -399,7 +392,7 @@
           signal,
           timeoutMs
         });
-        if (!res.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + res.status), { status: res.status });
+        if (!res.ok) throw parseHttpErr(await res.text().catch(() => ''), res.status, '附件上传失败 HTTP ');
         return;
       }
       const reply = await callDesktopHost({
@@ -407,18 +400,14 @@
         profileId: profileId || '', contentType: contentType || 'application/octet-stream',
         blobCategory: blobCategory || 'other', bodyBase64: await bytesToBase64(blob), binaryResponse: false
       }, timeoutMs);
-      if (!reply.ok) throw Object.assign(new Error('附件上传失败 HTTP ' + reply.status), { status: reply.status });
+      if (!reply.ok) throw parseHttpErr(reply.bodyText, reply.status, '附件上传失败 HTTP ');
     });
   }
 
   async function putBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal, onChunkProgress } = {}) {
     if (hostCapable === null && hasWebviewBridge()) await loadHostConfig();
     const totalSize = Number(blob?.size || 0);
-    if (totalSize <= CHUNK_SIZE) {
-      await withRetry(() => putSingleBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal }), { retries: 3, signal });
-      onChunkProgress?.(totalSize, totalSize, 1, 1);
-      return;
-    }
+    if (totalSize <= CHUNK_SIZE) { await withRetry(() => putSingleBlob(base, token, hash, blob, { profileId, contentType, blobCategory, signal }), { retries: 3, signal }); onChunkProgress?.(totalSize, totalSize, 1, 1); return; }
 
     let init;
     try {
@@ -469,13 +458,13 @@
             signal,
             timeoutMs: 180000
           });
-          if (!res.ok) throw Object.assign(new Error(`分片 ${idx + 1}/${totalParts} 上传失败 HTTP ${res.status}`), { status: res.status });
+          if (!res.ok) throw parseHttpErr(await res.text().catch(() => ''), res.status, `分片 ${idx + 1}/${totalParts} 上传失败 HTTP `);
         } else {
           const reply = await callDesktopHost({
             action: 'request', base, token: activeToken, route: partRoute, method: 'PUT',
             contentType: 'application/octet-stream', bodyBase64: await bytesToBase64(partBlob), binaryResponse: false
           }, 180000);
-          if (!reply.ok) throw Object.assign(new Error(`分片 ${idx + 1}/${totalParts} 上传失败 HTTP ${reply.status}`), { status: reply.status });
+          if (!reply.ok) throw parseHttpErr(reply.bodyText, reply.status, `分片 ${idx + 1}/${totalParts} 上传失败 HTTP `);
         }
       }), { retries: 3, signal });
       sentBytes += (end - start);
@@ -577,6 +566,8 @@
     let batchCount = 0;
     let batchBytes = 0;
     const touchedIds = new Set();
+    let stoppedByStorageLimit = false;
+    let storageLimitMessage = '';
     const failed = [];
     const skipTag = skippedCount ? `已跳过 ${skippedCount} 个 · ` : '';
 
@@ -649,7 +640,13 @@
           if (onBatchCheckpoint && touchedIds.size) await onBatchCheckpoint([...touchedIds]).catch(() => {});
           throw err;
         }
-        failed.push({ name, error: err?.message || '上传失败' });
+        failed.push({ name, error: err?.message || '上传失败', status: Number(err?.status || 0), noRetry: Boolean(err?.noRetry) });
+        if (proto()?.isStorageLimitError?.(err)) {
+          stoppedByStorageLimit = true;
+          storageLimitMessage = err?.message || '云端存储配额或磁盘空间不足，已保留本地原件并暂停重试。';
+          appendActivity({ tone: 'error', title: '存储空间受限，已停止续传', detail: `${name}：${storageLimitMessage}` });
+          break;
+        }
         appendActivity({ tone: 'error', title: '单文件上传跳过', detail: `${name}：${err?.message || '上传失败'}` });
       }
     }
@@ -657,7 +654,7 @@
     if (onBatchCheckpoint && touchedIds.size) {
       await onBatchCheckpoint([...touchedIds]).catch(() => {});
     }
-    return { uploadedCount, skippedCount, failed, uploadedBytes: doneBytes };
+    return { uploadedCount, skippedCount, failed, uploadedBytes: doneBytes, stoppedByStorageLimit, storageLimitMessage };
   }
 
   async function runBlobGc(base, token, { liveHashes = [], dryRun = true, graceHours = 0, signal } = {}) {
