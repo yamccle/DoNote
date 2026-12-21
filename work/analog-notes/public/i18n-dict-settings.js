@@ -467,7 +467,7 @@
     '刷新状态': 'Refresh',
     '等待连接服务器读取空间占用': 'Connect server to read cloud usage',
     '点击「刷新状态」读取服务器空间占用': 'Click Refresh to check server storage usage',
-    '配额上限 32.0 GB': 'Quota 32.0 GB',
+    '配额上限 25.0 GB': 'Quota 25.0 GB',
     'PDF 文档': 'PDF Papers',
     '视频与音频': 'Video & Audio',
     '图片与附件': 'Images & Files',

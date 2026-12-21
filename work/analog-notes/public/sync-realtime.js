@@ -40,11 +40,11 @@
     if (!headline) return;
     if (!storage) {
       headline.textContent = syncApi()?.isConfigured?.() ? '点击「刷新状态」读取服务器空间占用' : '等待连接服务器读取空间占用';
-      if (meta) meta.textContent = '配额上限 32.0 GB';
+      if (meta) meta.textContent = '配额上限 25.0 GB';
       return;
     }
     const used = Number(storage.usedBytes) || 0;
-    const quota = Math.max(1, Number(storage.quotaBytes) || 32 * 1024 ** 3);
+    const quota = Math.max(1, Number(storage.quotaBytes) || 25 * 1024 ** 3);
     const cats = storage.categories || {};
     const pdf = Number(cats.pdf) || 0;
     const media = Number(cats.media) || 0;

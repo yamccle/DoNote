@@ -29,7 +29,15 @@
   const setAutoSyncEnabled = enabled => Boolean(auth()?.setAutoSyncEnabled?.(enabled));
   const getSavedConfig = () => auth()?.getSavedConfig?.() || { endpoint: '', authMode: '', username: '', token: '', passphrase: '', sessionExpiresAt: '', autoSync: false, lastSummary: '', dpapiProtected: false };
   const isConfigured = () => Boolean(auth()?.isConfigured?.());
-  const saveConfig = patch => auth()?.saveConfig?.(patch);
+  const resolveRemoteProfileId = (fallback = appState?.activeId || 'default') => {
+    try { return localStorage.getItem(ACCOUNT_ID_KEY) || fallback; } catch { return fallback; }
+  };
+  const saveConfig = patch => {
+    const prevEp = getSavedConfig().endpoint;
+    const next = auth()?.saveConfig?.(patch);
+    if (next && next.endpoint !== prevEp) lastServerStatus = null;
+    return next;
+  };
   const hydrateHostConfig = () => auth()?.hydrateHostConfig?.();
   const getDeviceId = () => auth()?.getDeviceId?.() || 'dev-local';
   const getDeviceName = () => auth()?.getDeviceName?.() || '本机桌面工作台';
@@ -204,7 +212,7 @@
 
   async function probeNode(rawUrl, rawToken) {
     const { base, token } = await ensureActiveConnection(rawUrl, rawToken);
-    const profileId = appState?.activeId || 'default';
+    const profileId = resolveRemoteProfileId();
     try {
       const status = await syncFetchJson(base, token, '/api/sync/v1/status?profileId=' + encodeURIComponent(profileId));
       lastServerStatus = status;
@@ -218,7 +226,7 @@
 
   async function revokeDevices({ deviceIds = [], pruneOlderThanDays = 0 } = {}) {
     const { base, token } = await ensureActiveConnection();
-    const profileId = (() => { try { return localStorage.getItem(ACCOUNT_ID_KEY) || ''; } catch { return ''; } })() || appState?.activeId || 'default';
+    const profileId = resolveRemoteProfileId();
     try {
       const res = await transport().revokeDevices(base, token, {
         profileId,
@@ -304,22 +312,9 @@
     return bundles;
   }
 
-  function mergeReadingMaps(localReading = {}, remoteReading = {}) {
-    const merged = { ...(localReading && typeof localReading === 'object' ? localReading : {}) };
-    let changed = false;
-    if (!remoteReading || typeof remoteReading !== 'object') return { reading: merged, changed };
-    for (const [fileId, remoteEntry] of Object.entries(remoteReading)) {
-      if (!fileId || !remoteEntry || typeof remoteEntry !== 'object') continue;
-      const localEntry = merged[fileId];
-      const rTime = String(remoteEntry.lastOpened || remoteEntry.updatedAt || '');
-      const lTime = String(localEntry?.lastOpened || localEntry?.updatedAt || '');
-      if (!localEntry || (rTime && rTime > lTime)) {
-        merged[fileId] = structuredClone(remoteEntry);
-        changed = true;
-      }
-    }
-    return { reading: merged, changed };
-  }
+  const mergeReadingMaps = (localReading = {}, remoteReading = {}) => window.DoNoteSyncProtocol?.mergeReadingMaps
+    ? window.DoNoteSyncProtocol.mergeReadingMaps(localReading, remoteReading)
+    : { reading: { ...(localReading || {}) }, changed: false };
 
   function readPushedDigests(profileId) {
     try {
@@ -359,7 +354,7 @@
     const cryptoApi = window.DoNoteSyncCrypto;
     const passphrase = cryptoApi?.getPassphrase?.() || '';
     const scopeKey = passphrase && t?.computeE2eeScope ? await t.computeE2eeScope(base, passphrase) : '';
-    const remoteProfileId = (() => { try { return localStorage.getItem(ACCOUNT_ID_KEY) || ''; } catch { return ''; } })() || p?.id || 'default';
+    const remoteProfileId = resolveRemoteProfileId(p?.id || 'default');
     const pullFullDelta = () => syncFetchJson(base, token, '/api/sync/v1/delta', {
       method: 'POST',
       body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: 0, records: [], annotations: [], mdAnnotations: [], tombstones: [] }
@@ -389,7 +384,7 @@
     const signal = activeAbortController.signal;
     emitSyncStatus('syncing', '正在同步…', 2);
     const profileId = appState.activeId;
-    const remoteProfileId = (() => { try { return localStorage.getItem(ACCOUNT_ID_KEY) || ''; } catch { return ''; } })() || profileId;
+    const remoteProfileId = resolveRemoteProfileId(profileId);
     const cryptoApi = window.DoNoteSyncCrypto;
     const passphrase = cryptoApi?.getPassphrase?.() || '';
     const useE2ee = passphrase.length > 0;
@@ -418,22 +413,28 @@
       const p = activeProfile();
       const policy = transport()?.getSyncPolicy?.() || {};
       const scopeKey = useE2ee && transport()?.computeE2eeScope ? await transport().computeE2eeScope(base, passphrase) : '';
+      const remoteMetaById = new Map();
       const preparedRecords = p.records.map(r => {
         const clone = structuredClone(r);
         if (!clone.syncMeta) clone.syncMeta = { rev: 1, deviceId: getDeviceId(), updatedAt: clone.updatedAt || clone.date || new Date().toISOString() };
         if (useE2ee) {
-          let hydratedCipher = false;
           for (const att of clone.attachments || []) {
             const knownMeta = !att.e2eeBlob?.cipherSha256 ? transport()?.getE2eeBlobMeta?.(scopeKey, att.sha256) : null;
-            if (knownMeta) { att.e2eeBlob = knownMeta; hydratedCipher = true; }
-          }
-          if (hydratedCipher) {
-            clone.syncMeta = { ...(clone.syncMeta || {}), rev: Number(clone.syncMeta?.rev || 1) + 1, deviceId: getDeviceId(), updatedAt: clone.updatedAt || clone.date || new Date().toISOString() };
+            if (knownMeta) att.e2eeBlob = knownMeta;
           }
         }
         return clone;
       });
       const preparedById = new Map(preparedRecords.map(r => [r.id, r]));
+      const pullOnlyDelta = reqSinceSeq => syncFetchJson(base, token, '/api/sync/v1/delta', {
+        method: 'POST', signal,
+        body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: reqSinceSeq, records: [], annotations: [], mdAnnotations: [], tombstones: [] }
+      });
+      // Phase 0: Hydrate missing E2EE cipher map BEFORE Phase 1 so dirty records never strip remote e2eeBlob
+      if (useE2ee && proto?.hydrateE2eeIndexFromServer) {
+        updateTask('正在校准云端密文索引以防重复上传…', 14);
+        await proto.hydrateE2eeIndexFromServer({ pullFullDelta: () => pullOnlyDelta(0), records: preparedRecords, passphrase, cryptoApi, transport: transport(), scopeKey, remoteMetaById });
+      }
 
       // Phase 1: Metadata-first commit (dirty records + dirty annotations + dirty meta)
       updateTask('阶段 1/2：正在同步笔记、批注、MD 6色高亮与阅读进度…', 16);
@@ -465,7 +466,7 @@
       const metaDirty = sinceSeq === 0 || pushedDigests.__meta !== metaSig;
       const outboundRecords = useE2ee ? await Promise.all(dirtyRecords.map(r => cryptoApi.sealRecord(r, passphrase))) : dirtyRecords;
       const metaEnvelope = useE2ee && metaDirty
-        ? { updatedAt: new Date().toISOString(), e2ee: await cryptoApi.sealJson(metaPayload, passphrase, 'meta:' + profileId) }
+        ? { updatedAt: new Date().toISOString(), e2ee: await cryptoApi.sealJson(metaPayload, passphrase, 'meta:' + remoteProfileId) }
         : null;
       const sendDeltaReq = (annOut, mdOut, reqSinceSeq = sinceSeq) => transport().withRetry(() => syncFetchJson(base, token, '/api/sync/v1/delta', {
         method: 'POST', signal,
@@ -475,10 +476,6 @@
           records: outboundRecords, annotations: annOut, mdAnnotations: mdOut, tombstones: readTombstones(profileId)
         }
       }), { retries: 2, signal });
-      const pullOnlyDelta = reqSinceSeq => syncFetchJson(base, token, '/api/sync/v1/delta', {
-        method: 'POST', signal,
-        body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: reqSinceSeq, records: [], annotations: [], mdAnnotations: [], tombstones: [] }
-      });
       const phase1 = proto?.executeDeltaWithConflictRetry
         ? await proto.executeDeltaWithConflictRetry({
             sendDelta: (a, m) => sendDeltaReq(a, m, sinceSeq), pullDelta: pullOnlyDelta, sinceSeq,
@@ -491,8 +488,8 @@
 
       let finalCursor = delta.cursor || sinceSeq;
       for (const rec of dirtyRecords) pushedDigests[rec.id] = recordDigest(rec);
-      for (const b of dirtyAnnBundles) pushedDigests['__ann:' + b.fileId] = bundleDigest(b);
-      for (const b of dirtyMdBundles) pushedDigests['__mdann:' + b.fileId] = bundleDigest(b);
+      for (const b of (phase1.annBundles || dirtyAnnBundles)) pushedDigests['__ann:' + b.fileId] = bundleDigest(b);
+      for (const b of (phase1.mdBundles || dirtyMdBundles)) pushedDigests['__mdann:' + b.fileId] = bundleDigest(b);
       if (metaDirty) pushedDigests.__meta = metaSig;
       // 游标与已推送指纹只在本地提交成功后才确认（见下方 confirmSyncProgress），避免失败后漏拉增量。
       if (appState.activeId !== profileId) throw new Error('工作台已切换，未写入远端变更。');
@@ -512,7 +509,9 @@
       let incomingUsage = delta.usage && typeof delta.usage === 'object' ? delta.usage : null;
       let incomingAchievements = delta.achievements && typeof delta.achievements === 'object' ? delta.achievements : null;
       if (delta.metaEnvelope?.e2ee) {
-        const openedMeta = await cryptoApi.openJson(delta.metaEnvelope.e2ee, passphrase, 'meta:' + profileId);
+        const openedMeta = proto?.openMetaEnvelopeCompat
+          ? await proto.openMetaEnvelopeCompat(delta.metaEnvelope.e2ee, passphrase, cryptoApi, remoteProfileId, profileId)
+          : await cryptoApi.openJson(delta.metaEnvelope.e2ee, passphrase, 'meta:' + remoteProfileId);
         if (Array.isArray(openedMeta?.topics)) incomingTopics = openedMeta.topics;
         if (Array.isArray(openedMeta?.folders)) incomingFolders = openedMeta.folders;
         if (openedMeta?.reading && typeof openedMeta.reading === 'object') incomingReading = openedMeta.reading;
@@ -560,6 +559,7 @@
       for (const rawRec of incomingRaw) {
         if (!rawRec?.id) continue;
         const remoteRec = rawRec.e2ee ? await cryptoApi.openRecord(rawRec, passphrase) : rawRec;
+        remoteMetaById.set(remoteRec.id, { updatedAt: String(remoteRec.updatedAt || ''), rev: Number(remoteRec.syncMeta?.rev || 0) });
         const localRec = localById.get(remoteRec.id);
         const prepRec = preparedById.get(remoteRec.id);
         for (const att of remoteRec.attachments || []) {
@@ -682,6 +682,16 @@
             })
           : null;
         const repushRes = repushOut?.delta;
+        if (repushOut?.mergedFromConflict) {
+          for (const b of repushOut.annBundles || []) {
+            cryptoApi.writeMarkTombstones(profileId, b.fileId, b.tombstones || []);
+            if (typeof putWorkspaceForFile === 'function' && typeof annotationKey === 'function') await putWorkspaceForFile(profileId, b.fileId, annotationKey(profileId, b.fileId), checkedAnnotations(b.marks || []));
+          }
+          for (const b of repushOut.mdBundles || []) {
+            cryptoApi.writeMarkTombstones(profileId, 'md:' + b.fileId, b.tombstones || []);
+            if (typeof putWorkspaceForFile === 'function' && mdCore?.mdMarksKey && mdCore?.checkedMdAnnotations) await putWorkspaceForFile(profileId, b.fileId, mdCore.mdMarksKey(profileId, b.fileId), mdCore.checkedMdAnnotations(b.marks || []));
+          }
+        }
         if (repushRes) {
           if (proto?.writeAnnotationSeqMap) proto.writeAnnotationSeqMap(profileId, annSeqMap);
           const hasConcurrent = (repushRes.records?.length || repushRes.annotations?.length || repushRes.mdAnnotations?.length || repushRes.tombstones?.length);
@@ -692,25 +702,23 @@
         }
       }
 
-      // Phase 2: Hydrate missing E2EE cipher map from server (self-heal URL switch / fresh PC) before uploading
-      if (useE2ee && proto?.hydrateE2eeIndexFromServer) {
-        updateTask('正在校准云端密文索引以防重复上传…', 26);
-        await proto.hydrateE2eeIndexFromServer({ pullFullDelta: () => pullOnlyDelta(0), records: preparedRecords, passphrase, cryptoApi, transport: transport(), scopeKey });
-      }
+      // Phase 2: Streaming chunked blob upload with pre-upload cipher dedup + failure isolation
       const blobRes = await transport().uploadMissingBlobs({
-        base, token, profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi,
+        base, token, profileId: remoteProfileId, localProfileId: profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi,
         onProgress: (detail, pct) => updateTask(detail, pct),
         onBatchCheckpoint: async ids => {
           if (appState.activeId !== profileId) return;
           const batchRecs = ids.map(id => preparedById.get(id)).filter(Boolean);
           if (!batchRecs.length) return;
           for (const r of batchRecs) {
-            r.syncMeta = { ...(r.syncMeta || {}), rev: Number(r.syncMeta?.rev || 1) + 1, deviceId: getDeviceId(), updatedAt: r.updatedAt || new Date().toISOString() };
+            if (proto?.bumpRecordRevisionForCheckpoint) proto.bumpRecordRevisionForCheckpoint(r, remoteMetaById.get(r.id), getDeviceId());
+            else r.syncMeta = { ...(r.syncMeta || {}), rev: Number(r.syncMeta?.rev || 1) + 1, deviceId: getDeviceId(), updatedAt: r.updatedAt || new Date().toISOString() };
+            remoteMetaById.set(r.id, { updatedAt: String(r.updatedAt || ''), rev: Number(r.syncMeta?.rev || 0) });
           }
           const sealed = useE2ee ? await Promise.all(batchRecs.map(r => cryptoApi.sealRecord(r, passphrase))) : batchRecs;
-          const cp = await syncFetchJson(base, token, '/api/sync/v1/delta', {
-            method: 'POST', body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: sealed, annotations: [], tombstones: [] }
-          });
+          const cp = await transport().withRetry(() => syncFetchJson(base, token, '/api/sync/v1/delta', {
+            method: 'POST', signal, body: { profileId: remoteProfileId, deviceId: getDeviceId(), deviceName: getDeviceName(), sinceSeq: finalCursor, records: sealed, annotations: [], tombstones: [] }
+          }), { retries: 2, signal });
           if (appState.activeId !== profileId) return;
           for (const rec of batchRecs) pushedDigests[rec.id] = recordDigest(rec);
           writePushedDigests(profileId, pushedDigests);

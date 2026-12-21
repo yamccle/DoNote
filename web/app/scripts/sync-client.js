@@ -214,12 +214,15 @@ export class SyncClient {
     };
   }
 
-  async pullIncremental() {
+  async pullIncremental(sinceSeqOverride = null) {
+    const reqSince = (sinceSeqOverride !== null && Number.isFinite(Number(sinceSeqOverride)))
+      ? Math.max(0, Number(sinceSeqOverride))
+      : this.cursor;
     const delta = await this._fetchJson('/api/sync/v1/delta', {
       method: 'POST',
       body: JSON.stringify({
         profileId: this.profileId,
-        sinceSeq: this.cursor,
+        sinceSeq: reqSince,
         deviceId: this.deviceId,
         deviceName: this.deviceName,
         records: [],
@@ -299,7 +302,8 @@ export class SyncClient {
         return { bundle: current, cursor: this.cursor, delta: opened };
       } catch (err) {
         if (err?.status === 409 && attempt < maxRetries) {
-          const latest = await this.pullIncremental();
+          const pullSince = entry.baseSeq !== undefined ? Math.min(this.cursor, Number(entry.baseSeq)) : this.cursor;
+          const latest = await this.pullIncremental(pullSince);
           const remote = (isMd ? latest.mdAnnotations : latest.annotations).get(fileId);
           if (remote && typeof mergeFn === 'function') {
             current = mergeFn(current, remote);
@@ -570,7 +574,7 @@ export function createDemoClient() {
           ],
           storage: {
             totalBytes: 21474836480,
-            quotaBytes: 34359738368,
+            quotaBytes: 26843545600,
             blobCount: 769,
             byCategory: {
               pdf: { bytes: 14500000000, count: 412 },

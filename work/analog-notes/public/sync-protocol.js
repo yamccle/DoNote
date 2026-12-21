@@ -181,6 +181,7 @@
   }) {
     let annBundles = Array.isArray(localAnnBundles) ? localAnnBundles : [];
     let mdBundles = Array.isArray(localMdBundles) ? localMdBundles : [];
+    let mergedFromConflict = false;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const outboundAnn = await buildOutboundAnnotations(annBundles, 'pdf', { useE2ee, passphrase, cryptoApi, deviceId, seqMap, useBaseSeq });
@@ -188,7 +189,7 @@
       try {
         const delta = await sendDelta(outboundAnn, outboundMd);
         recordAnnotationSeqs(seqMap, delta?.annotations, delta?.mdAnnotations);
-        return { delta, annBundles, mdBundles };
+        return { delta, annBundles, mdBundles, mergedFromConflict };
       } catch (err) {
         if (Number(err?.status) !== 409 || attempt >= maxRetries) throw err;
         const minBase = minSentBaseSeq(outboundAnn, outboundMd);
@@ -197,9 +198,34 @@
         recordAnnotationSeqs(seqMap, latest?.annotations, latest?.mdAnnotations);
         annBundles = await mergeRemoteIntoBundles(annBundles, latest?.annotations, 'pdf', { passphrase, cryptoApi, seqMap, deviceId });
         mdBundles = await mergeRemoteIntoBundles(mdBundles, latest?.mdAnnotations, 'md', { passphrase, cryptoApi, seqMap, deviceId });
+        mergedFromConflict = true;
       }
     }
     throw new Error('批注并发冲突重试次数已达上限，请刷新后重试。');
+  }
+
+  function bumpRecordRevisionForCheckpoint(rec, remoteMeta, deviceId) {
+    if (!rec || typeof rec !== 'object') return rec;
+    const localRev = Number(rec.syncMeta?.rev || 0);
+    const remoteRev = Number(remoteMeta?.rev || 0);
+    const nextRev = Math.max(localRev, remoteRev, 0) + 1;
+    const localTime = String(rec.updatedAt || rec.date || '');
+    const remoteTime = String(remoteMeta?.updatedAt || '');
+    const nextUpdatedAt = remoteTime && remoteTime > localTime ? remoteTime : (localTime || new Date().toISOString());
+    rec.updatedAt = nextUpdatedAt;
+    rec.syncMeta = { ...(rec.syncMeta || {}), rev: nextRev, deviceId, updatedAt: nextUpdatedAt };
+    return rec;
+  }
+
+  async function openMetaEnvelopeCompat(e2ee, passphrase, cryptoApi, remoteProfileId, localProfileId) {
+    try {
+      return await cryptoApi.openJson(e2ee, passphrase, 'meta:' + remoteProfileId);
+    } catch (err) {
+      if (localProfileId && localProfileId !== remoteProfileId) {
+        return cryptoApi.openJson(e2ee, passphrase, 'meta:' + localProfileId);
+      }
+      throw err;
+    }
   }
 
   function countUnresolvedE2eeAttachments(records, savedMap) {
@@ -215,29 +241,43 @@
     return missing;
   }
 
-  async function hydrateE2eeIndexFromServer({ pullFullDelta, records, passphrase, cryptoApi, transport, scopeKey }) {
+  async function hydrateE2eeIndexFromServer({ pullFullDelta, records, passphrase, cryptoApi, transport, scopeKey, remoteMetaById }) {
     if (!passphrase || !transport?.rememberE2eeBlob || !cryptoApi?.openRecord) return 0;
     const savedMap = transport.getE2eeBlobMap ? transport.getE2eeBlobMap(scopeKey) : {};
     if (countUnresolvedE2eeAttachments(records, savedMap) === 0) return 0;
     const full = await pullFullDelta();
     const rawRecords = Array.isArray(full?.records) ? full.records : [];
     const byPlain = new Map();
+    const batch = [];
     let learned = 0;
+    let e2eeTotal = 0;
+    let decryptFailed = 0;
     for (const raw of rawRecords) {
       if (!raw?.id) continue;
       let opened = raw;
       if (raw.e2ee) {
-        try { opened = await cryptoApi.openRecord(raw, passphrase); } catch { continue; }
+        e2eeTotal++;
+        try { opened = await cryptoApi.openRecord(raw, passphrase); } catch { decryptFailed++; continue; }
+      }
+      if (remoteMetaById instanceof Map && opened?.id) {
+        remoteMetaById.set(opened.id, { updatedAt: String(opened.updatedAt || raw.updatedAt || ''), rev: Number(opened.syncMeta?.rev || raw.syncMeta?.rev || 0) });
       }
       for (const att of opened?.attachments || []) {
         const plain = String(att?.sha256 || '').toLowerCase();
         const cipher = String(att?.e2eeBlob?.cipherSha256 || '').toLowerCase();
         if (!/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) continue;
         const fmt = att.e2eeBlob?.format || (att.e2eeBlob?.v === 2 ? 'DNE2' : '');
-        transport.rememberE2eeBlob(scopeKey, plain, cipher, fmt);
+        batch.push({ plain, cipher, format: fmt });
         byPlain.set(plain, fmt === 'DNE2' ? { v: 2, format: 'DNE2', cipherSha256: cipher } : { v: 1, cipherSha256: cipher });
         learned++;
       }
+    }
+    if (e2eeTotal > 0 && decryptFailed === e2eeTotal) {
+      throw Object.assign(new Error('端到端加密口令无法解密云端记录，请核对加密口令后重试。'), { code: 'E2EE_PASSPHRASE_MISMATCH' });
+    }
+    if (batch.length) {
+      if (typeof transport.rememberE2eeBlobsBatch === 'function') transport.rememberE2eeBlobsBatch(scopeKey, batch);
+      else for (const item of batch) transport.rememberE2eeBlob(scopeKey, item.plain, item.cipher, item.format);
     }
     for (const note of Array.isArray(records) ? records : []) {
       for (const att of note?.attachments || []) {
@@ -276,6 +316,54 @@
     return { liveHashes: [...hashes], unresolvedCount };
   }
 
+  const DNE2_LEGACY_THRESHOLD_BYTES = 8 * 1024 * 1024;
+
+  async function resolveExistingEncryptedBlob({ rawBlob, enc, itemPlain, passphrase, cryptoApi, checkMissingHashes }) {
+    if (typeof checkMissingHashes !== 'function' || !enc?.cipherSha256) return { exists: false, uploadHash: enc?.cipherSha256 || '', uploadFormat: enc?.format || '', payloadBlob: enc?.cipherBlob };
+    const firstHash = String(enc.cipherSha256).toLowerCase();
+    const firstMissing = await checkMissingHashes([firstHash]);
+    if (!firstMissing.has(firstHash)) {
+      return { exists: true, uploadHash: firstHash, uploadFormat: enc.format || '', payloadBlob: enc.cipherBlob };
+    }
+    if (rawBlob && rawBlob.size >= DNE2_LEGACY_THRESHOLD_BYTES && enc.format === 'DNE2' && cryptoApi?.encryptBlob) {
+      const enc1 = await cryptoApi.encryptBlob(rawBlob, passphrase, itemPlain, { chunked: false });
+      const legacyHash = String(enc1?.cipherSha256 || '').toLowerCase();
+      if (/^[a-f0-9]{64}$/.test(legacyHash) && legacyHash !== firstHash) {
+        const legacyMissing = await checkMissingHashes([legacyHash]);
+        if (!legacyMissing.has(legacyHash)) {
+          return { exists: true, uploadHash: legacyHash, uploadFormat: '', payloadBlob: enc1.cipherBlob };
+        }
+      }
+    }
+    return { exists: false, uploadHash: firstHash, uploadFormat: enc.format || '', payloadBlob: enc.cipherBlob };
+  }
+
+  function formatSpeedEta(bytesPerSec, remainingBytes) {
+    if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '';
+    const speed = bytesPerSec >= 1048576
+      ? (bytesPerSec / 1048576).toFixed(2) + ' MB/s'
+      : Math.max(1, Math.round(bytesPerSec / 1024)) + ' KB/s';
+    if (!Number.isFinite(remainingBytes) || remainingBytes <= 0) return speed;
+    const sec = Math.ceil(remainingBytes / bytesPerSec);
+    if (sec < 60) return `${speed} · 约 ${sec} 秒`;
+    if (sec < 3600) return `${speed} · 约 ${Math.ceil(sec / 60)} 分钟`;
+    return `${speed} · 约 ${Math.floor(sec / 3600)} 小时 ${Math.ceil((sec % 3600) / 60)} 分`;
+  }
+
+  function mergeReadingMaps(localReading = {}, remoteReading = {}) {
+    const merged = { ...(localReading && typeof localReading === 'object' ? localReading : {}) };
+    let changed = false;
+    if (!remoteReading || typeof remoteReading !== 'object') return { reading: merged, changed };
+    for (const [fileId, remoteEntry] of Object.entries(remoteReading)) {
+      if (!fileId || !remoteEntry || typeof remoteEntry !== 'object') continue;
+      const localEntry = merged[fileId];
+      const rTime = String(remoteEntry.lastOpened || remoteEntry.updatedAt || '');
+      const lTime = String(localEntry?.lastOpened || localEntry?.updatedAt || '');
+      if (!localEntry || (rTime && rTime > lTime)) { merged[fileId] = structuredClone(remoteEntry); changed = true; }
+    }
+    return { reading: merged, changed };
+  }
+
   window.DoNoteSyncProtocol = {
     CAP_ANNOTATION_BASE_SEQ,
     parseSyncError,
@@ -288,8 +376,13 @@
     attachBaseSeq,
     buildOutboundAnnotations,
     executeDeltaWithConflictRetry,
+    bumpRecordRevisionForCheckpoint,
+    openMetaEnvelopeCompat,
     countUnresolvedE2eeAttachments,
     hydrateE2eeIndexFromServer,
-    collectLiveBlobHashesSafe
+    collectLiveBlobHashesSafe,
+    resolveExistingEncryptedBlob,
+    formatSpeedEta,
+    mergeReadingMaps
   };
 })();

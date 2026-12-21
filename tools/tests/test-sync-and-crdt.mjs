@@ -325,6 +325,73 @@ async function testE2eeScopeAndSafeOrphanGc() {
     pullFullDelta: async () => ({ records: [sealedRemote] })
   });
   assert.equal(blocked.unresolvedCount, 1, 'Must report unresolved attachment so GC refuses to delete');
+
+  // 4. Pre-upload deterministic cipher dedup: direct DNE1 hit & DNE2 -> legacy DNE1 fallback
+  const checkedBatches = [];
+  const directHit = await proto.resolveExistingEncryptedBlob({
+    rawBlob: { size: 1024 },
+    enc: { cipherSha256: cipherSha, format: '', cipherBlob: 'blob1' },
+    itemPlain: plainSha,
+    passphrase: pass,
+    cryptoApi,
+    checkMissingHashes: async hs => { checkedBatches.push(hs); return new Set(); }
+  });
+  assert.equal(directHit.exists, true);
+  assert.equal(directHit.uploadHash, cipherSha);
+
+  const legacySha = 'd'.repeat(64);
+  const legacyHit = await proto.resolveExistingEncryptedBlob({
+    rawBlob: { size: 9 * 1024 * 1024 },
+    enc: { cipherSha256: 'e'.repeat(64), format: 'DNE2', cipherBlob: 'dne2-blob' },
+    itemPlain: plainSha,
+    passphrase: pass,
+    cryptoApi: { encryptBlob: async (_b, _p, _pl, opts) => ({ cipherSha256: opts?.chunked === false ? legacySha : 'e'.repeat(64), format: '', cipherBlob: 'dne1-blob' }) },
+    checkMissingHashes: async hs => hs[0] === legacySha ? new Set() : new Set(hs)
+  });
+  assert.equal(legacyHit.exists, true, 'Must fall back to legacy DNE1 hash before re-uploading >= 8 MiB file');
+  assert.equal(legacyHit.uploadHash, legacySha);
+  assert.equal(legacyHit.uploadFormat, '');
+
+  // 5. Fix #1: bumpRecordRevisionForCheckpoint beats remote rev & aligns remote updatedAt
+  const recCp = { id: 'rec-cp', updatedAt: '2026-12-20T01:00:00.000Z', syncMeta: { rev: 1 } };
+  proto.bumpRecordRevisionForCheckpoint(recCp, { updatedAt: '2026-12-21T02:00:00.000Z', rev: 7 }, 'win-dev');
+  assert.equal(recCp.syncMeta.rev, 8, 'Checkpoint rev must advance past remote rev');
+  assert.equal(recCp.updatedAt, '2026-12-21T02:00:00.000Z', 'Checkpoint updatedAt must not trail remote updatedAt');
+
+  // 6. Fix #2: openMetaEnvelopeCompat decrypts remoteProfileId first and falls back to legacy localProfileId
+  const metaLegacy = await cryptoApi.sealJson({ topics: ['ADC'] }, pass, 'meta:local-id');
+  const openedLegacy = await proto.openMetaEnvelopeCompat(metaLegacy, pass, cryptoApi, 'remote-id', 'local-id');
+  assert.deepEqual([...openedLegacy.topics], ['ADC']);
+  const metaRemote = await cryptoApi.sealJson({ topics: ['PLL'] }, pass, 'meta:remote-id');
+  const openedRemote = await proto.openMetaEnvelopeCompat(metaRemote, pass, cryptoApi, 'remote-id', 'local-id');
+  assert.deepEqual([...openedRemote.topics], ['PLL']);
+
+  // 7. Fix #3: Wrong E2EE passphrase in hydrateE2eeIndexFromServer must fail fast (not silently swallow!)
+  await assert.rejects(
+    () => proto.hydrateE2eeIndexFromServer({
+      pullFullDelta: async () => ({ records: [sealedRemote] }),
+      records: [{ id: 'rec-1', attachments: [{ id: 'a1', sha256: plainSha }] }],
+      passphrase: 'WRONG-PASSPHRASE',
+      cryptoApi,
+      transport: trans,
+      scopeKey: 'scope-wrong'
+    }),
+    err => err?.code === 'E2EE_PASSPHRASE_MISMATCH',
+    'Must throw E2EE_PASSPHRASE_MISMATCH when all E2EE records fail decryption'
+  );
+
+  // 8. Fix #7: rememberE2eeBlobsBatch persists multiple mappings in a single localStorage write
+  let lsWrites = 0;
+  const origSet = win.localStorage.setItem;
+  win.localStorage.setItem = (k, v) => { lsWrites++; return origSet(k, v); };
+  trans.rememberE2eeBlobsBatch('scope-batch', [
+    { plain: '1'.repeat(64), cipher: '2'.repeat(64), format: 'DNE2' },
+    { plain: '3'.repeat(64), cipher: '4'.repeat(64), format: '' }
+  ]);
+  win.localStorage.setItem = origSet;
+  assert.equal(lsWrites, 1, 'Batch persist must flush localStorage exactly once');
+  assert.equal(trans.getE2eeBlobMeta('scope-batch', '1'.repeat(64))?.format, 'DNE2');
+  assert.equal(trans.getE2eeBlobMeta('scope-batch', '3'.repeat(64))?.cipherSha256, '4'.repeat(64));
 }
 
 await testDeterministicIdempotentCrdt();

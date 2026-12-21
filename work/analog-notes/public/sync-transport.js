@@ -206,21 +206,31 @@
       : { v: 1, cipherSha256: cipher };
   }
 
-  function rememberE2eeBlob(scopeKey, plainSha256, cipherSha256, format = '') {
-    const plain = String(plainSha256 || '').toLowerCase();
-    const cipher = String(cipherSha256 || '').toLowerCase();
-    if (!scopeKey || !/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) return;
+  function rememberE2eeBlobsBatch(scopeKey, entries) {
+    if (!scopeKey || !Array.isArray(entries) || !entries.length) return;
     const all = readAllE2eeMaps();
     if (!all[scopeKey] || typeof all[scopeKey] !== 'object') all[scopeKey] = {};
-    all[scopeKey][plain] = cipher;
     const fmtKey = scopeKey + ':fmt';
-    if (String(format || '').toUpperCase() === 'DNE2') {
-      if (!all[fmtKey] || typeof all[fmtKey] !== 'object') all[fmtKey] = {};
-      all[fmtKey][plain] = 'DNE2';
-    } else if (all[fmtKey] && typeof all[fmtKey] === 'object' && format) {
-      delete all[fmtKey][plain];
+    let touched = false;
+    for (const item of entries) {
+      const plain = String(item?.plain || '').toLowerCase();
+      const cipher = String(item?.cipher || '').toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(plain) || !/^[a-f0-9]{64}$/.test(cipher)) continue;
+      all[scopeKey][plain] = cipher;
+      const fmt = String(item?.format || '').toUpperCase();
+      if (fmt === 'DNE2') {
+        if (!all[fmtKey] || typeof all[fmtKey] !== 'object') all[fmtKey] = {};
+        all[fmtKey][plain] = 'DNE2';
+      } else if (all[fmtKey] && typeof all[fmtKey] === 'object' && item?.format !== undefined && item?.format !== '') {
+        delete all[fmtKey][plain];
+      }
+      touched = true;
     }
-    try { localStorage.setItem(E2EE_BLOB_MAP_KEY, JSON.stringify(all)); } catch {}
+    if (touched) { try { localStorage.setItem(E2EE_BLOB_MAP_KEY, JSON.stringify(all)); } catch {} }
+  }
+
+  function rememberE2eeBlob(scopeKey, plainSha256, cipherSha256, format = '') {
+    rememberE2eeBlobsBatch(scopeKey, [{ plain: plainSha256, cipher: cipherSha256, format }]);
   }
 
   function blobTransferTimeoutMs(byteSize) {
@@ -275,19 +285,7 @@
     throw lastErr;
   }
 
-  function formatSpeedEta(bytesPerSec, remainingBytes) {
-    if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '';
-    const speed = bytesPerSec >= 1048576
-      ? (bytesPerSec / 1048576).toFixed(2) + ' MB/s'
-      : Math.max(1, Math.round(bytesPerSec / 1024)) + ' KB/s';
-    if (!Number.isFinite(remainingBytes) || remainingBytes <= 0) return speed;
-    const sec = Math.ceil(remainingBytes / bytesPerSec);
-    if (sec < 60) return `${speed} · 约 ${sec} 秒`;
-    if (sec < 3600) return `${speed} · 约 ${Math.ceil(sec / 60)} 分钟`;
-    const hrs = Math.floor(sec / 3600);
-    const mins = Math.ceil((sec % 3600) / 60);
-    return `${speed} · 约 ${hrs} 小时 ${mins} 分`;
-  }
+  const formatSpeedEta = (bps, rem) => proto()?.formatSpeedEta ? proto().formatSpeedEta(bps, rem) : '';
 
   async function ensureStreamProxy() {
     if (!hasDesktopHost()) return null;
@@ -496,8 +494,9 @@
   }
 
   async function uploadMissingBlobs({
-    base, token, profileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi, onProgress, onBatchCheckpoint
+    base, token, profileId, localProfileId, preparedRecords, passphrase, policy, signal, readBlob, cryptoApi, onProgress, onBatchCheckpoint
   }) {
+    const readProfileId = localProfileId || profileId;
     const byPlain = new Map();
     for (const note of preparedRecords) {
       for (const att of note.attachments || []) {
@@ -561,8 +560,9 @@
     if (!toUpload.length) return { uploadedCount: 0, skippedCount, failed: [], uploadedBytes: 0 };
 
     const totalQueueBytes = toUpload.reduce((sum, x) => sum + Math.max(1, Number(x.att.size) || 0), 0);
-    const startAt = Date.now();
+    let uploadStartAt = 0;
     let doneBytes = 0;
+    let uploadedBytes = 0;
     let uploadedCount = 0;
     let batchCount = 0;
     let batchBytes = 0;
@@ -570,7 +570,7 @@
     let stoppedByStorageLimit = false;
     let storageLimitMessage = '';
     const failed = [];
-    const skipTag = skippedCount ? `已跳过 ${skippedCount} 个 · ` : '';
+    const skipTag = () => (skippedCount ? `已跳过 ${skippedCount} 个 · ` : '');
 
     for (let i = 0; i < toUpload.length; i++) {
       if (signal?.aborted) throw Object.assign(new Error('同步已暂停'), { name: 'AbortError', code: 'SYNC_ABORTED' });
@@ -579,62 +579,55 @@
       const fileBytes = Math.max(1, Number(item.att.size) || 0);
       const sizeMb = item.att.size ? ` (${(item.att.size / 1048576).toFixed(1)} MB)` : '';
       const calcSpeed = currentSent => {
-        const elapsedSec = Math.max(0.5, (Date.now() - startAt) / 1000);
-        const totalSent = doneBytes + currentSent;
-        return formatSpeedEta(totalSent / elapsedSec, Math.max(0, totalQueueBytes - totalSent));
+        if (!uploadStartAt) return '';
+        const elapsedSec = Math.max(0.5, (Date.now() - uploadStartAt) / 1000);
+        const sentNet = uploadedBytes + currentSent;
+        if (sentNet <= 0) return '';
+        return formatSpeedEta(sentNet / elapsedSec, Math.max(0, totalQueueBytes - doneBytes - currentSent));
       };
       const basePct = currentSent => 30 + Math.round(((doneBytes + currentSent) / Math.max(1, totalQueueBytes)) * 64);
 
       try {
-        let uploadHash = item.plain;
-        let uploadFormat = '';
-        let payloadBlob;
-        let contentType = item.att.mime || 'application/octet-stream';
+        let uploadHash = item.plain, uploadFormat = '', payloadBlob, contentType = item.att.mime || 'application/octet-stream', existsOnServer = false;
         if (passphrase) {
-          onProgress?.(`${skipTag}加密 (${i + 1}/${toUpload.length}) · ${name}${sizeMb}`, basePct(0));
-          const rawBlob = await readBlob(item.att.id, profileId);
+          onProgress?.(`${skipTag()}加密 (${i + 1}/${toUpload.length}) · ${name}${sizeMb}`, basePct(0));
+          const rawBlob = await readBlob(item.att.id, readProfileId);
           const enc = await cryptoApi.encryptBlob(rawBlob, passphrase, item.plain);
-          uploadHash = enc.cipherSha256;
-          uploadFormat = enc.format || '';
-          payloadBlob = enc.cipherBlob;
-          contentType = 'application/octet-stream';
+          const checkMissingHashes = async hs => {
+            const r = await withRetry(() => requestJson(base, token, '/api/sync/v1/blobs/check', { method: 'POST', body: { profileId, hashes: hs }, signal }), { retries: 2, signal });
+            return new Set((r?.missing || []).map(h => String(h || '').toLowerCase()));
+          };
+          const resolved = proto()?.resolveExistingEncryptedBlob
+            ? await proto().resolveExistingEncryptedBlob({ rawBlob, enc, itemPlain: item.plain, passphrase, cryptoApi, checkMissingHashes })
+            : { exists: false, uploadHash: enc.cipherSha256, uploadFormat: enc.format || '', payloadBlob: enc.cipherBlob };
+          existsOnServer = resolved.exists; uploadHash = resolved.uploadHash; uploadFormat = resolved.uploadFormat; payloadBlob = resolved.payloadBlob; contentType = 'application/octet-stream';
         } else {
-          payloadBlob = await readBlob(item.att.id, profileId);
+          payloadBlob = await readBlob(item.att.id, readProfileId);
         }
-
-        const speed0 = calcSpeed(0);
-        const speedPrefix0 = speed0 ? speed0 + ' · ' : '';
-        onProgress?.(`${skipTag}上传 (${i + 1}/${toUpload.length}) · ${speedPrefix0}${name}${sizeMb}`, basePct(0));
-        await putBlob(base, token, uploadHash, payloadBlob, {
-          profileId,
-          contentType,
-          blobCategory: classifyAttachment(item.att),
-          signal,
-          onChunkProgress: (sent, total, partDone, partTotal) => {
-            const sp = calcSpeed(sent);
-            const partTag = partTotal > 1 ? ` [${partDone}/${partTotal}片]` : '';
-            const spTag = sp ? ` · ${sp}` : '';
-            onProgress?.(`${skipTag}上传 (${i + 1}/${toUpload.length})${partTag}${spTag} · ${name}${sizeMb}`, basePct(sent));
-          }
-        });
-
-        doneBytes += fileBytes;
-        uploadedCount++;
-        batchCount++;
-        batchBytes += fileBytes;
+        if (existsOnServer) {
+          doneBytes += fileBytes; skippedCount++; batchCount++;
+          onProgress?.(`${skipTag()}去重命中 (${i + 1}/${toUpload.length}) · ${name}${sizeMb}`, basePct(0));
+        } else {
+          if (!uploadStartAt) uploadStartAt = Date.now();
+          const speed0 = calcSpeed(0);
+          onProgress?.(`${skipTag()}上传 (${i + 1}/${toUpload.length}) · ${speed0 ? speed0 + ' · ' : ''}${name}${sizeMb}`, basePct(0));
+          await putBlob(base, token, uploadHash, payloadBlob, {
+            profileId, contentType, blobCategory: classifyAttachment(item.att), signal,
+            onChunkProgress: (sent, _t, partDone, partTotal) => {
+              const sp = calcSpeed(sent);
+              onProgress?.(`${skipTag()}上传 (${i + 1}/${toUpload.length})${partTotal > 1 ? ` [${partDone}/${partTotal}片]` : ''}${sp ? ` · ${sp}` : ''} · ${name}${sizeMb}`, basePct(sent));
+            }
+          });
+          doneBytes += fileBytes; uploadedBytes += fileBytes; uploadedCount++; batchCount++; batchBytes += fileBytes;
+        }
         if (passphrase) {
-          const nextMeta = uploadFormat === 'DNE2'
-            ? { v: 2, format: 'DNE2', cipherSha256: uploadHash }
-            : { v: 1, cipherSha256: uploadHash };
+          const nextMeta = uploadFormat === 'DNE2' ? { v: 2, format: 'DNE2', cipherSha256: uploadHash } : { v: 1, cipherSha256: uploadHash };
           for (const ref of item.refs) ref.e2eeBlob = structuredClone(nextMeta);
           rememberE2eeBlob(scopeKey, item.plain, uploadHash, uploadFormat);
           for (const rid of item.recordIds) touchedIds.add(rid);
         }
         if (onBatchCheckpoint && touchedIds.size && (batchCount >= 15 || batchBytes >= 25 * 1024 * 1024)) {
-          await onBatchCheckpoint([...touchedIds]);
-          touchedIds.clear();
-          batchCount = 0;
-          batchBytes = 0;
+          await onBatchCheckpoint([...touchedIds]); touchedIds.clear(); batchCount = 0; batchBytes = 0;
         }
       } catch (err) {
         if (isAbortError(err)) {
@@ -653,9 +646,15 @@
     }
 
     if (onBatchCheckpoint && touchedIds.size) {
-      await onBatchCheckpoint([...touchedIds]).catch(() => {});
+      try {
+        await onBatchCheckpoint([...touchedIds]);
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        failed.push({ name: '云端记录元数据回写', error: err?.message || '检查点回写失败', status: Number(err?.status || 0) });
+        appendActivity({ tone: 'error', title: '元数据检查点写入失败', detail: err?.message || '检查点回写失败' });
+      }
     }
-    return { uploadedCount, skippedCount, failed, uploadedBytes: doneBytes, stoppedByStorageLimit, storageLimitMessage };
+    return { uploadedCount, skippedCount, failed, uploadedBytes, stoppedByStorageLimit, storageLimitMessage };
   }
 
   async function runBlobGc(base, token, { liveHashes = [], dryRun = true, graceHours = 0, signal } = {}) {
@@ -775,6 +774,7 @@
     getE2eeBlobMap,
     getE2eeBlobMeta,
     rememberE2eeBlob,
+    rememberE2eeBlobsBatch,
     withRetry,
     isAbortError,
     formatSpeedEta,
